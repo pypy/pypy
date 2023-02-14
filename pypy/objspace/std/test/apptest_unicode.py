@@ -1210,3 +1210,13 @@ def test_newlist_utf8_non_ascii():
 def test_replace_no_occurrence():
     x = u"xyz"
     assert x.replace(u"a", u"b") is x
+
+def test_id_preserved():
+    a = u"abc"
+    assert a * 1 is a
+
+    class Sub(unicode):
+        pass
+
+    a = Sub(u"abc")
+    assert a * 1 is not a
