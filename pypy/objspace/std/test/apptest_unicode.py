@@ -725,6 +725,9 @@ def test_mul():
             assert u[j+1] == u'2'
             assert u[j+2] == u'3'
         assert u'123' * i == i * u'123'
+    assert u'abc'.__mul__(2) == u'abcabc'
+    with raises(TypeError):
+        u'abc'.__mul__(u'')
 
 def test_unicode_of_subclass_overriding_len():
     # unicode() of a subtype copies the characters it holds; __len__ must not be
