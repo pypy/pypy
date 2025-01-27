@@ -386,6 +386,7 @@ def test_strip():
     raises(TypeError, s.strip, bytearray('a'))
 
 def test_strip_nonascii():
+    assert u'c\x1d'.strip() == u'c'
     s = u" ä b "
     assert s.strip() == u"ä b"
     assert s.rstrip() == u" ä b"
