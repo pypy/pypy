@@ -359,7 +359,10 @@ def test_comprehension_element_positions():
     for start, end, opname in [('(', ')', 'YIELD_VALUE'),
                                ('[', ']', 'LIST_APPEND'),
                                ('{', '}', 'SET_ADD')]:
-        code = compile(body % (start, end), '<test>', 'exec').co_consts[0]
+        code = compile(body % (start, end), '<test>', 'exec')
+        if opname == 'YIELD_VALUE':
+            # only the genexp has its own code object (PEP 709)
+            code = code.co_consts[0]
         assert _code_position_of(code, opname) == (1, 2, 1, 8)
         assert _code_position_of(code, 'JUMP_ABSOLUTE') == (1, 2, 1, 8)
         assert _code_position_of(code, 'FOR_ITER') == (4, 4, 7, 14)
@@ -375,7 +378,7 @@ def test_comprehension_element_positions():
             in [1,2,3] if (x > 0
                            and x < 100
                            and x != 50)}
-        """), '<test>', 'exec').co_consts[0]
+        """), '<test>', 'exec')
     assert _code_position_of(code, 'MAP_ADD') == (1, 2, 1, 7)
     assert _code_position_of(code, 'JUMP_ABSOLUTE') == (1, 2, 1, 7)
 
@@ -393,11 +396,11 @@ def test_async_comprehension_positions():
         """), '<test>', 'exec')
     g = {}
     eval(code, g)
-    code = [c for c in g['f'].__code__.co_consts if isinstance(c, types.CodeType)][0]
+    code = g['f'].__code__     # the comprehension is inlined (PEP 709)
     assert _code_position_of(code, 'LIST_APPEND') == (2, 3, 5, 12)
     assert _code_position_of(code, 'JUMP_ABSOLUTE') == (2, 3, 5, 12)
     assert _code_position_of(code, 'PUSH_EXC_INFO') == (2, 7, 4, 36)
-    assert _code_position_of(code, 'RETURN_VALUE') == (2, 7, 4, 36)
+    assert _code_position_of(code, 'RETURN_CONST') == (2, 7, 4, 36)
 
 
 def test_genexp_line_numbers():
@@ -495,3 +498,17 @@ def test_exception_table_after_early_return_block():
             return 1.0
 
     assert f(object()) == 1.0
+
+
+def test_backward_jump_has_lineno():
+    # CPython gh-107901: backward jumps must carry a line number
+    import dis
+    def f():
+        for i in x:      # noqa: F821
+            if y:        # noqa: F821
+                pass
+    linenos = [ins.positions.lineno
+               for ins in dis.get_instructions(f.__code__)
+               if ins.opname == 'JUMP_ABSOLUTE']
+    assert len(linenos) > 0
+    assert all(l is not None for l in linenos)
