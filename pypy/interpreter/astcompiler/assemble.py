@@ -1600,6 +1600,8 @@ _static_opcode_stack_effects = {
     ops.LOAD_FAST_AND_CLEAR: 1,
     ops.STORE_FAST: -1,
     ops.DELETE_FAST: 0,
+    ops.MAKE_CELL: 0,
+    ops.STORE_CELL: -1,
 
     ops.LOAD_ATTR: 0,
     ops.STORE_ATTR: -2,

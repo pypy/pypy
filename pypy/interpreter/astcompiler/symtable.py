@@ -292,13 +292,31 @@ class Scope(object):
                 isinstance(self, AnnotationScope):
             return
         for child in self.children:
-            # A comprehension containing its own nested scopes would need
-            # per-execution cells (MAKE_CELL); keep those on the old path.
-            # Other siblings (functions, lambdas, genexprs) are fine: names
-            # merged from inlined comprehensions stay invisible to them.
+            # Siblings (functions, lambdas, genexprs) are fine: names merged
+            # from inlined comprehensions stay invisible to them.
             if not isinstance(child, ComprehensionScope) or \
-                    not child.maybe_inline or child.children:
+                    not child.maybe_inline:
                 continue
+            if child.children:
+                # A comprehension containing nested scopes gets fresh cells
+                # per execution (MAKE_CELL).  A bound name whose resolution
+                # here differs (used-only/global/nonlocal) would need a
+                # hidden *cell*, which we don't support: keep the old path.
+                # Detect before merging, as the merge mutates self.roles.
+                conflict = False
+                for name, flags in child.roles.iteritems():
+                    if name == '.0' or \
+                            flags & (SYM_GLOBAL | SYM_NONLOCAL) or \
+                            not (flags & SYM_ASSIGNED):
+                        continue
+                    pflags = self.roles.get(name, SYM_BLANK)
+                    if pflags != SYM_BLANK and \
+                            not (pflags & (SYM_BOUND | SYM_ANNOTATED)) or \
+                            pflags & (SYM_GLOBAL | SYM_NONLOCAL):
+                        conflict = True
+                        break
+                if conflict:
+                    continue
             bound_names = []
             for name, flags in child.roles.iteritems():
                 if name == '.0':
@@ -372,10 +390,22 @@ class Scope(object):
             if child.comp_inlined:
                 # Inlined comprehensions contribute no separate scope; their
                 # names were folded into this scope (or made fast-hidden).
-                # Still finalize them for introspection, discarding any
-                # effect on this scope.
-                child.finalize(new_bound.copy(), new_free.copy(),
+                # Still finalize them for introspection.
+                child_free = new_free.copy()
+                child.finalize(new_bound.copy(), child_free,
                                new_globs.copy(), new_typeparams)
+                if child.children:
+                    # scopes nested in the comprehension may close over
+                    # names of this scope (making them cells here) ...
+                    child_frees.update(child_free)
+                    if child.has_free or child.child_has_free:
+                        self.child_has_free = True
+                    # ... and names they close over that the comprehension
+                    # binds become cells of this scope, refreshed per
+                    # execution by MAKE_CELL
+                    for name, scope_kind in child.symbols.iteritems():
+                        if scope_kind == SCOPE_CELL and name != '.0':
+                            self.symbols[name] = SCOPE_CELL
                 continue
             # Symbol dictionaries are copied to avoid having child scopes
             # pollute each other's.

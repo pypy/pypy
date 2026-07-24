@@ -583,7 +583,36 @@ class PyFrame(W_Root):
         Get the locals as a dictionary
         """
         self.fast2locals()
-        return self.debugdata.w_locals
+        w_locals = self.debugdata.w_locals
+        if not (self.getcode().co_flags & consts.CO_OPTIMIZED):
+            w_merged = self._merge_fast_hidden(w_locals)
+            if w_merged is not None:
+                return w_merged
+        return w_locals
+
+    @jit.unroll_safe
+    def _merge_fast_hidden(self, w_locals):
+        # A non-optimized (module) frame with a bound fast local is executing
+        # a PEP 709 inlined comprehension: locals()/f_locals must show the
+        # comprehension's variables, in a snapshot copy so that writes (e.g.
+        # by exec) do not touch the real namespace and nothing lingers after
+        # the comprehension.
+        code = self.getcode()
+        any_bound = False
+        for i in range(code.co_nlocals):
+            if self.locals_cells_stack_w[i] is not None:
+                any_bound = True
+                break
+        if not any_bound:
+            return None
+        space = self.space
+        w_merged = space.call_method(w_locals, 'copy')
+        varnames = code.getvarnames()
+        for i in range(min(len(varnames), code.co_nlocals)):
+            w_value = self.locals_cells_stack_w[i]
+            if w_value is not None:
+                space.setitem_str(w_merged, varnames[i], w_value)
+        return w_merged
 
     def setdictscope(self, w_locals, skip_free_vars=False):
         """

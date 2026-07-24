@@ -449,6 +449,10 @@ class __extend__(pyframe.PyFrame):
                 self.LOAD_BUILD_CLASS(oparg, next_instr)
             elif opcode == opcodedesc.LOAD_CLOSURE.index:
                 self.LOAD_CLOSURE(oparg, next_instr)
+            elif opcode == opcodedesc.MAKE_CELL.index:
+                self.MAKE_CELL(oparg, next_instr)
+            elif opcode == opcodedesc.STORE_CELL.index:
+                self.STORE_CELL(oparg, next_instr)
             elif opcode == opcodedesc.LOAD_CONST.index:
                 self.LOAD_CONST(oparg, next_instr)
             elif opcode == opcodedesc.LOAD_DEREF.index:
@@ -740,6 +744,20 @@ class __extend__(pyframe.PyFrame):
         # nested scopes: access the cell object
         w_value = self._getcell(varindex)
         self.pushvalue(w_value)
+
+    def MAKE_CELL(self, varindex, next_instr):
+        # create a fresh cell in the cell region; used by inlined
+        # comprehensions whose nested scopes close over a comprehension
+        # variable (a new cell per comprehension execution)
+        self.locals_cells_stack_w[self.pycode.co_nlocals + varindex] = \
+                Cell(None, self.pycode.cell_families[varindex])
+
+    def STORE_CELL(self, varindex, next_instr):
+        # store TOS (a cell object saved earlier by LOAD_CLOSURE) back into
+        # its cell slot
+        w_cell = self.popvalue()
+        assert isinstance(w_cell, Cell)
+        self.locals_cells_stack_w[self.pycode.co_nlocals + varindex] = w_cell
 
     def POP_TOP(self, oparg, next_instr):
         self.popvalue()

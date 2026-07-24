@@ -288,8 +288,12 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.interactive = False
         self.temporary_name_counter = 1
         # PEP 709: names forced to fast locals while compiling an inlined
-        # comprehension in a non-function scope (CPython's u_fasthidden)
+        # comprehension in a non-function scope (CPython's u_fasthidden), and
+        # names forced to globals (a name used by a comprehension that only
+        # became a local of this scope through another inlined comprehension
+        # keeps resolving as a global, per the comprehension's own symtable)
         self.fasthidden = {}
+        self.forced_globals = {}
         self.qualname = qualname
         self._allow_top_level_await = compile_info.flags & consts.PyCF_ALLOW_TOP_LEVEL_AWAIT
         self._compile(tree)
@@ -438,6 +442,10 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         if self.fasthidden.get(identifier, False):
             self.emit_op_arg(name_ops_fast(ctx),
                              self.add_name(self.var_names, identifier))
+            return
+        if self.forced_globals.get(identifier, False):
+            self.emit_op_arg(name_ops_global(ctx),
+                             self.add_name(self.names, identifier))
             return
 
         scope = self.scope.lookup(identifier)
@@ -2319,7 +2327,7 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self._emit_async_for_handler(b_except, b_reraise, b_end,
                                      position_node=node)
 
-    def _restore_inlined_comp_locals(self, indices):
+    def _restore_inlined_comp_locals(self, indices, is_cell):
         # stack: [saved_rotated..., tos] where tos is the result (normal path)
         # or the exception (cleanup path); rotate tos below the saved values
         # and store them back in reverse order, as in CPython's
@@ -2330,7 +2338,10 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.emit_op_arg(ops.SWAP, n + 1)
         i = n - 1
         while i >= 0:
-            self.emit_op_arg(ops.STORE_FAST, indices[i])
+            if is_cell[i]:
+                self.emit_op_arg(ops.STORE_CELL, indices[i])
+            else:
+                self.emit_op_arg(ops.STORE_FAST, indices[i])
             i -= 1
 
     def _compile_inlined_comprehension(self, node, comp_scope):
@@ -2345,27 +2356,59 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         first = node.get_generators()[0]
         assert isinstance(first, ast.comprehension)
         first.iter.walkabout(self)
+        self.update_position(first.iter)
         if first.is_async:
             self.emit_op(ops.GET_AITER)
         else:
             self.emit_op(ops.GET_ITER)
+        self.update_position(node)
         indices = []
+        is_cell = []
         bound_names = comp_scope.inlined_bound_names
         assert bound_names is not None   # set when comp_inlined was set
-        # a name that resolves to anything but a plain fast local outside the
-        # comprehension (module dict, global, cell made by a sibling closure,
-        # closure) gets a fast-hidden slot while compiling the body
-        # (CPython's temp-symbols swap / u_fasthidden)
+        # Three cases per bound name.  A cell (a scope nested in the
+        # comprehension, or a sibling, closes over it): save the cell object
+        # and make a fresh one for this execution.  A plain fast local:
+        # save/clear the slot.  Anything else (module dict, global, closure):
+        # a fast-hidden slot while compiling the body (CPython's temp-symbols
+        # swap / u_fasthidden).
         hidden_names = []
         for name in bound_names:
+            scope_kind = self.scope.lookup(name)
+            if scope_kind == symtable.SCOPE_CELL:
+                index = self.cell_vars[name]
+                self.emit_op_arg(ops.LOAD_CLOSURE, index)
+                self.emit_op_arg(ops.MAKE_CELL, index)
+                indices.append(index)
+                is_cell.append(True)
+                continue
             index = self.add_name(self.var_names, name)
             self.emit_op_arg(ops.LOAD_FAST_AND_CLEAR, index)
             indices.append(index)
+            is_cell.append(False)
             if not self.scope.can_be_optimized or \
-                    self.scope.lookup(name) != symtable.SCOPE_LOCAL:
+                    scope_kind != symtable.SCOPE_LOCAL:
                 hidden_names.append(name)
         for name in hidden_names:
             self.fasthidden[name] = True
+        # the comprehension's own symtable is authoritative for names it
+        # merely uses: a name that is global there but (via another inlined
+        # comprehension) a local/cell here still compiles as a global inside
+        # this comprehension (CPython's temp-symbols swap for used names)
+        forced_global_names = []
+        if self.scope.can_be_optimized:
+            comp_symbols = comp_scope.symbols
+            assert comp_symbols is not None
+            for name, comp_kind in comp_symbols.iteritems():
+                if name == '.0' or name in bound_names:
+                    continue
+                if comp_kind == symtable.SCOPE_GLOBAL_IMPLICIT:
+                    parent_kind = self.scope.lookup(name)
+                    if parent_kind == symtable.SCOPE_LOCAL or \
+                            parent_kind == symtable.SCOPE_CELL:
+                        forced_global_names.append(name)
+        for name in forced_global_names:
+            self.forced_globals[name] = True
         n = len(indices)
         # stack: [iter, saved1..savedN]; rotate the iterator back to the top
         # (this leaves the saved values rotated, undone on restore)
@@ -2404,14 +2447,16 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.emit_op_arg(ops.SWAP, 2)
         self.emit_op(ops.POP_TOP)
         self.update_position(node)
-        self._restore_inlined_comp_locals(indices)
+        self._restore_inlined_comp_locals(indices, is_cell)
         self.emit_op_arg(ops.RERAISE, 0)
         # end: [saved..., result]
         self.use_next_block(end)
         self._stack_depth = saved_depth + n + 1
-        self._restore_inlined_comp_locals(indices)
+        self._restore_inlined_comp_locals(indices, is_cell)
         for name in hidden_names:
             self.fasthidden[name] = False
+        for name in forced_global_names:
+            self.forced_globals[name] = False
 
     def _compile_comprehension(self, node, name, sub_scope):
         comp_scope = self.symbols.find_scope(node)
