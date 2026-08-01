@@ -158,13 +158,13 @@ class AbstractAarch64Builder(object):
 
     def LDR_ri(self, rt, rn, immed):
         base = 0b1111100101
-        assert 0 <= immed < 1<<16
+        assert 0 <= immed < 32768
         assert immed & 0x7 == 0
         self.write32((base << 22) | (immed >> 3 << 10) | (rn << 5) | rt)
 
     def LDR_uint32_ri(self, rt, rn, immed):
         base = 0b1011100101
-        assert 0 <= immed < 1<<15
+        assert 0 <= immed < 16384
         assert immed & 0x3 == 0
         self.write32((base << 22) | (immed >> 2 << 10) | (rn << 5) | rt)
 
@@ -185,7 +185,7 @@ class AbstractAarch64Builder(object):
 
     def LDRSH_ri(self, rt, rn, immed):
         base = 0b0111100110
-        assert 0 <= immed <= 1<<13
+        assert 0 <= immed < 8192
         assert immed & 0b1 == 0
         self.write32((base << 22) | (immed >> 1 << 10) | (rn << 5) | rt)
 
