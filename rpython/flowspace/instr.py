@@ -21,6 +21,11 @@ w_None = const(None)
 class Instr(object):
     offset = -1     # offset of the host instruction this was decoded from
 
+    # (number of values popped, number pushed) for instructions that always
+    # continue with the next one and only manipulate the top of the stack.
+    # None for the others.
+    effect = None
+
     def eval(self, ctx):
         raise NotImplementedError
 
@@ -58,6 +63,8 @@ class Unsupported(Instr):
 # Stack manipulation
 
 class PopTop(Instr):
+    effect = (1, 0)
+
     def eval(self, ctx):
         ctx.popvalue()
 
@@ -86,6 +93,8 @@ class Swap(Instr):
 # Variables and names
 
 class LoadFast(Instr):
+    effect = (0, 1)
+
     def __init__(self, index):
         self.index = index
 
@@ -97,6 +106,8 @@ class LoadFast(Instr):
 
 
 class StoreFast(Instr):
+    effect = (1, 0)
+
     def __init__(self, index):
         self.index = index
 
@@ -110,6 +121,8 @@ class StoreFast(Instr):
 
 
 class DeleteFast(Instr):
+    effect = (0, 0)
+
     def __init__(self, index):
         self.index = index
 
@@ -131,6 +144,8 @@ class LoadConst(Instr):
 
 
 class LoadGlobal(Instr):
+    effect = (0, 1)
+
     def __init__(self, name):
         self.name = name
 
@@ -139,6 +154,8 @@ class LoadGlobal(Instr):
 
 
 class LoadDeref(Instr):
+    effect = (0, 1)
+
     def __init__(self, index):
         self.index = index
 
@@ -153,6 +170,8 @@ class LoadDeref(Instr):
 
 
 class LoadAttr(Instr):
+    effect = (1, 1)
+
     def __init__(self, name):
         self.name = name
 
@@ -163,6 +182,8 @@ class LoadAttr(Instr):
 
 
 class StoreAttr(Instr):
+    effect = (2, 0)
+
     def __init__(self, name):
         self.name = name
 
@@ -173,6 +194,8 @@ class StoreAttr(Instr):
 
 
 class ImportName(Instr):
+    effect = (2, 1)
+
     def __init__(self, name):
         self.name = name
 
@@ -185,6 +208,8 @@ class ImportName(Instr):
 
 
 class ImportFrom(Instr):
+    effect = (0, 1)
+
     def __init__(self, name):
         self.name = name
 
@@ -197,6 +222,8 @@ class ImportFrom(Instr):
 # Operators
 
 class UnaryOp(Instr):
+    effect = (1, 1)
+
     def __init__(self, operation):
         self.operation = operation
 
@@ -206,12 +233,16 @@ class UnaryOp(Instr):
 
 
 class UnaryNot(Instr):
+    effect = (1, 1)
+
     def eval(self, ctx):
         w_obj = ctx.popvalue()
         ctx.pushvalue(ctx.not_(w_obj))
 
 
 class BinaryOp(Instr):
+    effect = (2, 1)
+
     def __init__(self, operation):
         self.operation = operation
 
@@ -223,6 +254,8 @@ class BinaryOp(Instr):
 
 class Compare(Instr):
     """'kind' names one of the FlowContext.cmp_* methods"""
+    effect = (2, 1)
+
     def __init__(self, kind):
         self.kind = kind
 
@@ -236,6 +269,10 @@ class Compare(Instr):
 # Containers
 
 class BuildTuple(Instr):
+    @property
+    def effect(self):
+        return (self.count, 1)
+
     def __init__(self, count):
         self.count = count
 
@@ -245,6 +282,10 @@ class BuildTuple(Instr):
 
 
 class BuildList(Instr):
+    @property
+    def effect(self):
+        return (self.count, 1)
+
     def __init__(self, count):
         self.count = count
 
@@ -254,6 +295,8 @@ class BuildList(Instr):
 
 
 class BuildListFromArg(Instr):
+    effect = (1, 2)
+
     def eval(self, ctx):
         last_val = ctx.popvalue()
         ctx.pushvalue(op.newlist().eval(ctx))
@@ -261,11 +304,17 @@ class BuildListFromArg(Instr):
 
 
 class BuildMap(Instr):
+    effect = (0, 1)
+
     def eval(self, ctx):
         ctx.pushvalue(op.newdict().eval(ctx))
 
 
 class BuildSlice(Instr):
+    @property
+    def effect(self):
+        return (2 + self.has_step, 1)
+
     def __init__(self, has_step):
         self.has_step = has_step
 
@@ -278,6 +327,8 @@ class BuildSlice(Instr):
 
 class ListAppend(Instr):
     """Append the top item to the list found 'depth' items below it."""
+    effect = (1, 0)
+
     def __init__(self, depth):
         self.depth = depth
 
@@ -289,6 +340,8 @@ class ListAppend(Instr):
 
 
 class StoreMap(Instr):
+    effect = (2, 0)
+
     def eval(self, ctx):
         w_key = ctx.popvalue()
         w_value = ctx.popvalue()
@@ -297,6 +350,8 @@ class StoreMap(Instr):
 
 
 class StoreSubscr(Instr):
+    effect = (3, 0)
+
     def eval(self, ctx):
         w_subscr = ctx.popvalue()
         w_obj = ctx.popvalue()
@@ -305,6 +360,8 @@ class StoreSubscr(Instr):
 
 
 class DeleteSubscr(Instr):
+    effect = (2, 0)
+
     def eval(self, ctx):
         w_subscr = ctx.popvalue()
         w_obj = ctx.popvalue()
@@ -323,6 +380,10 @@ class _SliceInstr(Instr):
 
 
 class GetSlice(_SliceInstr):
+    @property
+    def effect(self):
+        return (1 + self.has_start + self.has_stop, 1)
+
     def eval(self, ctx):
         w_start, w_end = self.pop_bounds(ctx)
         w_obj = ctx.popvalue()
@@ -330,6 +391,10 @@ class GetSlice(_SliceInstr):
 
 
 class StoreSlice(_SliceInstr):
+    @property
+    def effect(self):
+        return (2 + self.has_start + self.has_stop, 0)
+
     def eval(self, ctx):
         w_start, w_end = self.pop_bounds(ctx)
         w_obj = ctx.popvalue()
@@ -338,6 +403,10 @@ class StoreSlice(_SliceInstr):
 
 
 class DeleteSlice(_SliceInstr):
+    @property
+    def effect(self):
+        return (1 + self.has_start + self.has_stop, 0)
+
     def eval(self, ctx):
         w_start, w_end = self.pop_bounds(ctx)
         w_obj = ctx.popvalue()
@@ -345,6 +414,10 @@ class DeleteSlice(_SliceInstr):
 
 
 class UnpackSequence(Instr):
+    @property
+    def effect(self):
+        return (1, self.count)
+
     def __init__(self, count):
         self.count = count
 
@@ -361,6 +434,11 @@ class UnpackSequence(Instr):
 class Py2Call(Instr):
     """Call with keyword arguments passed as (name, value) pairs on the
     stack, above the positional arguments."""
+    @property
+    def effect(self):
+        return (1 + self.nargs + 2 * self.nkeywords + self.has_star +
+                self.has_starstar, 1)
+
     def __init__(self, nargs, nkeywords, has_star, has_starstar):
         self.nargs = nargs
         self.nkeywords = nkeywords
@@ -384,6 +462,10 @@ class Py2Call(Instr):
 
 
 class MakeFunction(Instr):
+    @property
+    def effect(self):
+        return (1 + self.ndefaults, 1)
+
     def __init__(self, ndefaults):
         self.ndefaults = ndefaults
 
@@ -428,6 +510,8 @@ class JumpIfOrPop(JumpInstr):
 
 
 class GetIter(Instr):
+    effect = (1, 1)
+
     def eval(self, ctx):
         w_iterable = ctx.popvalue()
         ctx.pushvalue(op.iter(w_iterable).eval(ctx))
@@ -450,6 +534,8 @@ class ReturnValue(Instr):
 
 
 class YieldValue(Instr):
+    effect = (1, 1)
+
     def eval(self, ctx):
         assert ctx.code.is_generator
         w_result = ctx.popvalue()
@@ -580,6 +666,8 @@ class WithCleanup(Instr):
 # Python 2 print statement
 
 class PrintItem(Instr):
+    effect = (1, 0)
+
     def eval(self, ctx):
         w_item = ctx.popvalue()
         w_s = op.str(w_item).eval(ctx)
@@ -587,5 +675,7 @@ class PrintItem(Instr):
 
 
 class PrintNewline(Instr):
+    effect = (0, 0)
+
     def eval(self, ctx):
         ctx.appcall(rpython_print_newline)
