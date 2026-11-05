@@ -192,7 +192,7 @@ class FlowContext(object):
         func = graph.func
         self.code = code
         self.w_globals = Constant(func.__globals__)
-        self.blockstack = []
+        self.frameblock = None
 
         self.init_closure(func.__closure__)
         self.last_offset = 0
@@ -254,14 +254,13 @@ class FlowContext(object):
 
     def getstate(self, next_pos):
         return FrameState(self.locals_w, self.stack[:],
-                self.last_exception, self.blockstack[:], next_pos)
+                self.last_exception, next_pos)
 
     def setstate(self, state):
         """ Reset the context to the given frame state. """
         self.locals_w = state.locals_w[:]
         self.stack = state.stack[:]
         self.last_exception = state.last_exception
-        self.blockstack = state.blocklist[:]
         self._normalize_raise_signals()
 
     def _normalize_raise_signals(self):
@@ -302,8 +301,8 @@ class FlowContext(object):
             self.recorder.guessexception(self, *exceptions)
 
     def has_exc_handler(self):
-        return any(isinstance(block, (ExceptBlock, FinallyBlock))
-                for block in self.blockstack)
+        return innermost_block(self.frameblock,
+                               (ExceptBlock, FinallyBlock)) is not None
 
     def build_flow(self):
         graph = self.graph
@@ -397,33 +396,22 @@ class FlowContext(object):
     def handle_instr(self, pos):
         instr = self.code.instrs[pos]
         self.last_offset = instr.offset
-        self.check_static_state(instr)
+        self.frameblock = instr.frameblock
         try:
             next_pos = instr.eval(self)
         except FlowSignal as signal:
-            return self.unroll(signal)
+            # not instr.frameblock: ForIter.eval() changes self.frameblock
+            # while it calls next()
+            return self.unroll(signal, self.frameblock)
         return next_pos if next_pos is not None else pos + 1
 
-    def check_static_state(self, instr):
-        static = []
-        block = instr.frameblock
+    def unroll(self, signal, block):
+        """Find the handler for 'signal' in 'block' and its parents."""
         while block is not None:
-            static.append(block)
-            block = block.parent
-        static.reverse()
-        if instr.stackdepth != len(self.stack) or static != self.blockstack:
-            raise AssertionError(
-                "static state of %r (depth %s, blocks %r) differs from the "
-                "dynamic one (depth %d, blocks %r)" % (
-                    instr, instr.stackdepth, static, len(self.stack),
-                    self.blockstack))
-
-    def unroll(self, signal):
-        while self.blockstack:
-            block = self.blockstack.pop()
             if isinstance(signal, block.handles):
                 return block.handle(self, signal)
             block.cleanupstack(self)
+            block = block.parent
         return signal.nomoreblocks(self)
 
     def appcall(self, func, *args_w):
@@ -741,16 +729,9 @@ class FrameBlock(object):
         self.stackdepth = stackdepth
         self.parent = parent
 
-    def __eq__(self, other):
-        return (self.__class__ is other.__class__ and
-                self.handlerposition == other.handlerposition and
-                self.stackdepth == other.stackdepth)
-
-    def __ne__(self, other):
-        return not (self == other)
-
-    def __hash__(self):
-        return hash((self.handlerposition, self.stackdepth))
+    def __repr__(self):
+        return '<%s %d depth=%d>' % (type(self).__name__,
+                                     self.handlerposition, self.stackdepth)
 
     def cleanupstack(self, ctx):
         ctx.dropvaluesuntil(self.stackdepth)
@@ -778,10 +759,8 @@ class LoopBlock(FrameBlock):
 
     def handle(self, ctx, unroller):
         if isinstance(unroller, Continue):
-            # re-push the loop block without cleaning up the value stack,
-            # and jump to the beginning of the loop, stored in the
-            # exception's argument
-            ctx.blockstack.append(self)
+            # jump to the beginning of the loop, stored in the exception's
+            # argument, without cleaning up the value stack
             return unroller.jump_to
         else:
             # jump to the end of the loop
@@ -824,7 +803,7 @@ class IterBlock(ExceptBlock):
             ctx.popvalue()
             return self.handlerposition
         else:
-            return ctx.unroll(unroller)
+            return ctx.unroll(unroller, self.parent)
 
 class FinallyBlock(FrameBlock):
     """A try:finally: block.  Stores the position of the exception handler."""

@@ -567,9 +567,9 @@ class ForIter(JumpInstr):
     is exhausted, pop the iterator and jump to 'target'."""
     def eval(self, ctx):
         w_iterator = ctx.peekvalue()
-        ctx.blockstack.append(IterBlock(self.target, ctx.stackdepth))
+        ctx.frameblock = self.iterblock
         w_nextitem = op.next(w_iterator).eval(ctx)
-        ctx.blockstack.pop()
+        ctx.frameblock = self.iterblock.parent
         ctx.pushvalue(w_nextitem)
 
     _iterblock = None
@@ -641,11 +641,15 @@ class Py2Raise(Instr):
 
 # ____________________________________________________________
 # Python 2 block stack
+#
+# The frame blocks are computed by stackanalysis.compute_block_stacks(), which
+# makes the SETUP_* instructions no-ops (except for the stack manipulation
+# of SETUP_WITH).
 
 class SetupInstr(JumpInstr):
     """Enter a block of class 'block_class'."""
     def eval(self, ctx):
-        ctx.blockstack.append(self.block_class(self.target, ctx.stackdepth))
+        pass
 
     def flow_static(self, analysis, pos, frameblock, stack):
         block = analysis.frame(self.block_class, self.target, len(stack),
@@ -675,7 +679,6 @@ class SetupWith(JumpInstr):
         ctx.settopvalue(w_exit)
         w_enter = op.getattr(w_manager, const('__enter__')).eval(ctx)
         w_result = op.simple_call(w_enter).eval(ctx)
-        ctx.blockstack.append(WithBlock(self.target, ctx.stackdepth))
         ctx.pushvalue(w_result)
 
     def flow_static(self, analysis, pos, frameblock, stack):
@@ -687,8 +690,7 @@ class SetupWith(JumpInstr):
 
 class PopBlock(Instr):
     def eval(self, ctx):
-        block = ctx.blockstack.pop()
-        block.cleanupstack(ctx)
+        self.frameblock.cleanupstack(ctx)
 
     def flow_static(self, analysis, pos, frameblock, stack):
         if frameblock is None:
