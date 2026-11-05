@@ -438,7 +438,7 @@ class ForIter(JumpInstr):
     is exhausted, pop the iterator and jump to 'target'."""
     def eval(self, ctx):
         w_iterator = ctx.peekvalue()
-        ctx.blockstack.append(IterBlock(ctx, self.target))
+        ctx.blockstack.append(IterBlock(self.target, ctx.stackdepth))
         w_nextitem = op.next(w_iterator).eval(ctx)
         ctx.blockstack.pop()
         ctx.pushvalue(w_nextitem)
@@ -490,17 +490,17 @@ class Py2Raise(Instr):
 
 class SetupLoop(JumpInstr):
     def eval(self, ctx):
-        ctx.blockstack.append(LoopBlock(ctx, self.target))
+        ctx.blockstack.append(LoopBlock(self.target, ctx.stackdepth))
 
 
 class SetupExcept(JumpInstr):
     def eval(self, ctx):
-        ctx.blockstack.append(ExceptBlock(ctx, self.target))
+        ctx.blockstack.append(ExceptBlock(self.target, ctx.stackdepth))
 
 
 class SetupFinally(JumpInstr):
     def eval(self, ctx):
-        ctx.blockstack.append(FinallyBlock(ctx, self.target))
+        ctx.blockstack.append(FinallyBlock(self.target, ctx.stackdepth))
 
 
 class SetupWith(JumpInstr):
@@ -513,7 +513,7 @@ class SetupWith(JumpInstr):
         ctx.settopvalue(w_exit)
         w_enter = op.getattr(w_manager, const('__enter__')).eval(ctx)
         w_result = op.simple_call(w_enter).eval(ctx)
-        ctx.blockstack.append(WithBlock(ctx, self.target))
+        ctx.blockstack.append(WithBlock(self.target, ctx.stackdepth))
         ctx.pushvalue(w_result)
 
 

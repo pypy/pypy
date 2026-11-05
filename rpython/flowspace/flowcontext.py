@@ -717,12 +717,13 @@ class Continue(FlowSignal):
 
 
 class FrameBlock(object):
-    """Abstract base class for frame blocks from the blockstack,
-    used by the SETUP_XXX and POP_BLOCK opcodes."""
+    """Abstract base class for frame blocks: a handler at 'handlerposition'
+    for some signals raised while the value stack is at least 'stackdepth'
+    deep."""
 
-    def __init__(self, ctx, handlerposition):
+    def __init__(self, handlerposition, stackdepth):
         self.handlerposition = handlerposition
-        self.stackdepth = ctx.stackdepth
+        self.stackdepth = stackdepth
 
     def __eq__(self, other):
         return (self.__class__ is other.__class__ and
