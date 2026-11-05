@@ -397,11 +397,26 @@ class FlowContext(object):
     def handle_instr(self, pos):
         instr = self.code.instrs[pos]
         self.last_offset = instr.offset
+        self.check_static_state(instr)
         try:
             next_pos = instr.eval(self)
         except FlowSignal as signal:
             return self.unroll(signal)
         return next_pos if next_pos is not None else pos + 1
+
+    def check_static_state(self, instr):
+        static = []
+        block = instr.frameblock
+        while block is not None:
+            static.append(block)
+            block = block.parent
+        static.reverse()
+        if instr.stackdepth != len(self.stack) or static != self.blockstack:
+            raise AssertionError(
+                "static state of %r (depth %s, blocks %r) differs from the "
+                "dynamic one (depth %d, blocks %r)" % (
+                    instr, instr.stackdepth, static, len(self.stack),
+                    self.blockstack))
 
     def unroll(self, signal):
         while self.blockstack:
@@ -719,11 +734,12 @@ class Continue(FlowSignal):
 class FrameBlock(object):
     """Abstract base class for frame blocks: a handler at 'handlerposition'
     for some signals raised while the value stack is at least 'stackdepth'
-    deep."""
+    deep. 'parent' is the enclosing frame block, or None."""
 
-    def __init__(self, handlerposition, stackdepth):
+    def __init__(self, handlerposition, stackdepth, parent=None):
         self.handlerposition = handlerposition
         self.stackdepth = stackdepth
+        self.parent = parent
 
     def __eq__(self, other):
         return (self.__class__ is other.__class__ and
@@ -742,6 +758,19 @@ class FrameBlock(object):
     def handle(self, ctx, unroller):
         raise NotImplementedError
 
+    def flow_static(self, analysis, stack):
+        """Static counterpart of handle() for a Raise signal: call
+        analysis.flow() for the handler, where 'stack' is the abstract
+        stack of the instruction that raises."""
+        raise NotImplementedError
+
+def innermost_block(block, classes):
+    """The first of 'block' and its parents that is an instance of
+    'classes', or None."""
+    while block is not None and not isinstance(block, classes):
+        block = block.parent
+    return block
+
 class LoopBlock(FrameBlock):
     """A loop block.  Stores the end-of-loop pointer in case of 'break'."""
 
@@ -758,6 +787,9 @@ class LoopBlock(FrameBlock):
             # jump to the end of the loop
             self.cleanupstack(ctx)
             return self.handlerposition
+
+    def flow_static(self, analysis, stack):
+        analysis.flow_to_handler(self.parent, stack)
 
 class ExceptBlock(FrameBlock):
     """An try:except: block.  Stores the position of the exception handler."""
@@ -778,6 +810,11 @@ class ExceptBlock(FrameBlock):
         ctx.pushvalue(w_exc.w_type)
         ctx.last_exception = w_exc
         return self.handlerposition   # jump to the handler
+
+    def flow_static(self, analysis, stack):
+        entry = (analysis.SIGNAL, analysis.VALUE, analysis.VALUE)
+        analysis.flow(self.handlerposition, self.parent,
+                      stack[:self.stackdepth] + entry)
 
 class IterBlock(ExceptBlock):
     """A pseudo-block to catch the StopIteration inside FOR_ITER"""
@@ -800,6 +837,10 @@ class FinallyBlock(FrameBlock):
         self.cleanupstack(ctx)
         ctx.pushvalue(unroller)
         return self.handlerposition   # jump to the handler
+
+    def flow_static(self, analysis, stack):
+        analysis.flow(self.handlerposition, self.parent,
+                      stack[:self.stackdepth] + (analysis.SIGNAL,))
 
 
 class WithBlock(FinallyBlock):

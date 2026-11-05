@@ -80,6 +80,17 @@ def with_flow(n):
             c.log = c.log * 10 + 9
     return c.log
 
+def continue_in_with(x):
+    c = Ctx()
+    total = 0
+    for i in range(x):
+        with c:
+            if i % 3 == 1:
+                continue
+            total += check(i)
+        total += 100
+    return total
+
 def reraise(n):
     try:
         try:
@@ -249,7 +260,8 @@ class TestControlFlow(BaseRtypingTest):
     @py.test.mark.parametrize('func', [
         break_in_finally_in_try, return_in_nested_finally, break_in_finally,
         break_and_continue_in_nested_loops, return_in_nested_with,
-        try_except_in_finally, break_in_try_except, loop_in_finally])
+        try_except_in_finally, break_in_try_except, loop_in_finally,
+        continue_in_with])
     def test_through_handlers(self, func):
         def f(x):
             try:

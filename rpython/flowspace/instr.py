@@ -11,9 +11,11 @@ from rpython.flowspace.model import Constant, Variable, const
 from rpython.flowspace.operation import op
 from rpython.flowspace.specialcase import (
     rpython_print_item, rpython_print_newline)
+from rpython.flowspace.bytecode import BytecodeCorruption
 from rpython.flowspace.flowcontext import (
     FlowingError, Return, Raise, Break, Continue, FlowSignal,
-    LoopBlock, ExceptBlock, IterBlock, FinallyBlock, WithBlock)
+    LoopBlock, ExceptBlock, IterBlock, FinallyBlock, WithBlock,
+    innermost_block)
 
 w_None = const(None)
 
@@ -23,15 +25,32 @@ class Instr(object):
 
     # (number of values popped, number pushed) for instructions that always
     # continue with the next one and only manipulate the top of the stack.
-    # None for the others.
+    # None for the others, which override flow_static().
     effect = None
+
+    # set by the analysis of the instruction list: the innermost FrameBlock
+    # and the depth of the value stack, or None if the instruction is
+    # unreachable
+    frameblock = None
+    stackdepth = None
 
     def eval(self, ctx):
         raise NotImplementedError
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        """Call analysis.flow() for each successor of the instruction, with
+        the innermost FrameBlock and the abstract stack there. See
+        stackanalysis.BlockStackAnalysis."""
+        if self.effect is None:
+            raise AssertionError("no static flow for %r" % (self,))
+        npop, npush = self.effect
+        analysis.flow(pos + 1, frameblock,
+                      analysis.pop_push(stack, npop, npush))
+
     def _operands(self):
         return [(k, v) for k, v in sorted(self.__dict__.items())
-                if k != 'offset']
+                if k not in ('offset', 'frameblock', 'stackdepth',
+                             '_iterblock')]
 
     def __eq__(self, other):
         return (type(self) is type(other) and
@@ -58,6 +77,9 @@ class Unsupported(Instr):
     def eval(self, ctx):
         raise FlowingError(self.message)
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        pass
+
 
 # ____________________________________________________________
 # Stack manipulation
@@ -77,6 +99,9 @@ class Copy(Instr):
     def eval(self, ctx):
         ctx.pushvalue(ctx.peekvalue(self.n - 1))
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(pos + 1, frameblock, stack + (stack[-self.n],))
+
 
 class Swap(Instr):
     """Swap the top item with the n-th item from the top."""
@@ -87,6 +112,11 @@ class Swap(Instr):
         w_top = ctx.peekvalue()
         ctx.settopvalue(ctx.peekvalue(self.n - 1))
         ctx.settopvalue(w_top, self.n - 1)
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        new = list(stack)
+        new[-self.n], new[-1] = new[-1], new[-self.n]
+        analysis.flow(pos + 1, frameblock, tuple(new))
 
 
 # ____________________________________________________________
@@ -141,6 +171,10 @@ class LoadConst(Instr):
 
     def eval(self, ctx):
         ctx.pushvalue(const(self.value))
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        kind = analysis.constant_kind(self.value)
+        analysis.flow(pos + 1, frameblock, stack + (kind,))
 
 
 class LoadGlobal(Instr):
@@ -482,6 +516,9 @@ class Jump(JumpInstr):
     def eval(self, ctx):
         return self.target
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(self.target, frameblock, stack)
+
 
 class PopJumpIf(JumpInstr):
     """Pop the top item and jump if its truth value is 'cond'."""
@@ -493,6 +530,10 @@ class PopJumpIf(JumpInstr):
         w_value = ctx.popvalue()
         if ctx.guessbool(op.bool(w_value).eval(ctx)) == self.cond:
             return self.target
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(self.target, frameblock, stack[:-1])
+        analysis.flow(pos + 1, frameblock, stack[:-1])
 
 
 class JumpIfOrPop(JumpInstr):
@@ -507,6 +548,10 @@ class JumpIfOrPop(JumpInstr):
         if ctx.guessbool(op.bool(w_value).eval(ctx)) == self.cond:
             return self.target
         ctx.popvalue()
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(self.target, frameblock, stack)
+        analysis.flow(pos + 1, frameblock, stack[:-1])
 
 
 class GetIter(Instr):
@@ -527,10 +572,30 @@ class ForIter(JumpInstr):
         ctx.blockstack.pop()
         ctx.pushvalue(w_nextitem)
 
+    _iterblock = None
+
+    @property
+    def iterblock(self):
+        """The IterBlock that handles StopIteration, created again if the
+        frame block or the stack depth of the instruction changed."""
+        block = self._iterblock
+        if (block is None or block.parent is not self.frameblock or
+                block.stackdepth != self.stackdepth):
+            block = IterBlock(self.target, self.stackdepth, self.frameblock)
+            self._iterblock = block
+        return block
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(self.target, frameblock, stack[:-1])
+        analysis.flow(pos + 1, frameblock, stack + (analysis.VALUE,))
+
 
 class ReturnValue(Instr):
     def eval(self, ctx):
         raise Return(ctx.popvalue())
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        pass
 
 
 class YieldValue(Instr):
@@ -570,23 +635,34 @@ class Py2Raise(Instr):
             operror = ctx.exc_from_raise(w_type, w_None)
         raise Raise(operror)
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        pass
+
 
 # ____________________________________________________________
 # Python 2 block stack
 
-class SetupLoop(JumpInstr):
+class SetupInstr(JumpInstr):
+    """Enter a block of class 'block_class'."""
     def eval(self, ctx):
-        ctx.blockstack.append(LoopBlock(self.target, ctx.stackdepth))
+        ctx.blockstack.append(self.block_class(self.target, ctx.stackdepth))
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        block = analysis.frame(self.block_class, self.target, len(stack),
+                               frameblock)
+        analysis.flow(pos + 1, block, stack)
 
 
-class SetupExcept(JumpInstr):
-    def eval(self, ctx):
-        ctx.blockstack.append(ExceptBlock(self.target, ctx.stackdepth))
+class SetupLoop(SetupInstr):
+    block_class = LoopBlock
 
 
-class SetupFinally(JumpInstr):
-    def eval(self, ctx):
-        ctx.blockstack.append(FinallyBlock(self.target, ctx.stackdepth))
+class SetupExcept(SetupInstr):
+    block_class = ExceptBlock
+
+
+class SetupFinally(SetupInstr):
+    block_class = FinallyBlock
 
 
 class SetupWith(JumpInstr):
@@ -602,21 +678,52 @@ class SetupWith(JumpInstr):
         ctx.blockstack.append(WithBlock(self.target, ctx.stackdepth))
         ctx.pushvalue(w_result)
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        stack = stack[:-1] + (analysis.VALUE,)
+        block = analysis.frame(WithBlock, self.target, len(stack),
+                               frameblock)
+        analysis.flow(pos + 1, block, stack + (analysis.VALUE,))
+
 
 class PopBlock(Instr):
     def eval(self, ctx):
         block = ctx.blockstack.pop()
         block.cleanupstack(ctx)
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        if frameblock is None:
+            raise BytecodeCorruption("POP_BLOCK without a block")
+        analysis.flow(pos + 1, frameblock.parent,
+                      stack[:frameblock.stackdepth])
+
 
 class BreakLoop(Instr):
     def eval(self, ctx):
         raise Break
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        loop = innermost_block(frameblock, LoopBlock)
+        if loop is None:
+            raise BytecodeCorruption("break outside a loop")
+        analysis.flow(loop.handlerposition, loop.parent,
+                      stack[:loop.stackdepth])
+
 
 class ContinueLoop(JumpInstr):
     def eval(self, ctx):
         raise Continue(self.target)
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        block = frameblock
+        while not isinstance(block, LoopBlock):
+            if block is None:
+                raise BytecodeCorruption("continue outside a loop")
+            stack = stack[:block.stackdepth]
+            if isinstance(block, WithBlock):
+                # leaving it also pops __exit__
+                stack = stack[:-1]
+            block = block.parent
+        analysis.flow(self.target, block, stack)
 
 
 class EndFinally(Instr):
@@ -643,6 +750,10 @@ class EndFinally(Instr):
             signal = ctx.popvalue()
             raise signal
 
+    def flow_static(self, analysis, pos, frameblock, stack):
+        if analysis.may_be_none(stack[-1]):
+            analysis.flow(pos + 1, frameblock, stack[:-1])
+
 
 class WithCleanup(Instr):
     def eval(self, ctx):
@@ -660,6 +771,9 @@ class WithCleanup(Instr):
                            ).eval(ctx)
         else:
             op.simple_call(w_exitfunc, w_None, w_None, w_None).eval(ctx)
+
+    def flow_static(self, analysis, pos, frameblock, stack):
+        analysis.flow(pos + 1, frameblock, stack[:-2] + stack[-1:])
 
 
 # ____________________________________________________________
