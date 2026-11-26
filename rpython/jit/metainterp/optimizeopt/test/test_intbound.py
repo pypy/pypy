@@ -905,6 +905,31 @@ def test_mod_bound_example():
     assert r.known_gt_const(-10)
     assert r.known_lt_const(MAXINT)
 
+def test_mod_bound_preserves_low_bits():
+    divisor = IntBound.from_knownbits(r_uint(8), r_uint(4))  # 8 or 12
+    assert str(const(13).mod_bound(divisor)) == '(1 <= 0b0...0??01 <= 9)'
+    assert str(IntBound(12, 13).mod_bound(divisor)) == '(0 <= 0b0...0??0? <= 9)'
+
+    divisor = IntBound.from_knownbits(r_uint(-16), r_uint(4))  # -16 or -12
+    assert str(const(13).mod_bound(divisor)) == '(-15 <= 0b1...1??01 <= -3)'
+    assert str(IntBound(12, 13).mod_bound(divisor)) == '(-15 <= 0b?...?0? <= 0)'
+
+    divisor = IntBound.from_knownbits(r_uint(0), r_uint(-4))  # any multiple of four
+    assert str(const(13).mod_bound(divisor)) == '(MININT + 1 <= 0b?...?01 <= MAXINT - 6)'
+    assert str(IntBound(12, 13).mod_bound(divisor)) == '(MININT + 1 <= 0b?...?0? <= MAXINT - 6)'
+
+
+def test_mod_bound_nonconstant_dividend():
+    dividend = IntBound.from_knownbits(r_uint(2), r_uint(8))  # 2 or 10
+    divisor = IntBound.from_knownbits(r_uint(8), r_uint(4))  # 8 or 12
+    assert str(dividend.mod_bound(divisor)) == '(2 <= 0b0...0??10 <= 10)'
+    assert str(dividend.mod_bound(const(8))) == '(2)'
+
+    dividend = IntBound.from_knownbits(r_uint(-15), r_uint(8))  # -15 or -7
+    divisor = IntBound.from_knownbits(r_uint(-16), r_uint(4))  # -16 or -12
+    assert str(dividend.mod_bound(divisor)) == '(-15 <= 0b1...1??01 <= -3)'
+
+
 @given(knownbits_and_bound_with_contained_number, knownbits_and_bound_with_contained_number)
 def test_mod_bound_random(t1, t2):
     b1, n1 = t1

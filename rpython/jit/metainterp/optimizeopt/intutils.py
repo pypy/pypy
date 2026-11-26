@@ -1004,7 +1004,6 @@ class IntBound(AbstractInfo):
         integer and returns the result.
         (Does not mutate `self`.)
         """
-        r = IntBound.unbounded()
         if other.is_constant() and other.get_constant_int() == 0:
             return IntBound.unbounded()
         # with Python's modulo:  0 <= (x % pos) < pos
@@ -1018,7 +1017,14 @@ class IntBound(AbstractInfo):
             lower = other.lower + 1
         else:
             lower = 0
-        return IntBound(lower, upper)
+        tvalue, tmask = self._tnum_mod(other)
+        return IntBound(lower, upper, tvalue, tmask)
+
+    def _tnum_mod(self, other):
+        # x % y = x - (x // y) * y, so each guaranteed trailing zero
+        # of y leaves the corresponding low bit of x unchanged.
+        lowbits = lowest_set_bit_only(other.tvalue | other.tmask) - 1
+        return self.tvalue & lowbits, self.tmask | ~lowbits
 
     @specialize.arg(2)
     def _tnum_variable_shift(self, other, shift):

@@ -1803,6 +1803,11 @@ def test_prove_mod_bound_logic():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
     result, nonzero = z3_pymod_nonzero(b1.concrete_variable, b2.concrete_variable)
+    tvalue, tmask = b1._tnum_mod(b2)
+    b1.prove_implies(
+        b2, nonzero,
+        conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
+                          z3_tnum_condition(result, tvalue, tmask)))
     b1.prove_implies(
         b2,
         nonzero,

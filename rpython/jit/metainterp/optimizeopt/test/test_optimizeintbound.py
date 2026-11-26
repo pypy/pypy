@@ -3021,6 +3021,24 @@ class TestOptimizeIntBounds(BaseTestBasic):
         self.optimize_loop(ops, ops.replace('call_pure_i', 'call_i'))
 
 
+    def test_intmod_low_bits_variable_divisor(self):
+        ops = """
+        [i0]
+        i1 = int_and(i0, 4)
+        i2 = int_or(i1, 8)
+        i3 = call_pure_i(321, 13, i2, descr=int_py_mod_descr)
+        i4 = int_and(i3, 3)
+        finish(i4)
+        """
+        expected = """
+        [i0]
+        i1 = int_and(i0, 4)
+        i2 = int_or(i1, 8)
+        i3 = call_i(321, 13, i2, descr=int_py_mod_descr)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_intmod_pow2(self):
         # 'n % power-of-two' can always be turned into int_and(), even
         # if n is possibly negative.  That's by we handle 'int_py_mod'
