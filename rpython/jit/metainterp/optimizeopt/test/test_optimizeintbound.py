@@ -3041,6 +3041,23 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, guards + "finish(i0)")
 
+    def test_intmod_removes_upper_bound_guard(self):
+        ops = """
+        [i0, i1]
+        i2 = int_and(i0, 15)
+        i3 = call_pure_i(321, i2, i1, descr=int_py_mod_descr)
+        i4 = int_le(i3, 15)
+        guard_true(i4) []
+        finish(i3)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_and(i0, 15)
+        i3 = call_i(321, i2, i1, descr=int_py_mod_descr)
+        finish(i3)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_intmod_low_bits_variable_divisor(self):
         ops = """
         [i0]

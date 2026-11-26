@@ -1024,6 +1024,12 @@ class IntBound(AbstractInfo):
             lower = other.lower + 1
         else:
             lower = 0
+        # For x >= 0, a positive divisor gives x % y <= x and a negative
+        # divisor gives x % y <= 0. Symmetrically, x <= 0 gives x % y >= x.
+        if self.known_nonnegative():
+            upper = min(upper, self.upper)
+        if self.known_le_const(0):
+            lower = max(lower, self.lower)
         tvalue, tmask = self._tnum_mod(other)
         return IntBound(lower, upper, tvalue, tmask)
 

@@ -1826,3 +1826,7 @@ def test_prove_mod_bound_logic():
         nonzero,
         conclusion=z3.And(result <= z3_max(b2.upper - 1, 0), z3_min(b2.lower + 1, 0) <= result)
     )
+    b1.prove_implies(b2, nonzero, b1.known_nonnegative(),
+                     conclusion=result <= b1.upper)
+    b1.prove_implies(b2, nonzero, b1.known_le_const(0),
+                     conclusion=result >= b1.lower)
