@@ -1515,7 +1515,47 @@ def test_prove_lshift_knownbits():
         conclusion=z3_tnum_condition(result, tvalue, tmask)
     )
 
-def test_prove_lshift_knownbits_logic():
+@pytest.mark.parametrize('method,operation', [
+    ('_tnum_lshift', operator.lshift), ('_tnum_rshift', operator.rshift),
+    ('_tnum_urshift', z3.LShR),
+])
+def test_prove_variable_shift_knownbits_logic(method, operation):
+    operand = make_z3_intbounds_instance('operand')
+    counts = make_z3_intbounds_instance('counts')
+    shift = getattr(operand, method)
+    zero, ones = BitVecVal(0), BitVecVal(-1)
+    value, mask = shift(LONG_BIT - 1) if method == '_tnum_rshift' else (zero, zero)
+    definite = z3.If(counts.upper >= LONG_BIT, value, ones)
+    possible = z3.If(counts.upper >= LONG_BIT, value | mask, zero)
+
+    # Unroll _tnum_variable_shift. A skipped count contributes the identity
+    # for AND/OR. After the early exit, (zero, ones) absorbs every update.
+    for i in range(LONG_BIT):
+        included = counts.z3_formula(BitVecVal(i))
+        value, mask = shift(i)
+        definite &= z3.If(included, value, ones)
+        possible |= z3.If(included, value | mask, zero)
+    value = z3.If(counts.lower < 0, zero, definite)
+    mask = z3.If(counts.lower < 0, ones, possible & ~definite)
+
+    # Split only the concrete count. Its interval and known bits remain
+    # symbolic in every query, so each proof checks the entire join.
+    for i in range(LONG_BIT + 1):
+        if i == LONG_BIT:
+            count = counts.concrete_variable
+            # Unsigned comparison includes negative counts as well.
+            case = z3.UGE(count, LONG_BIT)
+        else:
+            count = BitVecVal(i)
+            case = True
+        result = operation(operand.concrete_variable, count)
+        operand.prove_implies(
+            counts.z3_formula(count), case,
+            conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                              z3_tnum_condition(result, value, mask)))
+
+
+def test_prove_lshift_constant_knownbits_logic():
     def lshift_knownbits(self, other):
         c = other.lower
         shifted_value, shifted_mask = self._tnum_lshift(c)
@@ -1530,7 +1570,7 @@ def test_prove_lshift_knownbits_logic():
     tvalue, tmask = lshift_knownbits(b1, b2)
     result = b1.concrete_variable << b2.concrete_variable
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )
@@ -1601,7 +1641,7 @@ def test_prove_rshift_bound_logic():
         conclusion=z3.And(lower <= result, result <= upper),
     )
 
-def test_prove_rshift_knownbits_logic():
+def test_prove_rshift_constant_knownbits_logic():
     def rshift_knownbits(self, other):
         c = other.lower
         shifted_value, shifted_mask = self._tnum_rshift(c)
@@ -1623,7 +1663,7 @@ def test_prove_rshift_knownbits_logic():
     tvalue, tmask = rshift_knownbits(b1, b2)
     result = b1.concrete_variable >> b2.concrete_variable
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )
@@ -1638,7 +1678,7 @@ def test_prove_urshift_knownbits():
         conclusion=z3_tnum_condition(result, tvalue, tmask),
     )
 
-def test_prove_urshift_knownbits_logic():
+def test_prove_urshift_constant_knownbits_logic():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
     result = z3.LShR(b1.concrete_variable, b2.concrete_variable)
@@ -1649,7 +1689,7 @@ def test_prove_urshift_knownbits_logic():
     tvalue = z3.If(large_shift, 0, z3.If(valid_shift, shifted_value, 0))
     tmask = z3.If(large_shift, 0, z3.If(valid_shift, shifted_mask, -1))
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )

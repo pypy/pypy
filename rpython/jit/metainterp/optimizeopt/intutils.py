@@ -47,7 +47,7 @@ like that.
 
 import sys
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT, maxint, is_valid_int, r_uint, intmask
-from rpython.rlib.objectmodel import we_are_translated, always_inline
+from rpython.rlib.objectmodel import we_are_translated, always_inline, specialize
 from rpython.rtyper.lltypesystem import lltype
 from rpython.rtyper.lltypesystem.lloperation import llop
 from rpython.jit.metainterp.resoperation import rop, ResOperation
@@ -1020,6 +1020,32 @@ class IntBound(AbstractInfo):
             lower = 0
         return IntBound(lower, upper)
 
+    @specialize.arg(2)
+    def _tnum_variable_shift(self, other, shift):
+        if other.lower < 0:
+            return TNUM_UNKNOWN
+
+        # Intersect the definite ones and union the possible ones across
+        # all feasible counts. Counts >= LONG_BIT have a single outcome.
+        definite = r_uint(-1)
+        possible = r_uint(0)
+        if other.upper >= LONG_BIT:
+            if shift == '_tnum_rshift':
+                value, mask = self._tnum_rshift(LONG_BIT - 1)
+            else:
+                value, mask = TNUM_KNOWN_ZERO
+            definite = value
+            possible = value | mask
+        for count in range(other.lower, min(other.upper, LONG_BIT - 1) + 1):
+            if not other.contains(count):
+                continue
+            value, mask = getattr(self, shift)(count)
+            definite &= value
+            possible |= value | mask
+            if definite == 0 and possible == r_uint(-1):
+                break
+        return definite, possible & ~definite
+
     def lshift_bound(self, other):
         """
         Shifts this abstract integer `other`
@@ -1032,10 +1058,12 @@ class IntBound(AbstractInfo):
         if other.is_constant():
             c_other = other.get_constant_int()
             if c_other >= LONG_BIT:
-                 tvalue, tmask = TNUM_KNOWN_ZERO
+                tvalue, tmask = TNUM_KNOWN_ZERO
             elif 0 <= c_other < LONG_BIT:
                 tvalue, tmask = self._tnum_lshift(c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_lshift')
 
         if other.known_nonnegative() and other.known_lt_const(LONG_BIT):
             try:
@@ -1079,6 +1107,8 @@ class IntBound(AbstractInfo):
             elif c_other >= 0:
                 tvalue, tmask = self._tnum_rshift(c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_rshift')
 
         lower = MININT
         upper = MAXINT
@@ -1134,6 +1164,8 @@ class IntBound(AbstractInfo):
                     upper = intmask(r_uint(self.upper) >> c_other)
                     lower = intmask(r_uint(self.lower) >> c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_urshift')
         return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline

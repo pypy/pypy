@@ -468,8 +468,40 @@ def test_shift_overflow():
     assert bmax.lshift_bound(b10).upper == MAXINT
     assert b10.lshift_bound(b10).upper == 10 << 10
     for b in (b10, b100, bmax, IntBound.from_constant(0)):
-        for shift_count_bound in (IntBound(7, LONG_BIT), IntBound(-7, 7)):
-            assert b.rshift_bound(shift_count_bound).upper == MAXINT
+        assert b.rshift_bound(IntBound(-7, 7)).upper == MAXINT
+        assert b.rshift_bound(IntBound(7, LONG_BIT)).upper == b.upper >> 7
+
+
+def test_lshift_variable_count_keeps_low_zero():
+    result = const(1).lshift_bound(IntBound(1, 2))
+    assert (result.lower, result.upper) == (2, 4)
+    assert result.and_bound(const(1)).known_eq_const(0)
+
+
+@pytest.mark.parametrize('method, operand, value, mask', [
+    ('lshift_bound', 5, 4, 17),       # 5 or 20
+    ('rshift_bound', -21, -22, 17),   # -21 or -6
+    ('urshift_bound', 21, 5, 16),     # 21 or 5
+])
+def test_shift_skips_excluded_count(method, operand, value, mask):
+    counts = IntBound(0, 2, r_uint(0), r_uint(2))  # excludes 1
+    result = getattr(const(operand), method)(counts)
+    assert result.tvalue == r_uint(value)
+    assert result.tmask == r_uint(mask)
+
+
+@pytest.mark.parametrize('method, operand, value, mask', [
+    ('lshift_bound', 1, 0, MININT),
+    ('rshift_bound', MININT, -1, 0),
+    ('urshift_bound', MININT, 0, 1),
+])
+def test_shift_count_crosses_word_width(method, operand, value, mask):
+    shift = getattr(const(operand), method)
+    result = shift(IntBound(LONG_BIT - 1, MAXINT))
+    assert result.tvalue == r_uint(value)
+    assert result.tmask == r_uint(mask)
+    assert bound_eq(shift(IntBound(LONG_BIT, MAXINT)), shift(const(LONG_BIT)))
+    assert bound_eq(shift(IntBound(-1, 1)), IntBound.unbounded())
 
 def test_div_bound():
     for _, _, b1 in some_bounds():

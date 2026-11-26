@@ -2803,6 +2803,28 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_variable_lshift_low_bit(self):
+        ops = """
+        [i0]
+        i1 = int_ge(i0, 1)
+        guard_true(i1) []
+        i2 = int_le(i0, 2)
+        guard_true(i2) []
+        i3 = int_lshift(1, i0)
+        i4 = int_and(i3, 1)
+        jump(i4)
+        """
+        expected = """
+        [i0]
+        i1 = int_ge(i0, 1)
+        guard_true(i1) []
+        i2 = int_le(i0, 2)
+        guard_true(i2) []
+        i3 = int_lshift(1, i0)
+        jump(0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_bound_lshift_backwards(self):
         ops = """
         [i0, i3]
