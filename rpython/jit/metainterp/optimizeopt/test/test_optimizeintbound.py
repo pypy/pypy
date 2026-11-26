@@ -3021,6 +3021,26 @@ class TestOptimizeIntBounds(BaseTestBasic):
         self.optimize_loop(ops, ops.replace('call_pure_i', 'call_i'))
 
 
+    @pytest.mark.parametrize('comparison, limit, divisor_limit', [
+        ('int_le', 7, 8), ('int_ge', -7, -8),
+    ])
+    def test_intmod_is_dividend(self, comparison, limit, divisor_limit):
+        guards = """
+        [i0, i1]
+        i2 = %(cmp)s(0, i0)
+        guard_true(i2) []
+        i3 = %(cmp)s(i0, %(limit)d)
+        guard_true(i3) []
+        i4 = %(cmp)s(%(divisor_limit)d, i1)
+        guard_true(i4) []
+        """ % {'cmp': comparison, 'limit': limit, 'divisor_limit': divisor_limit}
+        ops = guards + """
+        i5 = call_pure_i(321, i0, i1, descr=int_py_mod_descr)
+        guard_no_exception() []
+        finish(i5)
+        """
+        self.optimize_loop(ops, guards + "finish(i0)")
+
     def test_intmod_low_bits_variable_divisor(self):
         ops = """
         [i0]

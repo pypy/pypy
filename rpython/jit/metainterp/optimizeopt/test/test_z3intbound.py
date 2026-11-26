@@ -1799,6 +1799,19 @@ def z3_pymod_nonzero(x, y):
     return res, y != 0
 
 @z3_with_reduced_bitwidth(16)
+def test_prove_mod_is_dividend_logic():
+    dividend = make_z3_intbounds_instance('dividend')
+    divisor = make_z3_intbounds_instance('divisor')
+    x = dividend.concrete_variable
+    result, nonzero = z3_pymod_nonzero(x, divisor.concrete_variable)
+    # Prove each branch of mod_is_dividend separately. Removing the call
+    # also removes its exception guard, so nonzero is a conclusion.
+    for condition in (z3.And(dividend.known_nonnegative(), dividend.known_lt(divisor)),
+                      z3.And(dividend.known_le_const(0), dividend.known_gt(divisor))):
+        dividend.prove_implies(divisor, condition,
+                               conclusion=z3.And(nonzero, result == x))
+
+@z3_with_reduced_bitwidth(16)
 def test_prove_mod_bound_logic():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')

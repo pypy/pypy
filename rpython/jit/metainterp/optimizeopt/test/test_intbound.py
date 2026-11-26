@@ -905,6 +905,22 @@ def test_mod_bound_example():
     assert r.known_gt_const(-10)
     assert r.known_lt_const(MAXINT)
 
+def test_mod_bound_is_dividend():
+    for dividend, divisor in [
+        (IntBound.from_knownbits(r_uint(0), r_uint(5)), IntBound(6, 12)),
+        (IntBound.from_knownbits(r_uint(-6), r_uint(5)), IntBound(-12, -7)),
+    ]:
+        result = dividend.mod_bound(divisor)
+        assert str(result) == str(dividend)
+        assert result is not dividend
+
+    # Equal endpoints can produce zero. Opposite signs can change the sign.
+    assert IntBound(2, 5).mod_bound(IntBound(5, 8)).contains(0)
+    assert IntBound(-5, -2).mod_bound(IntBound(-8, -5)).contains(0)
+    assert const(-3).mod_bound(const(8)).contains(5)
+    assert const(3).mod_bound(const(-8)).contains(-5)
+
+
 def test_mod_bound_preserves_low_bits():
     divisor = IntBound.from_knownbits(r_uint(8), r_uint(4))  # 8 or 12
     assert str(const(13).mod_bound(divisor)) == '(1 <= 0b0...0??01 <= 9)'

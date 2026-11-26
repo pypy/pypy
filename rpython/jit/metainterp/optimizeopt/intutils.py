@@ -997,6 +997,11 @@ class IntBound(AbstractInfo):
                 pass
         return IntBound.unbounded()
 
+    def mod_is_dividend(self, other):
+        # In either range the Python floor quotient is zero.
+        return ((self.known_nonnegative() and self.known_lt(other)) or
+                (self.known_le_const(0) and self.known_gt(other)))
+
     def mod_bound(self, other):
         """
         Calculates the mod of this abstract
@@ -1006,6 +1011,8 @@ class IntBound(AbstractInfo):
         """
         if other.is_constant() and other.get_constant_int() == 0:
             return IntBound.unbounded()
+        if self.mod_is_dividend(other):
+            return self.clone()
         # with Python's modulo:  0 <= (x % pos) < pos
         #                        neg < (x % neg) <= 0
         # see test_prove_mod_bound_logic
