@@ -1868,6 +1868,15 @@ def test_prove_mul_bound_cannot_overflow_logic():
     )
 
 @z3_with_reduced_bitwidth(12)
+def test_prove_square_known_zero_bits_logic():
+    a = make_z3_intbounds_instance('a')
+    p = lowest_set_bit_only(a.tvalue | a.tmask)
+    square_bit = p * p
+    zeros = (square_bit << 1) | z3.If((a.tvalue & p) != 0, square_bit << 2, 0)
+    product = a.concrete_variable * a.concrete_variable
+    a.prove_implies(conclusion=(product & zeros) == 0)
+
+@z3_with_reduced_bitwidth(12)
 def test_prove_square_bound_no_overflow_logic():
     b1 = make_z3_intbounds_instance('self')
     result, no_ovf_result = z3_mul_overflow(b1.concrete_variable, b1.concrete_variable)

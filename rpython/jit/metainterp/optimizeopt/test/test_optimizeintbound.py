@@ -3611,6 +3611,43 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_square_twice_odd(self):
+        prefix = """
+        [i0]
+        i1 = int_and(i0, -4)
+        i2 = int_or(i1, 2)
+        i3 = int_mul_ovf(i2, i2)
+        guard_no_overflow() []
+        """
+        ops = prefix + """
+        i4 = int_and(i3, 31)
+        finish(i4)
+        """
+        self.optimize_loop(ops, prefix + "finish(4)")
+
+    def test_independent_odd_operands(self):
+        ops = """
+        [i0, i1]
+        i2 = int_or(i0, 1)
+        i3 = int_or(i1, 1)
+        i4 = int_mul_ovf(i2, i3)
+        guard_no_overflow() []
+        i5 = int_and(i4, 7)
+        finish(i5)
+        """
+        self.optimize_loop(ops, ops)
+
+    def test_square_always_overflows(self):
+        ops = """
+        [i0]
+        i1 = int_and(i0, 1)
+        i2 = int_or(i1, %d)
+        i3 = int_mul_ovf(i2, i2)
+        guard_overflow() []
+        finish()
+        """ % (1 << (LONG_BIT // 2))
+        self.optimize_loop(ops, ops)
+
     def test_mul_to_lshift(self):
         ops = """
         [i1, i2]

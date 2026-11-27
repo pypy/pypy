@@ -449,19 +449,35 @@ def test_mul_knownbits_on_overflow():
 def test_square_bound_no_overflow():
     b = bound(10, 20)
     b2 = b.square_bound_no_overflow()
-    assert bound_eq(b2, bound(100, 400))
+    assert str(b2) == '(100 <= 0b0...0???????0? <= 400)'
     b = bound(-20, -10)
     b2 = b.square_bound_no_overflow()
-    assert bound_eq(b2, bound(100, 400))
+    assert str(b2) == '(100 <= 0b0...0???????0? <= 400)'
     b = bound(-20, 10)
     b2 = b.square_bound_no_overflow()
-    assert bound_eq(b2, bound(0, 400))
+    assert str(b2) == '(0 <= 0b0...0???????0? <= 400)'
     b = bound(-20, MAXINT)
     b2 = b.square_bound_no_overflow()
-    assert bound_eq(b2, bound(0, MAXINT))
+    assert str(b2) == '(0 <= 0b0?...?0? <= MAXINT - 2)'
     b = bound(MININT, -10)
     b2 = b.square_bound_no_overflow()
-    assert bound_eq(b2, bound(100, MAXINT))
+    assert str(b2) == '(100 <= 0b0?...?0? <= MAXINT - 2)'
+
+def test_square_knownbits():
+    x = IntBound.from_knownbits(r_uint(1), r_uint(2))  # 1 or 3
+    assert str(x.square_bound_no_overflow()) == '(1 <= 0b0...0?001 <= 9)'
+    odd = IntBound.from_knownbits(r_uint(1), r_uint(-2))
+    even = IntBound.from_knownbits(r_uint(0), r_uint(-2))
+    twice_odd = IntBound.from_knownbits(r_uint(2), r_uint(-4))
+    for x, mask, expected in [(odd, 7, 1), (even, 8, 0), (twice_odd, 31, 4)]:
+        result = x.square_bound_no_overflow()
+        assert result.and_bound(const(mask)).known_eq_const(expected)
+
+    # p*p wraps to zero; the only non-overflowing input here is zero.
+    high_bit = r_uint(1) << (LONG_BIT // 2)
+    x = IntBound.from_knownbits(r_uint(0), high_bit)
+    assert x.square_bound_no_overflow().known_eq_const(0)
+    assert const(0).square_bound_no_overflow().known_eq_const(0)
 
 def test_shift_bound():
     for _, _, b1 in some_bounds():
@@ -857,7 +873,7 @@ def test_square_random(t1):
     try:
         r = ovfcheck(n1 * n1)
     except OverflowError:
-        assert not b1.mul_bound_cannot_overflow(b2)
+        assert not b1.mul_bound_cannot_overflow(b1)
     else:
         assert b2.contains(r)
         if not b2.is_unbounded():

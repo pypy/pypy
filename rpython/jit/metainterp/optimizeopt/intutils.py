@@ -800,14 +800,7 @@ class IntBound(AbstractInfo):
 
     @always_inline
     def _tnum_intersect(self, other_tvalue, other_tmask):
-        union_val = self.tvalue | other_tvalue
-        either_known = self.tmask & other_tmask
-        both_known = self.tmask | other_tmask
-        unmasked_self = unmask_zero(self.tvalue, both_known)
-        unmasked_other = unmask_zero(other_tvalue, both_known)
-        tvalue = unmask_zero(union_val, either_known)
-        valid = unmasked_self == unmasked_other
-        return tvalue, either_known, valid
+        return tnum_intersect(self.tvalue, self.tmask, other_tvalue, other_tmask)
 
     def intersect_const(self, lower, upper, do_shrinking=True):
         """
@@ -979,17 +972,36 @@ class IntBound(AbstractInfo):
             return False
         return True
 
+    def _tnum_square(self):
+        value, mask = self._tnum_mul(self)
+        p = lowest_set_bit_only(self.tvalue | self.tmask)
+        # Write x = p*u. Bit 1 of u*u is zero, and for odd u bit 2
+        # is also zero. Multiplying the masks by p*p shifts those facts
+        # to their positions in x*x, discarding bits beyond the word.
+        square_bit = p * p
+        zeros = square_bit << 1
+        if self.tvalue & p:
+            zeros |= square_bit << 2
+        value, mask, valid = tnum_intersect(value, mask, r_uint(0), ~zeros)
+        assert valid
+        return value, mask
+
     def square_bound_no_overflow(self):
-        """
-        returns the bound of self**2, if no overflow occurred.
-        """
+        """Return the bound of self**2 if no overflow occurred."""
+        tvalue, tmask = self._tnum_square()
         val0 = saturating_mul(self.lower, self.lower) # self.lower**2, or MAXINT
         val1 = saturating_mul(self.upper, self.upper) # self.upper**2, or MAXINT
         lower = min(val0, val1)
         upper = max(val0, val1)
         if not same_sign(self.upper, self.lower): # 0 is contained in the range
             lower = 0
-        return IntBound(lower, upper)
+        try:
+            return IntBound(lower, upper, tvalue, tmask)
+        except InvalidLoop:
+            # Every possible square overflowed. INT_MUL_OVF may be followed
+            # by GUARD_OVERFLOW, in which case the result box is unused.
+            assert upper == MAXINT
+            return IntBound(lower, upper)
 
     def py_div_bound(self, other):
         """
@@ -1704,6 +1716,14 @@ def tnum_add(value1, mask1, value2, mask2):
 @always_inline
 def tnum_join(value1, mask1, value2, mask2):
     return value1 & value2, mask1 | mask2 | (value1 ^ value2)
+
+@always_inline
+def tnum_intersect(value1, mask1, value2, mask2):
+    either_known = mask1 & mask2
+    both_known = mask1 | mask2
+    value = unmask_zero(value1 | value2, either_known)
+    valid = unmask_zero(value1, both_known) == unmask_zero(value2, both_known)
+    return value, either_known, valid
 
 def flip_msb(val_uint):
     return val_uint ^ r_uint(MININT)
