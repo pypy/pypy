@@ -5352,6 +5352,63 @@ class TestComplexIntOpts(BaseTestBasic):
         """
         self.optimize_loop(ops, ops) # used to crash
 
+    @pytest.mark.parametrize('args, residue', [('i0, 3', 7), ('-3, i0', 1)])
+    def test_mul_backwards_odd_residue(self, args, residue):
+        prefix = """
+        [i0]
+        i1 = int_mul(%s)
+        i2 = int_and(i1, 7)
+        guard_value(i2, 5) []
+        """ % args
+        ops = prefix + """
+        i3 = int_and(i0, 7)
+        finish(i3)
+        """
+        self.optimize_loop(ops, prefix + "finish(%d)" % residue)
+
+    def test_mul_backwards_odd_sparse_mask(self):
+        # 65*x = x + (x << 6). For odd x this flips bit 6.
+        prefix = """
+        [i0]
+        i1 = int_mul(i0, 65)
+        i2 = int_and(i1, 65)
+        guard_value(i2, 1) []
+        """
+        ops = prefix + """
+        i3 = int_and(i0, 64)
+        finish(i3)
+        """
+        self.optimize_loop(ops, prefix + "finish(64)")
+
+    def test_mul_backwards_odd_wrapped_constant(self):
+        prefix = """
+        [i0]
+        i1 = int_mul(i0, 3)
+        guard_value(i1, 1) []
+        """
+        # This negative input wraps to 1 when multiplied by 3.
+        x = -((1 << LONG_BIT) // 3)
+        self.optimize_loop(prefix + "finish(i0)", prefix + "finish(%d)" % x)
+
+    def test_mul_backwards_odd_no_overflow(self):
+        prefix = """
+        [i0]
+        i1 = int_mul_ovf(i0, 3)
+        guard_no_overflow() []
+        i2 = int_ge(i1, 30)
+        guard_true(i2) []
+        i3 = int_le(i1, 60)
+        guard_true(i3) []
+        """
+        ops = prefix + """
+        i4 = int_ge(i0, 10)
+        guard_true(i4) []
+        i5 = int_le(i0, 20)
+        guard_true(i5) []
+        finish(i0)
+        """
+        self.optimize_loop(ops, prefix + "finish(i0)")
+
     def test_mul_backwards_bug(self):
         ops = """
         [i1]

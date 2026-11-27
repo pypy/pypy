@@ -1709,6 +1709,21 @@ class IntBound(AbstractInfo):
         return "".join(results)
 
 
+def inverse_odd_word(c):
+    """Return the signed word d such that c*d == 1 modulo 2**LONG_BIT."""
+    a = r_uint(c)
+    assert a & 1
+    # Newton's method for the reciprocal, starting with the inverse modulo 2.
+    # See Dumas, section 3.2, equation (3): https://arxiv.org/pdf/1209.6626#page=3
+    inv = r_uint(1)
+    bits = 1
+    while bits < LONG_BIT:
+        # This squares the error 1 - a*inv, doubling the correct low bits.
+        inv *= 2 - a * inv
+        bits *= 2
+    return intmask(inv)
+
+
 @always_inline
 def tnum_add(value1, mask1, value2, mask2):
     sum_values = value1 + value2

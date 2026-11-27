@@ -1855,6 +1855,24 @@ def test_prove_rshift_bound_backwards_logic():
     )
 
 
+def test_prove_inverse_odd_word_logic():
+    c, inv, x = z3.BitVecs('c inv x', LONG_BIT)
+    # Starting with inv = 1 gives one correct bit.
+    prove_implies((c & 1) == 1, conclusion=((1 - c) & 1) == 0)
+    error = 1 - c * inv
+    updated = inv * (2 - c * inv)
+    prove(z3.simplify(1 - c * updated == error * error, som=True))
+    # Each Newton step doubles the number of low zero bits in the error.
+    e = BitVec('e')
+    bits = 1
+    while bits < LONG_BIT:
+        low = (1 << bits) - 1
+        bits *= 2
+        prove_implies((e & low) == 0, conclusion=((e * e) & ((1 << bits) - 1)) == 0)
+    # Now c*inv == 1, so the inverse recovers x even when c*x wraps.
+    prove(z3.simplify(inv * (c * x) - x == (inv * c - 1) * x, som=True))
+
+
 @z3_with_reduced_bitwidth(6)
 def test_prove_mul_knownbits_logic():
     a = make_z3_intbounds_instance('a')

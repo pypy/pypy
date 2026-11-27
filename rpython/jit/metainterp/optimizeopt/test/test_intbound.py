@@ -8,7 +8,7 @@ import operator
 
 from rpython.jit.metainterp.optimizeopt.intutils import (IntBound,
      next_pow2_m1, msbonly, MININT, MAXINT, lowest_set_bit_only,
-     leading_zeros_mask, saturating_mul, same_sign)
+     leading_zeros_mask, saturating_mul, same_sign, inverse_odd_word)
 from rpython.jit.metainterp.optimizeopt.info import (INFO_NONNULL,
      INFO_UNKNOWN, INFO_NULL)
 from rpython.rlib.rarithmetic import LONG_BIT, ovfcheck, r_uint, intmask
@@ -431,6 +431,16 @@ def test_mul_bound():
         assert a.contains(i)
     assert not a.contains(4)
     assert not a.contains(-3)
+
+@given(ints)
+@example(MININT + 1)
+@example(MAXINT)
+@example(-1)
+@example(1)
+def test_inverse_odd_word(n):
+    c = n | 1
+    assert r_uint(c) * r_uint(inverse_odd_word(c)) == 1
+
 
 def test_mul_knownbits_example():
     x = IntBound.from_knownbits(r_uint(1), r_uint(2))  # 1 or 3
