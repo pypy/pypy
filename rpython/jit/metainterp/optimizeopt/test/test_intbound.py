@@ -432,6 +432,20 @@ def test_mul_bound():
     assert not a.contains(4)
     assert not a.contains(-3)
 
+def test_mul_knownbits_example():
+    x = IntBound.from_knownbits(r_uint(1), r_uint(2))  # 1 or 3
+    three = const(3)
+    for result in (x.mul_bound(three), three.mul_bound(x)):
+        assert str(result) == '(3 <= 0b0...0?0?1 <= 9)'
+
+    even = IntBound.from_knownbits(r_uint(0), r_uint(-2))
+    assert str(even.mul_bound(even)) == '(0b?...?00 <= MAXINT - 3)'
+
+def test_mul_knownbits_on_overflow():
+    odd = IntBound.from_knownbits(r_uint(1), r_uint(-2))
+    result = odd.mul_bound(const(3))
+    assert bound_eq(result, odd)
+
 def test_square_bound_no_overflow():
     b = bound(10, 20)
     b2 = b.square_bound_no_overflow()
@@ -832,6 +846,7 @@ def test_mul_random(t1, t2):
         r = ovfcheck(n1 * n2)
     except OverflowError:
         assert not b1.mul_bound_cannot_overflow(b2)
+        assert b3.contains(intmask(r_uint(n1) * r_uint(n2)))
     else:
         assert b3.contains(r)
 

@@ -855,13 +855,7 @@ class IntBound(AbstractInfo):
 
     @always_inline
     def _tnum_add(self, other):
-        sum_values = self.tvalue + other.tvalue
-        sum_masks = self.tmask + other.tmask
-        all_carries = sum_values + sum_masks
-        val_carries = all_carries ^ sum_values
-        tmask = self.tmask | other.tmask | val_carries
-        tvalue = unmask_zero(sum_values, tmask)
-        return tvalue, tmask
+        return tnum_add(self.tvalue, self.tmask, other.tvalue, other.tmask)
 
     def add_bound_cannot_overflow(self, other):
         """ returns True if self + other can never overflow """
@@ -940,15 +934,40 @@ class IntBound(AbstractInfo):
         result.
         (Does not mutate `self`.)
         """
+        tvalue, tmask = self._tnum_mul(other)
         try:
             vals = (ovfcheck(self.upper * other.upper),
                     ovfcheck(self.upper * other.lower),
                     ovfcheck(self.lower * other.upper),
                     ovfcheck(self.lower * other.lower))
-            return IntBound(min4(vals), max4(vals))
         except OverflowError:
-            return IntBound.unbounded()
+            return IntBound.from_knownbits(tvalue, tmask)
+        return IntBound(min4(vals), max4(vals), tvalue, tmask)
     mul_bound_no_overflow = mul_bound # can be improved
+
+    def _tnum_mul(self, other):
+        av, am = self.tvalue, self.tmask
+        bv, bm = other.tvalue, other.tmask
+        if am == 0:
+            if bm == 0:
+                return av * bv, r_uint(0)
+            # Shift the constant so each partial addend has exact bits.
+            av, am, bv, bm = bv, bm, av, am
+        value = mask = r_uint(0)
+        while (av or am) and (bv or bm):
+            if av & 1:
+                value, mask = tnum_add(value, mask, bv, bm)
+            elif am & 1:
+                # Either skip this addend or add it to the current sum.
+                added_value, added_mask = tnum_add(value, mask, bv, bm)
+                value, mask = tnum_join(value, mask, added_value, added_mask)
+            if mask == r_uint(-1):
+                break
+            av >>= 1
+            am >>= 1
+            bv <<= 1
+            bm <<= 1
+        return value, mask
 
     def mul_bound_cannot_overflow(self, other):
         try:
@@ -1672,6 +1691,19 @@ class IntBound(AbstractInfo):
         results.reverse()
         return "".join(results)
 
+
+@always_inline
+def tnum_add(value1, mask1, value2, mask2):
+    sum_values = value1 + value2
+    sum_masks = mask1 + mask2
+    all_carries = sum_values + sum_masks
+    val_carries = all_carries ^ sum_values
+    mask = mask1 | mask2 | val_carries
+    return unmask_zero(sum_values, mask), mask
+
+@always_inline
+def tnum_join(value1, mask1, value2, mask2):
+    return value1 & value2, mask1 | mask2 | (value1 ^ value2)
 
 def flip_msb(val_uint):
     return val_uint ^ r_uint(MININT)

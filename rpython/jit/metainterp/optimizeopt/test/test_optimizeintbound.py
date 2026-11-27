@@ -3593,6 +3593,24 @@ class TestOptimizeIntBounds(BaseTestBasic):
             """ % (intmask(kk), ii)
             self.optimize_loop(ops, expected)
 
+    def test_mul_known_zero_bit(self):
+        ops = """
+        [i0]
+        i1 = int_and(i0, 2)
+        i2 = int_or(i1, 1)     # 1 or 3
+        i3 = int_mul(i2, 3)    # 3 or 9, both have bit 2 clear
+        i4 = int_and(i3, 4)
+        finish(i4)
+        """
+        expected = """
+        [i0]
+        i1 = int_and(i0, 2)
+        i2 = int_or(i1, 1)
+        i3 = int_mul(i2, 3)
+        finish(0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_mul_to_lshift(self):
         ops = """
         [i1, i2]

@@ -24,6 +24,8 @@ from rpython.jit.metainterp.optimizeopt.intutils import (
     flip_msb,
     msbonly,
     same_sign,
+    tnum_add,
+    tnum_join,
 )
 from rpython.jit.metainterp.optimize import InvalidLoop
 
@@ -92,6 +94,12 @@ def z3_tnum_condition(variable, tvalue, tmask):
 
 def z3_tvalue_tmask_are_valid(tvalue, tmask):
     return tvalue & ~tmask == tvalue
+
+def z3_tnum_subset(a, b):
+    """Every bit fixed by b must also be fixed to the same value by a."""
+    av, am = a
+    bv, bm = b
+    return z3.And((am & ~bm) == 0, (av & ~bm) == bv)
 
 def to_z3(bound, variable=None):
     global varname_counter
@@ -1157,6 +1165,70 @@ def test_prove_known_cmp():
         conclusion=b1.concrete_variable >= b2.concrete_variable,
     )
 
+def test_prove_tnum_subset():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    x = BitVec('x')
+    valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_condition(x, *a),
+                  conclusion=z3_tnum_condition(x, *b))
+
+    # Conversely, if the subset check fails, exhibit a word in a outside b.
+    # Choose a's unknown bits to disagree with b wherever b fixes a bit.
+    av, am = a
+    bv, bm = b
+    witness = av | (am & ~bv)
+    prove_implies(valid, z3.Not(z3_tnum_subset(a, b)),
+                  conclusion=z3.And(z3_tnum_condition(witness, *a),
+                                    z3.Not(z3_tnum_condition(witness, *b))))
+
+
+def test_prove_tnum_subset_partial_order():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    c = z3.BitVecs('cv cm', LONG_BIT)
+    valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b),
+                   z3_tvalue_tmask_are_valid(*c))
+    prove_implies(valid, conclusion=z3_tnum_subset(a, a))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_subset(b, a),
+                  conclusion=z3.And(a[0] == b[0], a[1] == b[1]))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_subset(b, c),
+                  conclusion=z3_tnum_subset(a, c))
+
+
+def test_prove_tnum_join():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    inputs_valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b))
+    av, am = a
+    bv, bm = b
+    c = tnum_join(av, am, bv, bm)
+    prove_implies(inputs_valid, conclusion=z3.And(
+        z3_tvalue_tmask_are_valid(*c), z3_tnum_subset(a, c), z3_tnum_subset(b, c)))
+
+    # If z is another valid join of a and b, it must contain c.
+    z = z3.BitVecs('zv zm', LONG_BIT)
+    prove_implies(inputs_valid, z3_tvalue_tmask_are_valid(*z),
+                  z3_tnum_subset(a, z), z3_tnum_subset(b, z),
+                  conclusion=z3_tnum_subset(c, z))
+
+
+def test_prove_tnum_join_algebraic_laws():
+    av, am, bv, bm, cv, cm = z3.BitVecs('av am bv bm cv cm', LONG_BIT)
+    abv, abm = tnum_join(av, am, bv, bm)
+    bav, bam = tnum_join(bv, bm, av, am)
+    aav, aam = tnum_join(av, am, av, am)
+    bcv, bcm = tnum_join(bv, bm, cv, cm)
+    left_v, left_m = tnum_join(abv, abm, cv, cm)
+    right_v, right_m = tnum_join(av, am, bcv, bcm)
+    prove_implies(z3_tvalue_tmask_are_valid(av, am),
+                  z3_tvalue_tmask_are_valid(bv, bm),
+                  z3_tvalue_tmask_are_valid(cv, cm),
+                  conclusion=z3.And(abv == bav, abm == bam,
+                                    aav == av, aam == am,
+                                    left_v == right_v, left_m == right_m))
+
+
 def test_prove_tnum_intersect():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
@@ -1745,6 +1817,23 @@ def test_prove_rshift_bound_backwards_logic():
         conclusion=z3_tnum_condition(b1.concrete_variable, tvalue, tmask)
     )
 
+
+@z3_with_reduced_bitwidth(6)
+def test_prove_mul_knownbits_logic():
+    a = make_z3_intbounds_instance('a')
+    b = make_z3_intbounds_instance('b')
+    value = mask = BitVecVal(0)
+    # Unroll the scan in _tnum_mul. Either operand can be the multiplier.
+    for i in range(LONG_BIT):
+        added_value, added_mask = tnum_add(value, mask, b.tvalue << i, b.tmask << i)
+        joined_value, joined_mask = tnum_join(value, mask, added_value, added_mask)
+        known_one = (a.tvalue & (1 << i)) != 0
+        unknown = (a.tmask & (1 << i)) != 0
+        value = z3.If(known_one, added_value, z3.If(unknown, joined_value, value))
+        mask = z3.If(known_one, added_mask, z3.If(unknown, joined_mask, mask))
+    product = a.concrete_variable * b.concrete_variable
+    a.prove_implies(b, conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                                         z3_tnum_condition(product, value, mask)))
 
 @z3_with_reduced_bitwidth(8)
 def test_prove_mul_bound_logic():
