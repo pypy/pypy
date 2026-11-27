@@ -2825,6 +2825,24 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_lshift_backwards_with_possible_overflow(self):
+        ops = """
+        [i0]
+        i1 = int_lshift(i0, 3)
+        i2 = int_and(i1, 56)
+        guard_value(i2, 40) []
+        i3 = int_and(i0, 7)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_lshift(i0, 3)
+        i2 = int_and(i1, 56)
+        guard_value(i2, 40) []
+        finish(5)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_bound_lshift_backwards(self):
         ops = """
         [i0, i3]

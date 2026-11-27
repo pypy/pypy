@@ -663,9 +663,8 @@ class OptIntBounds(Optimization):
     def propagate_bounds_INT_LSHIFT(self, op):
         b1 = self.getintbound(op.getarg(0))
         b2 = self.getintbound(op.getarg(1))
-        if not b1.lshift_bound_cannot_overflow(b2):
-            return
         r = self.getintbound(op)
+        # The backward transfer leaves shifted-out input bits unknown.
         b = r.lshift_bound_backwards(b2)
         if b1.intersect(b):
             self.propagate_bounds_backward(op.getarg(0))
