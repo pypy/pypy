@@ -1744,11 +1744,11 @@ def tnum_join(value1, mask1, value2, mask2):
 
 @always_inline
 def tnum_intersect(value1, mask1, value2, mask2):
-    either_known = mask1 & mask2
-    both_known = mask1 | mask2
-    value = unmask_zero(value1 | value2, either_known)
-    valid = unmask_zero(value1, both_known) == unmask_zero(value2, both_known)
-    return value, either_known, valid
+    both_unknown = mask1 & mask2
+    either_unknown = mask1 | mask2
+    value = unmask_zero(value1 | value2, both_unknown)
+    valid = unmask_zero(value1, either_unknown) == unmask_zero(value2, either_unknown)
+    return value, both_unknown, valid
 
 def flip_msb(val_uint):
     return val_uint ^ r_uint(MININT)
