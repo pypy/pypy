@@ -308,12 +308,17 @@ class OptIntBounds(Optimization):
         r.intersect(resbound)
 
     def optimize_INT_MUL_OVF(self, op):
-        b0 = self.getintbound(op.getarg(0))
-        b1 = self.getintbound(op.getarg(1))
+        arg0 = get_box_replacement(op.getarg(0))
+        arg1 = get_box_replacement(op.getarg(1))
+        b0 = self.getintbound(arg0)
+        b1 = self.getintbound(arg1)
         if b0.mul_bound_cannot_overflow(b1):
             # this case also takes care of multiplication with 0 and 1
             op = self.replace_op_with(op, rop.INT_MUL)
-            return self.optimizer.send_extra_operation(op)
+            self.optimizer.send_extra_operation(op)
+            if arg0 is arg1:
+                self.getintbound(op).intersect(b0.square_bound_no_overflow())
+            return
         return self.emit(op)
 
     def postprocess_INT_MUL_OVF(self, op):

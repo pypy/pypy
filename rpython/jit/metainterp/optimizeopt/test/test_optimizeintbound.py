@@ -3629,6 +3629,23 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_square_cannot_overflow(self):
+        ops = """
+        [i0]
+        i1 = int_and(i0, 15)
+        i2 = int_mul_ovf(i1, i1)
+        guard_no_overflow() []
+        i3 = int_and(i2, 2)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_and(i0, 15)
+        i2 = int_mul(i1, i1)
+        finish(0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_square_twice_odd(self):
         prefix = """
         [i0]
