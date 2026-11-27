@@ -954,6 +954,15 @@ def test_prove_mul2_bound_no_overflow():
         conclusion=z3.And(b2.tvalue & 1 == 0, b2.tmask & 1 == 0)
     )
 
+def test_prove_force_ge_zero_bound_logic():
+    bound = make_z3_intbounds_instance('self')
+    x = bound.concrete_variable
+    result = z3.If(x < 0, BitVecVal(0), x)
+    bound.prove_implies(bound.known_nonnegative(), conclusion=bound.z3_formula(result))
+    bound.prove_implies(z3.Not(bound.known_nonnegative()),
+                        conclusion=z3.And(0 <= result, result <= z3_max(BitVecVal(0), bound.upper)))
+
+
 def test_prove_neg_logic():
     b1 = make_z3_intbounds_instance('self')
     one = Z3IntBound(BitVecVal(1), BitVecVal(1), BitVecVal(1), BitVecVal(0))

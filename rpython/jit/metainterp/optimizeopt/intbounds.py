@@ -382,11 +382,8 @@ class OptIntBounds(Optimization):
         bres.intersect_const(start, stop - 1)
 
     def postprocess_INT_FORCE_GE_ZERO(self, op):
-        b = self.getintbound(op)
-        b.make_ge_const(0)
         b1 = self.getintbound(op.getarg(0))
-        if b1.upper >= 0:
-            b.make_le(b1)
+        self.getintbound(op).intersect(b1.force_ge_zero_bound())
 
     def postprocess_INT_INVERT(self, op):
         b = self.getintbound(op.getarg(0))

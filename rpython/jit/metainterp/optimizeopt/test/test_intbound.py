@@ -660,6 +660,21 @@ def test_invert_bound():
             if b1.contains(n1):
                 assert b2.contains(~n1)
 
+def test_force_ge_zero_bound():
+    assert str(IntBound(MININT, -1).force_ge_zero_bound()) == '(0)'
+    assert str(IntBound(-5, 0).force_ge_zero_bound()) == '(0)'
+    assert str(IntBound(-5, 6).force_ge_zero_bound()) == '(0 <= 0b0...0??? <= 6)'
+    nonnegative = IntBound.from_knownbits(r_uint(1), r_uint(4))  # 1 or 5
+    assert str(nonnegative.force_ge_zero_bound()) == '(1 <= 0b0...0?01 <= 5)'
+
+@given(knownbits_and_bound_with_contained_number)
+def test_force_ge_zero_bound_random(t):
+    bound, x = t
+    result = bound.force_ge_zero_bound()
+    assert result.contains(max(x, 0))
+    assert result.lower == max(bound.lower, 0)
+    assert result.upper == max(bound.upper, 0)
+
 def test_neg_bound():
     for _, _, b1 in some_bounds():
         b2 = b1.neg_bound()

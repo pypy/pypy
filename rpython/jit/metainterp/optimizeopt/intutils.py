@@ -1282,6 +1282,12 @@ class IntBound(AbstractInfo):
         union_masks = self.tmask | other.tmask
         return unmask_zero(xor_vals, union_masks), union_masks
 
+    def force_ge_zero_bound(self):
+        """Return a bound for max(self, 0)."""
+        if self.known_nonnegative():
+            return self.clone()
+        return IntBound(0, max(0, self.upper))
+
     def neg_bound(self):
         """
         Arithmetically negates this abstract integer and returns the result.
