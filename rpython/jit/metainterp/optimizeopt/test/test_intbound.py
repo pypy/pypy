@@ -456,6 +456,15 @@ def test_mul_knownbits_on_overflow():
     result = odd.mul_bound(const(3))
     assert bound_eq(result, odd)
 
+def test_mul_unbounded_by_constant():
+    x = IntBound.unbounded()
+    for c in [const(3), const(-3)]:
+        assert x.mul_bound(c).is_unbounded()
+        assert c.mul_bound(x).is_unbounded()
+    assert str(x.mul_bound(const(4))) == '(0b?...?00 <= MAXINT - 3)'
+    # All bits are unknown, but the signed interval still constrains the product.
+    assert str(IntBound(-2, 2).mul_bound(const(3))) == '(-6 <= ? <= 6)'
+
 def test_square_bound_no_overflow():
     b = bound(10, 20)
     b2 = b.square_bound_no_overflow()

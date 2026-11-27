@@ -946,6 +946,11 @@ class IntBound(AbstractInfo):
                 return av * bv, r_uint(0)
             # Shift the constant so each partial addend has exact bits.
             av, am, bv, bm = bv, bm, av, am
+        if am == r_uint(-1) and bm == 0 and bv & 1:
+            # Multiplication by an odd constant permutes all machine words, so
+            # if we don't know anything about the bits of a, we can't learn
+            # anything either.
+            return TNUM_UNKNOWN
         value = mask = r_uint(0)
         while (av or am) and (bv or bm):
             if av & 1:
