@@ -1599,6 +1599,30 @@ def test_prove_lshift_knownbits():
         conclusion=z3_tnum_condition(result, tvalue, tmask)
     )
 
+def test_prove_variable_shift_seed_logic():
+    counts = make_z3_intbounds_instance('counts')
+    count = counts.concrete_variable
+    _, largest = z3_shrink_endpoints(counts)
+    oversized = counts.upper >= LONG_BIT
+    stop = z3.If(oversized, BitVecVal(LONG_BIT), largest)
+    # The seed covers the largest in-range count or all oversized counts.
+    # Every other feasible count must be visited by range(lower, stop).
+    seeded = z3.If(oversized, count >= LONG_BIT, count == stop)
+    visited = z3.And(counts.lower <= count, count < stop, counts.z3_formula(count))
+    counts.prove_implies(counts.known_nonnegative(), conclusion=z3.And(
+        z3.Implies(z3.Not(oversized), counts.z3_formula(stop)),
+        z3.Xor(seeded, visited)))
+
+
+def test_prove_tnum_join_definite_possible():
+    av, am, bv, bm = z3.BitVecs('av am bv bm', LONG_BIT)
+    value, mask = tnum_join(av, am, bv, bm)
+    # Joining one more candidate gives exactly the unrolled proof's update.
+    prove_implies(z3_tvalue_tmask_are_valid(av, am), z3_tvalue_tmask_are_valid(bv, bm),
+                  conclusion=z3.And(value == (av & bv),
+                                    (value | mask) == ((av | am) | (bv | bm))))
+
+
 @pytest.mark.parametrize('method,operation', [
     ('_tnum_lshift', operator.lshift), ('_tnum_rshift', operator.rshift),
     ('_tnum_urshift', z3.LShR),
@@ -1612,8 +1636,9 @@ def test_prove_variable_shift_knownbits_logic(method, operation):
     definite = z3.If(counts.upper >= LONG_BIT, value, ones)
     possible = z3.If(counts.upper >= LONG_BIT, value | mask, zero)
 
-    # Unroll _tnum_variable_shift. A skipped count contributes the identity
-    # for AND/OR. After the early exit, (zero, ones) absorbs every update.
+    # The seed proof accounts for all candidates, and the join proof above
+    # lets us flatten the loop into bitwise ANDs and ORs. Once all bits
+    # are unknown these accumulators stay at (zero, ones), as at early exit.
     for i in range(LONG_BIT):
         included = counts.z3_formula(BitVecVal(i))
         value, mask = shift(i)

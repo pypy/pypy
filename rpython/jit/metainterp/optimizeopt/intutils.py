@@ -1075,26 +1075,24 @@ class IntBound(AbstractInfo):
         if other.lower < 0:
             return TNUM_UNKNOWN
 
-        # Intersect the definite ones and union the possible ones across
-        # all feasible counts. Counts >= LONG_BIT have a single outcome.
-        definite = r_uint(-1)
-        possible = r_uint(0)
-        if other.upper >= LONG_BIT:
-            if shift == '_tnum_rshift':
-                value, mask = self._tnum_rshift(LONG_BIT - 1)
-            else:
-                value, mask = TNUM_KNOWN_ZERO
-            definite = value
-            possible = value | mask
-        for count in range(other.lower, min(other.upper, LONG_BIT - 1) + 1):
-            if not other.contains(count):
-                continue
-            value, mask = getattr(self, shift)(count)
-            definite &= value
-            possible |= value | mask
-            if definite == 0 and possible == r_uint(-1):
-                break
-        return definite, possible & ~definite
+        # Seed with the largest feasible count. All oversized counts give
+        # the same result, so LONG_BIT represents them all.
+        stop = LONG_BIT
+        if other.upper < LONG_BIT:
+            stop = other._get_maximum_signed_by_knownbits_atmost(other.upper)
+            value, mask = getattr(self, shift)(stop)
+        elif shift == '_tnum_rshift':
+            value, mask = self._tnum_rshift(LONG_BIT - 1)
+        else:
+            value, mask = TNUM_KNOWN_ZERO
+
+        for count in range(other.lower, stop):
+            if other.contains(count):
+                shifted_value, shifted_mask = getattr(self, shift)(count)
+                value, mask = tnum_join(value, mask, shifted_value, shifted_mask)
+                if mask == r_uint(-1):
+                    break
+        return value, mask
 
     def lshift_bound(self, other):
         """
