@@ -4197,6 +4197,22 @@ finish()
         """
         self.optimize_loop(ops, expected)
 
+    def test_int_force_ge_zero_preserves_known_zeros(self):
+        ops = """
+        [i0]
+        i1 = int_and(i0, -4)
+        i2 = int_force_ge_zero(i1)
+        i3 = int_and(i2, 3)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_and(i0, -4)
+        i2 = int_force_ge_zero(i1)
+        finish(0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_int_force_ge_zero_known_negative(self):
         ops = """
         [i0]

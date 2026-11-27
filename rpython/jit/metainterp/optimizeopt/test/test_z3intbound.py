@@ -959,8 +959,11 @@ def test_prove_force_ge_zero_bound_logic():
     x = bound.concrete_variable
     result = z3.If(x < 0, BitVecVal(0), x)
     bound.prove_implies(bound.known_nonnegative(), conclusion=bound.z3_formula(result))
+    zero = BitVecVal(0)
+    value, mask = tnum_join(bound.tvalue, bound.tmask, zero, zero)
     bound.prove_implies(z3.Not(bound.known_nonnegative()),
-                        conclusion=z3.And(0 <= result, result <= z3_max(BitVecVal(0), bound.upper)))
+                        conclusion=z3.And(0 <= result, result <= z3_max(zero, bound.upper),
+                                          z3_tnum_condition(result, value, mask)))
 
 
 def test_prove_neg_logic():

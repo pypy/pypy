@@ -666,6 +666,8 @@ def test_force_ge_zero_bound():
     assert str(IntBound(-5, 6).force_ge_zero_bound()) == '(0 <= 0b0...0??? <= 6)'
     nonnegative = IntBound.from_knownbits(r_uint(1), r_uint(4))  # 1 or 5
     assert str(nonnegative.force_ge_zero_bound()) == '(1 <= 0b0...0?01 <= 5)'
+    mixed = IntBound(-6, 6, r_uint(2), r_uint(-4))  # -6, -2, 2 or 6
+    assert str(mixed.force_ge_zero_bound()) == '(0 <= 0b0...0??0 <= 6)'
 
 @given(knownbits_and_bound_with_contained_number)
 def test_force_ge_zero_bound_random(t):

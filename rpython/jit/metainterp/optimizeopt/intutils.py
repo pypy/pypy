@@ -1286,7 +1286,8 @@ class IntBound(AbstractInfo):
         """Return a bound for max(self, 0)."""
         if self.known_nonnegative():
             return self.clone()
-        return IntBound(0, max(0, self.upper))
+        tvalue, tmask = tnum_join(self.tvalue, self.tmask, r_uint(0), r_uint(0))
+        return IntBound(0, max(0, self.upper), tvalue, tmask)
 
     def neg_bound(self):
         """
