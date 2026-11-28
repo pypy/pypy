@@ -207,3 +207,21 @@ def test_write_func():
     assert (api_function.get_api_decl('some_func', db)
             == "PyAPI_FUNC(Py_ssize_t *) some_func(Py_ssize_t * arg0);")
 
+
+def test_c_long_decls():
+    # rffi.LONG is rffi.INT on win64, so these need a cdecl to emit 'long'
+    db = LowLevelDatabase()
+    funcs = FUNCTIONS_BY_HEADER['pypy_decl.h']
+    expected = {
+        'PyLong_FromLong': "PyAPI_FUNC(PyObject *) PyLong_FromLong(long arg0);",
+        'PyLong_AsLong': "PyAPI_FUNC(long) PyLong_AsLong(PyObject * arg0);",
+        'PyLong_AsLongAndOverflow': "PyAPI_FUNC(long) "
+            "PyLong_AsLongAndOverflow(PyObject * arg0, int * arg1);",
+        'PyLong_AsUnsignedLong': "PyAPI_FUNC(unsigned long) "
+            "PyLong_AsUnsignedLong(PyObject * arg0);",
+        'PyLong_AsUnsignedLongMask': "PyAPI_FUNC(unsigned long) "
+            "PyLong_AsUnsignedLongMask(PyObject * arg0);",
+        'PyBool_FromLong': "PyAPI_FUNC(PyObject *) PyBool_FromLong(long arg0);",
+    }
+    for name, decl in expected.items():
+        assert funcs[name].get_api_decl(name, db) == decl
