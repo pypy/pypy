@@ -444,6 +444,8 @@ class Checker(object):
             elif opname == "arraylen_gc":
                 expr = state.arraylength[arg0]
                 self.solver_add(expr >= 0)
+                if descr is not None:
+                    self.solver_add(expr <= descr.get_max_length())
             elif opname == "new_array" or opname == "new_array_clear":
                 expr = res
                 self.fresh_pointer(res)
@@ -887,6 +889,24 @@ class Z3OperationBuilder(test_ll_random.LLtypeOperationBuilder):
     floatvars = []
 
 class TestOptimizeIntBoundsZ3(BaseCheckZ3, TOptimizeIntBounds):
+    @pytest.mark.skipif("LONG_BIT != 64")
+    def test_double_array_length(self):
+        ops = """
+        [i0]
+        p0 = new_array_clear(i0, descr=arraydescr)
+        i1 = arraylen_gc(p0, descr=arraydescr)
+        i2 = int_add_ovf(i1, i1)
+        guard_no_overflow() []
+        finish(i2)
+        """
+        expected = """
+        [i0]
+        p0 = new_array_clear(i0, descr=arraydescr)
+        i2 = int_add(i0, i0)
+        finish(i2)
+        """
+        self.optimize_loop(ops, expected)
+
     def check_random_function_z3(self, cpu, r, num=None, max=None):
         t1 = time.time()
         output = io.BytesIO()
