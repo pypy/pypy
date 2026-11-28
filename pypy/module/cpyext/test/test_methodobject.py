@@ -385,7 +385,6 @@ class AppTestMethodObject(AppTestCpythonExtensionBase):
         # that Cython makes right afterwards
         assert mod.C.__len__.__doc__ == "C.__len__ docstring"
         assert mod.C.__add__.__doc__ == "C.__add__ docstring"
-        assert mod.C.__getattr__.__doc__ == "C.__getattr__ docstring"
         assert len(c) == 0
         # a slot left at 0 in a subclass stays inherited, rather than being
         # shadowed by a descriptor of the subclass's own

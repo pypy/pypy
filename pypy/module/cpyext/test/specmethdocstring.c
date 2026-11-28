@@ -107,13 +107,12 @@ PyInit_specmethdocstring(void)
      * wrapper descriptor's d_base, then calls PyType_Modified() when it adds
      * __reduce_cython__ to the type dict. */
     {
-        static const char *names[] = {"__len__", "__add__", "__getattr__"};
+        static const char *names[] = {"__len__", "__add__"};
         static const char *docs[] = {"C.__len__ docstring",
-                                     "C.__add__ docstring",
-                                     "C.__getattr__ docstring"};
-        static struct wrapperbase wb[3];
+                                     "C.__add__ docstring"};
+        static struct wrapperbase wb[2];
         int i;
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < 2; i++) {
             PyObject *w = PyObject_GetAttrString((PyObject *)&C_Type, names[i]);
             if (w == NULL)
                 return NULL;

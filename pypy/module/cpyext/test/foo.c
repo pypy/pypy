@@ -722,15 +722,28 @@ static PyObject *gettype1_getattr(PyObject *self, char *name)
     strcat(buf, name);
     return PyBytes_FromString(buf);
 }
+static long gettype2_calls = 0;
+
 static PyObject *gettype2_getattro(PyObject *self, PyObject *name)
 {
     char buf[200];
     PyObject* temp;
+    gettype2_calls++;
     temp = PyUnicode_AsASCIIString(name);
     if (temp == NULL) return NULL;
+    if (strcmp(PyBytes_AS_STRING(temp), "missing") == 0) {
+        Py_DECREF(temp);
+        PyErr_SetObject(PyExc_AttributeError, name);
+        return NULL;
+    }
     strcpy(buf, "getattro:");
     strcat(buf, PyBytes_AS_STRING(temp));
     return PyBytes_FromString(buf);
+}
+
+static PyObject *gettype2_getattro_calls(PyObject *self, PyObject *noargs)
+{
+    return PyLong_FromLong(gettype2_calls);
 }
 
 
@@ -741,6 +754,8 @@ static PyMethodDef foo_functions[] = {
     {"newCustom",  (PyCFunction)newCustom, METH_NOARGS, NULL},
     {"size_of_instances", (PyCFunction)size_of_instances, METH_O, NULL},
     {"is_TupleLike", (PyCFunction)is_TupleLike, METH_O, NULL},
+    {"gettype2_getattro_calls", (PyCFunction)gettype2_getattro_calls,
+     METH_NOARGS, NULL},
     {NULL,        NULL}    /* Sentinel */
 };
 

@@ -2416,6 +2416,15 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         # doesn't call tp_getattr at all, also on CPython
         raises(AttributeError, type(module.gettype1).__getattribute__,
                                module.gettype1, 'dcBA')
+        # tp_getattro shows up as __getattribute__ only.  CPython's slotdef
+        # for __getattr__/tp_getattro has a NULL wrapper, so no descriptor is
+        # added, and a failed lookup calls tp_getattro exactly once instead of
+        # calling it again through a __getattr__ fallback.
+        assert '__getattribute__' in type(module.gettype2).__dict__
+        assert '__getattr__' not in type(module.gettype2).__dict__
+        before = module.gettype2_getattro_calls()
+        raises(AttributeError, getattr, module.gettype2, 'missing')
+        assert module.gettype2_getattro_calls() - before == 1
 
     def test_multiple_inheritance_tp_basicsize(self):
         module = self.import_module(name='issue2482')
