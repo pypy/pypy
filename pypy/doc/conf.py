@@ -84,7 +84,7 @@ master_doc = 'index'
 
 # General information about the project.
 project = u'PyPy'
-copyright = u'2024, The PyPy Project'
+copyright = u'2026, The PyPy Project'
 
 # For sphinx_issues extension v1.2.0
 issues_github_path = "pypy/pypy"

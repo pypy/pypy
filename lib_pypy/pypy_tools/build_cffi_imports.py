@@ -63,7 +63,7 @@ cffi_dependencies = {
               [
                ['./config', '--prefix=/usr', 'no-shared', 'no-tests', 'enable-fips'],
                ['make', '-s', '-j', str(multiprocessing.cpu_count())],
-               ['make', 'install', 'DESTDIR={}/'.format(deps_destdir)],
+               ['make', 'install_sw', 'DESTDIR={}/'.format(deps_destdir)],
               ]),
     'lzma': ('https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.bz2',
             '3340ae48f88665abc78d71dc43446fb3f7e70b48fd59844ac0e14958cef6e00b',
