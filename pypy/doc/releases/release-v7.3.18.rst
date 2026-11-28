@@ -21,7 +21,7 @@ by Victor Stinner. Other significant changes:
   profiling with VMProf. So far only Linux supports this feature.
 
 - We have added a `PEP 768`_-inspired remote debugging facility. See
-  :doc:`remotedebugging`.
+  :doc:`/remotedebugging`.
 
 - The HPy backend has been updated to latest HPy HEAD
 
@@ -61,9 +61,9 @@ making a HPy_ / CFFI_ / cppyy_ version of your library that would be performant
 on PyPy. In any case, both `cibuildwheel`_ and the `multibuild system`_ support
 building wheels for PyPy.
 
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`help`: project-ideas.html
+.. _`help`: ../project-ideas.html
 .. _CFFI: https://cffi.readthedocs.io
 .. _cppyy: https://cppyy.readthedocs.io
 .. _`multibuild system`: https://github.com/matthew-brett/multibuild
@@ -140,7 +140,7 @@ shared library they come from, at least on Linux::
 This becomes even more useful when using the `VMProf Firefox converter`_, which
 uses the Firefox Profiler Web UI to visualize profiling output:
 
-.. image:: image/2025-vmprof-firefox.png
+.. image:: /image/2025-vmprof-firefox.png
 
 .. _`VMProf Firefox converter`: https://github.com/Cskorpion/vmprof-firefox-converter/
 
@@ -185,7 +185,7 @@ For all versions
 - Update to vmprof-0.4.17
 - Update vmprof native profiling to show more native symbols
 - Implement `PEP 768`_-inspired remote debugging facility. See
-  :doc:`remotedebugging`.
+  :doc:`/remotedebugging`.
 - Add many more int optimization rules.
 - Bump ``macosx-version-min`` to 10.13 on 2.7 to match 3.10, 3.11
 

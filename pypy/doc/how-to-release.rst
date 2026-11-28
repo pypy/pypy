@@ -95,10 +95,13 @@ Other steps
   * update pypy/doc/contributor.rst (and possibly LICENSE)
     pypy/doc/tool/makecontributor.py generates the list of contributors
 
-  * write release announcement pypy/doc/release-VERSION.rst
+  * write release announcement pypy/doc/releases/release-VERSION.rst
     The release announcement should contain a direct link to the download page
 
-  * Add the new files to  pypy/doc/index-of-release-notes.rst
+  * Add the new files to  pypy/doc/releases/index.rst
+
+  * Point the "What's new" link in pypy/doc/index.rst at the new
+    announcement
 
 * Build and upload the release tar-balls
 

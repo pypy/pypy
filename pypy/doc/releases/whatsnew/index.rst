@@ -1,5 +1,8 @@
-Changelogs
-==========
+Merged branches (to 7.3.6)
+==========================
+
+Lists of the branches merged for each release, up to version 7.3.6. Later
+changes are described in the :doc:`release notes <../index>`.
 
 CPython 2.7 compatible versions
 -------------------------------

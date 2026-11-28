@@ -62,9 +62,9 @@ making a cffi / cppyy version of your library that would be performant on PyPy.
 If you are stuck with using the C-API, you can use `docker images`_ with PyPy
 built in or the `multibuild system`_ to build wheels.
 
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`help`: project-ideas.html
+.. _`help`: ../project-ideas.html
 .. _`CFFI`: https://cffi.readthedocs.io
 .. _`cppyy`: https://cppyy.readthedocs.io
 .. _`available as wheels`: https://github.com/antocuni/pypy-wheels

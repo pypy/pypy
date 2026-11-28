@@ -54,16 +54,16 @@ improvements, tweaking popular `modules`_ to run on pypy, or general `help`_
 with making RPython's JIT even better.
 
 .. _`profile guided optimization`: https://pythonfiles.wordpress.com/2017/05/12/enabling-profile-guided-optimizations-for-pypy
-.. _shadowstack: config/translation.gcrootfinder.html
+.. _shadowstack: ../config/translation.gcrootfinder.html
 .. _vmprof: https://vmprof.readthedocs.io
 .. _`issues with gcc toolchains`: https://bitbucket.org/pypy/pypy/issues/2572/link-time-optimization-lto-disabled
 .. _CFFI: https://cffi.readthedocs.io/en/latest/whatsnew.html
 .. _grant: https://morepypy.blogspot.com/2016/08/pypy-gets-funding-from-mozilla-for.html
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`modules`: project-ideas.html#make-more-python-modules-pypy-friendly
-.. _`help`: project-ideas.html
-.. _`options`: config/commandline.html#general-translation-options
+.. _`modules`: ../project-ideas.html#make-more-python-modules-pypy-friendly
+.. _`help`: ../project-ideas.html
+.. _`options`: ../config/commandline.html#general-translation-options
 .. _`these benchmarks show`: https://morepypy.blogspot.com/2017/03/async-http-benchmarks-on-pypy3.html
 .. _`Gambit Research`: https://gambitresearch.com
 
@@ -164,7 +164,7 @@ Note that these are also merged into PyPy 3.5
     accepted in a few more places, e.g. in compile()
 
 
-.. _here: cpython_differences.html
+.. _here: ../cpython_differences.html
 
 Highlights of the PyPy3.5 release (since 5.7 beta released March 2017)
 ======================================================================
@@ -210,7 +210,7 @@ Highlights of the PyPy3.5 release (since 5.7 beta released March 2017)
 
   * PEP 442: Safe object finalization
 
-.. _resolved: whatsnew-pypy2-5.8.0.html
+.. _resolved: whatsnew/whatsnew-pypy2-5.8.0.html
 
 Please update, and continue to help us make PyPy better.
 

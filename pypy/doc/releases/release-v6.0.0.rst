@@ -55,14 +55,14 @@ the project. PyPy has many layers and we need help with all of them: `PyPy`_
 and `RPython`_ documentation improvements, tweaking popular `modules`_ to run
 on pypy, or general `help`_ with making RPython's JIT even better.
 
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`modules`: project-ideas.html#make-more-python-modules-pypy-friendly
-.. _`help`: project-ideas.html
+.. _`modules`: ../project-ideas.html#make-more-python-modules-pypy-friendly
+.. _`help`: ../project-ideas.html
 .. _`blog post`: https://morepypy.blogspot.it/2017/10/cape-of-good-hope-for-pypy-hello-from.html
 .. _pygobject: https://lazka.github.io/posts/2018-04_pypy-pygobject/index.html
 .. _`syntax errors`: https://morepypy.blogspot.com/2018/04/improving-syntaxerror-in-pypy.html
-.. _`hooks`: gc_info.html#gc-hooks
+.. _`hooks`: ../gc_info.html#gc-hooks
 .. _`cffi`: https://cffi.readthedocs.io
 .. _`cppyy`: https://cppyy.readthedocs.io
 .. _`available as wheels`: https://github.com/antocuni/pypy-wheels

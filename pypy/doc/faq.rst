@@ -152,7 +152,7 @@ PyPy will always support 2.7 since RPython is written for it. In addition, PyPy
 supports various Python3 versions, see the `release notes`_ for the latest
 releases. Typically, we will support one or two versions of Python3.
 
-.. _`release notes`: index-of-release-notes.html
+.. _`release notes`: releases/index.html
 
 
 .. _threading:
