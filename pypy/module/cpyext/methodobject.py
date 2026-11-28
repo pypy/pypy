@@ -350,6 +350,9 @@ class W_PyCMethodObject(W_PyCFunctionObject):
         self.space = space
         self.w_objclass = w_type
 
+    def is_cpyext_descr(self):
+        return True
+
     def __repr__(self):
         return self.space.unwrap(self.descr_method_repr())
 
@@ -440,6 +443,9 @@ class W_PyCWrapperObject(W_Root):
         assert isinstance(w_type, W_TypeObject)
         self.w_objclass = w_type
         self.qualname = type_name + "." + method_name
+
+    def is_cpyext_descr(self):
+        return True
 
     def descr_call(self, space, w_self, __args__):
         return self.call(space, w_self, __args__)

@@ -746,6 +746,43 @@ static PyObject *gettype2_getattro_calls(PyObject *self, PyObject *noargs)
     return PyLong_FromLong(gettype2_calls);
 }
 
+/* GetType3 has the shape Cython generates for `def __getattr__`: tp_getattro
+   does the generic lookup and falls back to __getattr__ itself, and the same
+   function is also a tp_methods entry so that its docstring is reachable. */
+static PyTypeObject GetType3 = {
+    PyVarObject_HEAD_INIT(NULL, 0)
+    "foo.GetType3",          /*tp_name*/
+    sizeof(PyObject),        /*tp_size*/
+};
+static PyObject *gettype3;
+static long gettype3_getattr_calls = 0;
+
+static PyObject *gettype3_getattr(PyObject *self, PyObject *name)
+{
+    gettype3_getattr_calls++;
+    PyErr_SetObject(PyExc_AttributeError, name);
+    return NULL;
+}
+static PyObject *gettype3_getattro(PyObject *self, PyObject *name)
+{
+    PyObject *res = PyObject_GenericGetAttr(self, name);
+    if (res == NULL && PyErr_ExceptionMatches(PyExc_AttributeError)) {
+        PyErr_Clear();
+        return gettype3_getattr(self, name);
+    }
+    return res;
+}
+static PyMethodDef gettype3_methods[] = {
+    {"__getattr__", gettype3_getattr, METH_O | METH_COEXIST,
+     "GetType3.__getattr__ docstring"},
+    {NULL, NULL}
+};
+
+static PyObject *gettype3_getattr_call_count(PyObject *self, PyObject *noargs)
+{
+    return PyLong_FromLong(gettype3_getattr_calls);
+}
+
 
 /* List of functions exported by this module */
 
@@ -755,6 +792,8 @@ static PyMethodDef foo_functions[] = {
     {"size_of_instances", (PyCFunction)size_of_instances, METH_O, NULL},
     {"is_TupleLike", (PyCFunction)is_TupleLike, METH_O, NULL},
     {"gettype2_getattro_calls", (PyCFunction)gettype2_getattro_calls,
+     METH_NOARGS, NULL},
+    {"gettype3_getattr_calls", (PyCFunction)gettype3_getattr_call_count,
      METH_NOARGS, NULL},
     {NULL,        NULL}    /* Sentinel */
 };
@@ -850,6 +889,13 @@ initfoo(void)
         INITERROR;
     gettype2 = PyObject_New(PyObject, &GetType2);
 
+    GetType3.tp_flags = Py_TPFLAGS_DEFAULT;
+    GetType3.tp_getattro = &gettype3_getattro;
+    GetType3.tp_methods = gettype3_methods;
+    if (PyType_Ready(&GetType3) < 0)
+        INITERROR;
+    gettype3 = PyObject_New(PyObject, &GetType3);
+
     fake_classmeth = PyDict_GetItemString((PyObject *)fooType.tp_dict, "fake_classmeth");
     classmeth = make_classmethod(fake_classmeth);
     if (classmeth == NULL)
@@ -881,6 +927,8 @@ initfoo(void)
     if (PyDict_SetItemString(d, "gettype1", gettype1) < 0)
         INITERROR;
     if (PyDict_SetItemString(d, "gettype2", gettype2) < 0)
+        INITERROR;
+    if (PyDict_SetItemString(d, "gettype3", gettype3) < 0)
         INITERROR;
 #if PY_MAJOR_VERSION >=3
     return module;

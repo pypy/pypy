@@ -248,10 +248,17 @@ class DescrOperation(object):
         except OperationError as e:
             if not e.match(space, space.w_AttributeError):
                 raise
-            w_descr = space.lookup(w_obj, '__getattr__')
-            if w_descr is None:
+            w_getattr = space.lookup(w_obj, '__getattr__')
+            if w_getattr is None:
                 raise
-            return space.get_and_call_function(w_descr, w_obj, w_name)
+            if w_descr.is_cpyext_descr() and w_getattr.is_cpyext_descr():
+                # CPython bakes this fallback into tp_getattro, and only for
+                # types created from Python.  A C type whose tp_getattro
+                # implements attribute lookup owns the whole protocol,
+                # including any __getattr__ of its own, so calling it again
+                # here would run it twice.
+                raise
+            return space.get_and_call_function(w_getattr, w_obj, w_name)
 
     def setattr(space, w_obj, w_name, w_val):
         # overridden in StdObjSpace

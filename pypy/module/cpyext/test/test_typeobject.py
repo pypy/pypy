@@ -2425,6 +2425,15 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         before = module.gettype2_getattro_calls()
         raises(AttributeError, getattr, module.gettype2, 'missing')
         assert module.gettype2_getattro_calls() - before == 1
+        # GetType3 also exposes its __getattr__ as a tp_methods entry, the way
+        # Cython does, so the descriptor is there and carries the docstring.
+        # tp_getattro still owns the protocol: it calls __getattr__ itself, and
+        # the interpreter must not call it a second time.
+        assert (type(module.gettype3).__dict__['__getattr__'].__doc__
+                == "GetType3.__getattr__ docstring")
+        before = module.gettype3_getattr_calls()
+        raises(AttributeError, getattr, module.gettype3, 'missing')
+        assert module.gettype3_getattr_calls() - before == 1
 
     def test_multiple_inheritance_tp_basicsize(self):
         module = self.import_module(name='issue2482')
