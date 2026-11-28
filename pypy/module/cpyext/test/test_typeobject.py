@@ -2129,8 +2129,9 @@ class AppTestSlots(AppTestCpythonExtensionBase):
                 Foo_Type_Doc.tp_doc = "";
                 if (PyType_Ready(&Foo_Type_Doc) < 0) INITERROR;
 
+                /* Base_Type is never readied directly: PyType_Ready must
+                   ready tp_base first, like CPython (seen with pywin32) */
                 Base_Type.tp_flags = Py_TPFLAGS_DEFAULT;
-                if (PyType_Ready(&Base_Type) < 0) INITERROR;
                 Foo_Type_Subclass.tp_base = &Base_Type;
                 if (PyType_Ready(&Foo_Type_Subclass) < 0) INITERROR;
             ''')
@@ -2174,6 +2175,7 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         # the Py_TPFLAGS_BASETYPE flag
         obj = module.new_obj_subclass()
         assert str(type(obj).mro()) == "[<class 'foo.foo'>, <class 'foo.base'>, <class 'object'>]"
+        assert type(type(obj).__base__) is type
         # Make sure tp_call is not initialized
         class Cnocall: pass
         assert not module.has_tp_call(obj)
