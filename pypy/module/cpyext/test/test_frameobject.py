@@ -231,7 +231,11 @@ class AppTestFrameObject(AppTestCpythonExtensionBase):
                     PyErr_SetString(PyExc_TypeError, "argument must be a frame");
                     return NULL;
                 }
+#ifdef PYPY_VERSION
                 return (PyObject *)PyUnstable_InterpreterFrame_GetCode((_PyInterpreterFrame *)args);
+#else
+                Py_RETURN_NONE;
+#endif
              """),
             ("frame_unstable_getlasti", "METH_O",
              """
@@ -239,12 +243,16 @@ class AppTestFrameObject(AppTestCpythonExtensionBase):
                     PyErr_SetString(PyExc_TypeError, "argument must be a frame");
                     return NULL;
                 }
+#ifdef PYPY_VERSION
                 int lasti = PyUnstable_InterpreterFrame_GetLasti((_PyInterpreterFrame *)args);
                 if (lasti < 0) {
                     assert(lasti == -1);
                     Py_RETURN_NONE;
                 }
                 return PyLong_FromLong(lasti);
+#else
+                Py_RETURN_NONE;
+#endif
              """),
             ("frame_unstable_getline", "METH_O",
              """
@@ -252,38 +260,44 @@ class AppTestFrameObject(AppTestCpythonExtensionBase):
                     PyErr_SetString(PyExc_TypeError, "argument must be a frame");
                     return NULL;
                 }
+#ifdef PYPY_VERSION
                 int num = PyUnstable_InterpreterFrame_GetLine((_PyInterpreterFrame *)args);
                 if (num < 0) {
                     Py_RETURN_NONE;
                 }
                 return PyLong_FromLong(num);
+#else
+                Py_RETURN_NONE;
+#endif
              """),
             ])
         import sys
         frame = sys._getframe()
-        assert frame.f_locals == module.frame_getlocals(frame)
-        assert frame.f_globals == module.frame_getglobals(frame)
-        assert frame.f_builtins == module.frame_getbuiltins(frame)
+        assert frame.f_locals is module.frame_getlocals(frame)
+        assert frame.f_globals is module.frame_getglobals(frame)
+        assert frame.f_builtins is module.frame_getbuiltins(frame)
         lasti = module.frame_getlasti(frame)
         assert abs(frame.f_lasti - lasti) < 40
         assert frame.f_lineno == module.frame_getlinenumber(frame)
-        assert frame.f_code == module.frame_getcode(frame)
+        assert frame.f_code is module.frame_getcode(frame)
         assert frame.f_back is module.frame_getback(frame)
         outermost = frame
         while outermost.f_back is not None:
             outermost = outermost.f_back
         assert module.frame_getback(outermost) is None
-        assert frame.f_code == module.frame_unstable_getcode(frame)
-        unstable_lasti = module.frame_unstable_getlasti(frame)
-        assert abs(frame.f_lasti - unstable_lasti) < 40
-        assert frame.f_lineno == module.frame_unstable_getline(frame)
+        if '__pypy__' in sys.builtin_module_names:
+            # PyPy-only: on CPython a _PyInterpreterFrame is not a frame object
+            assert frame.f_code is module.frame_unstable_getcode(frame)
+            unstable_lasti = module.frame_unstable_getlasti(frame)
+            assert abs(frame.f_lasti - unstable_lasti) < 40
+            assert frame.f_lineno == module.frame_unstable_getline(frame)
 
         def getgenframe():
             yield sys._getframe()
 
         gen = getgenframe()
         frame = next(gen)
-        assert gen == module.frame_getgenerator(frame)
+        assert gen is module.frame_getgenerator(frame)
 
     def test_frame_getback_skips_hidden(self):
         try:
