@@ -44,10 +44,10 @@ with making RPython's JIT even better.
 
 .. _vmprof: https://vmprof.readthedocs.io
 .. _grant: https://morepypy.blogspot.com/2016/08/pypy-gets-funding-from-mozilla-for.html
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`modules`: project-ideas.html#make-more-python-modules-pypy-friendly
-.. _`help`: project-ideas.html
+.. _`modules`: ../project-ideas.html#make-more-python-modules-pypy-friendly
+.. _`help`: ../project-ideas.html
 
 What is PyPy?
 =============

@@ -72,9 +72,9 @@ on pypy, or general `help`_ with making RPython's JIT even better. Since the
 previous release, we have accepted contributions from 27 new contributors,
 thanks for pitching in.
 
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`help`: project-ideas.html
+.. _`help`: ../project-ideas.html
 .. _`CFFI`: https://cffi.readthedocs.io
 .. _`cppyy`: https://cppyy.readthedocs.io
 .. _`available as wheels`: https://github.com/antocuni/pypy-wheels

@@ -1,5 +1,8 @@
-Historical release notes
-========================
+Release notes
+=============
+
+Announcements for every PyPy release, newest first. The older per-branch
+lists of merged changes are kept under :doc:`whatsnew/index`.
 
 Combined releases
 -----------------
@@ -116,3 +119,11 @@ CPython 3.2 compatible versions
    release-pypy3-2.4.0.rst
    release-pypy3-2.3.1.rst
    release-pypy3-2.1.0-beta1.rst
+
+Changelogs
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   whatsnew/index

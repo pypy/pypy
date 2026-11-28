@@ -68,9 +68,9 @@ on PyPy.
 In any case, both `cibuildwheel`_ and the `multibuild system`_ support
 building wheels for PyPy.
 
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`help`: project-ideas.html
+.. _`help`: ../project-ideas.html
 .. _CFFI: https://cffi.readthedocs.io
 .. _cppyy: https://cppyy.readthedocs.io
 .. _`multibuild system`: https://github.com/matthew-brett/multibuild

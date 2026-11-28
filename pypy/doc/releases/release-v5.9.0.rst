@@ -58,10 +58,10 @@ with making RPython's JIT even better.
 .. _vmprof: https://vmprof.readthedocs.io
 .. _CFFI: https://cffi.readthedocs.io/en/latest/whatsnew.html
 .. _grant: https://morepypy.blogspot.com/2016/08/pypy-gets-funding-from-mozilla-for.html
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`modules`: project-ideas.html#make-more-python-modules-pypy-friendly
-.. _`help`: project-ideas.html
+.. _`modules`: ../project-ideas.html#make-more-python-modules-pypy-friendly
+.. _`help`: ../project-ideas.html
 
 What is PyPy?
 =============
@@ -157,7 +157,7 @@ Note that these are also merged into PyPy 3.5
 
   * Disable vmprof on win32, due to upstream changes that break the internal ``_vmprof`` module
 
-.. _here: cpython_differences.html
+.. _here: ../cpython_differences.html
 .. _1853: https://bitbucket.org/pypy/pypy/issues/1853
 .. _2592: https://bitbucket.org/pypy/pypy/issues/2592
 .. _2590: https://bitbucket.org/pypy/pypy/issues/2590
@@ -206,7 +206,7 @@ Highlights of the PyPy3.5 release (since 5.8 beta released June 2017)
 
   * PEP 442: Safe object finalization
 
-.. _resolved: whatsnew-pypy2-5.9.0.html
+.. _resolved: whatsnew/whatsnew-pypy2-5.9.0.html
 .. _2579: https://bitbucket.org/pypy/pypy/issues/2579
 .. _2601: https://bitbucket.org/pypy/pypy/issues/2601
 .. _2643: https://bitbucket.org/pypy/pypy/issues/2643

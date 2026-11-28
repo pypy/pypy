@@ -52,12 +52,12 @@ with making RPython's JIT even better.
 
 .. _CFFI: https://cffi.readthedocs.io/en/latest/whatsnew.html
 .. _grant: https://morepypy.blogspot.com/2016/08/pypy-gets-funding-from-mozilla-for.html
-.. _`PyPy`: index.html
+.. _`PyPy`: ../index.html
 .. _`RPython`: https://rpython.readthedocs.org
-.. _`modules`: project-ideas.html#make-more-python-modules-pypy-friendly
-.. _`help`: project-ideas.html
+.. _`modules`: ../project-ideas.html#make-more-python-modules-pypy-friendly
+.. _`help`: ../project-ideas.html
 .. _`these benchmarks show`: https://morepypy.blogspot.com/2017/03/async-http-benchmarks-on-pypy3.html
-.. _gcrootfinder: config/translation.gcrootfinder.html
+.. _gcrootfinder: ../config/translation.gcrootfinder.html
 
 What is PyPy?
 =============
@@ -195,7 +195,7 @@ Development moved from the py3k branch to the py3.5 branch in the PyPy bitbucket
   * PEP 442: Safe object finalization
   * PEP 489: Multi-phase extension module initialization
 
-.. _resolved: whatsnew-pypy2-5.7.0.html
+.. _resolved: whatsnew/whatsnew-pypy2-5.7.0.html
 .. _19542: https://bugs.python.org/issue19542
 .. _2434: https://bitbucket.org/pypy/pypy/issues/2434/support-pybind11-in-conjunction-with-pypys
 .. _2446: https://bitbucket.org/pypy/pypy/issues/2446/cpyext-tp_doc-field-not-reflected-on
@@ -204,7 +204,7 @@ Development moved from the py3k branch to the py3.5 branch in the PyPy bitbucket
 .. _2504: https://bitbucket.org/pypy/pypy/issues/2504
 .. _RevDB: https://bitbucket.org/pypy/revdb
 .. _cryptography: https://cryptography.io
-.. _cppyy: cppyy.html
+.. _cppyy: ../cppyy.html
 
 Please update, and continue to help us make PyPy better.
 
