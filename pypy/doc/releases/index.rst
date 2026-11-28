@@ -120,8 +120,8 @@ CPython 3.2 compatible versions
    release-pypy3-2.3.1.rst
    release-pypy3-2.1.0-beta1.rst
 
-Changelogs
-----------
+Merged branches
+---------------
 
 .. toctree::
    :maxdepth: 1

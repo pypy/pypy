@@ -170,7 +170,7 @@ compiler, speed progress, and now the possibility to translate our
 experimental "Thunk" object space (supporting lazy computed objects)
 with its features preserved.
 
-See the :doc:`release 0.8 announcement <release-0.8.0>` for further details about the release and
+See the :doc:`release 0.8 announcement <releases/release-0.8.0>` for further details about the release and
 the :ref:`getting started <getting-started-index>` section for instructions about downloading it and
 trying it out.  There is also a short :doc:`FAQ <faq>`.  *(11/03/2005)*
 
@@ -204,7 +204,7 @@ PyPy release 0.7.0
 The first implementation of Python in Python is now also the second
 implementation of Python in C :-)
 
-See the :doc:`release announcement <release-0.7.0>` for further details about the release and
+See the :doc:`release announcement <releases/release-0.7.0>` for further details about the release and
 the :ref:`getting started <getting-started-index>` section for instructions about downloading it and
 trying it out.  We also have the beginning of a :doc:`FAQ <faq>`.  *(08/28/2005)*
 
@@ -219,7 +219,7 @@ to a low level language and reaching 2.4.1 Python compliance.
 The goal of the sprint is to release a first self-contained
 PyPy-0.7 version.  Carl has written a report about `day 1 - 3`_
 and a `heidelberg summary report`_ detailing some of the works
-that led to the successful release of :doc:`pypy-0.7.0 <release-0.7.0>`! 
+that led to the successful release of :doc:`pypy-0.7.0 <releases/release-0.7.0>`! 
 
 .. _heidelberg summary report: https://foss.heptapod.net/pypy/extradoc/raw/branch/default/sprintinfo/Heidelberg-report.txt
 .. _PyPy sprint: https://foss.heptapod.net/pypy/extradoc/raw/branch/default/sprintinfo/Heidelberg-sprint.txt

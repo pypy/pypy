@@ -9,6 +9,10 @@ implementation of the Python_ language.
 
 * If you're interested in trying PyPy out, check out the :doc:`installation instructions <install>`.
 
+* If you want to know what changed in the latest release, read
+  :doc:`What's new in PyPy 8.1 <releases/release-v8.1.1>` or browse
+  :doc:`all release notes <releases/index>`.
+
 * If you want to help develop PyPy, please have a look at :doc:`contributing <contributing>` and at the repo on https://github.com/pypy/pypy
   and get in touch (:ref:`contact`)!
 
@@ -73,8 +77,7 @@ Further resources
 .. toctree::
   :maxdepth: 1
 
-  index-of-release-notes
-  index-of-whatsnew
+  releases/index
   contributor
   glossary
 
