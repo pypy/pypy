@@ -620,6 +620,96 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         assert before != "<hacked repr>"
 
 
+    def test_tp_new_wrapper_safety_checks(self):
+        # C.__new__(D) must make the same checks as CPython's tp_new_wrapper,
+        # so that it cannot build an object whose layout does not match D.
+        module = self.import_extension('foo_tp_new_checks', [
+            ("get_types", "METH_NOARGS",
+             '''
+                return Py_BuildValue("OOO", (PyObject *)&Base_Type,
+                                            (PyObject *)&Sub_Type,
+                                            (PyObject *)&Other_Type);
+             '''),
+            ], prologue='''
+            typedef struct {
+                PyObject ob_base;
+                int extra_field;
+            } SubObject;
+
+            static PyObject *
+            Base_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                return type->tp_alloc(type, 0);
+            }
+            static PyObject *
+            Sub_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                SubObject *obj = (SubObject *)type->tp_alloc(type, 0);
+                if (obj != NULL)
+                    obj->extra_field = 42;
+                return (PyObject *)obj;
+            }
+            static PyTypeObject Base_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Base", /* tp_name */
+                sizeof(PyObject),         /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            /* Sub has a bigger layout and its own tp_new, as a Cython
+               subclass of a Cython cdef class does. */
+            static PyTypeObject Sub_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Sub",  /* tp_name */
+                sizeof(SubObject),        /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            static PyTypeObject Other_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Other", /* tp_name */
+                sizeof(PyObject),          /* tp_basicsize */
+                0,                         /* tp_itemsize */
+                0,                         /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            ''', more_init='''
+            Base_Type.tp_new = Base_new;
+            if (PyType_Ready(&Base_Type) < 0) INITERROR;
+            Sub_Type.tp_base = &Base_Type;
+            Sub_Type.tp_new = Sub_new;
+            if (PyType_Ready(&Sub_Type) < 0) INITERROR;
+            Other_Type.tp_new = Base_new;
+            if (PyType_Ready(&Other_Type) < 0) INITERROR;
+            ''')
+        Base, Sub, Other = module.get_types()
+
+        def outcome(*args):
+            try:
+                Base.__new__(*args)
+            except Exception as e:
+                return "%s: %s" % (type(e).__name__, e)
+            return "no error"
+
+        # reported together so one run shows every check at once
+        assert [outcome(), outcome(None), outcome(Other), outcome(Sub)] == [
+            "TypeError: foo_tp_new_checks.Base.__new__(): "
+                "not enough arguments",
+            "TypeError: foo_tp_new_checks.Base.__new__(X): "
+                "X is not a type object (NoneType)",
+            "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks."
+                "Other): foo_tp_new_checks.Other is not a subtype of "
+                "foo_tp_new_checks.Base",
+            "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks.Sub) "
+                "is not safe, use foo_tp_new_checks.Sub.__new__()",
+            ]
+        # the legitimate calls still work
+        assert type(Base.__new__(Base)) is Base
+        assert type(Sub.__new__(Sub)) is Sub
+
     def test_metaclass_leaf_tp_new_mutation_excess_args(self):
         # Mimics numpy's exact DTypeMeta pattern (numpy gh _rational_tests.c):
         #   NPY_Rational2DType = (PyArray_DTypeMeta *)PyType_FromMetaclass(

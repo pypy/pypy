@@ -443,21 +443,57 @@ def _add_operators(space, w_type, dict_w, pto, type_name):
         w_obj = wrapper_class(space, w_type, method_name, doc, func_voidp, type_name)
         dict_w[method_name] = w_obj
 
+def _tp_name(pto):
+    # CPython spells these messages with tp_name, which is dotted for a C type
+    # and bare for a Python class; make_ref() fills c_tp_name either way.
+    if pto.c_tp_name:
+        return rffi.constcharp2str(pto.c_tp_name)
+    return "?"
+
+def _fnaddr(fn):
+    # compare slots by address: reading the same C function pointer field
+    # twice does not give the same object untranslated
+    return rffi.cast(lltype.Signed, fn)
+
 @slot_function([PyObject, PyObject, PyObject], PyObject)
 def tp_new_wrapper(space, self, w_args, w_kwds):
+    from pypy.module.cpyext.userslot import slot_tp_new
     self_pytype = rffi.cast(PyTypeObjectPtr, self)
     tp_new = self_pytype.c_tp_new
-
-    # Check that the user doesn't do something silly and unsafe like
-    # object.__new__(dict).  To do this, we check that the most
-    # derived base that's not a heap type is this type.
-    # XXX do it
+    type_name = _tp_name(self_pytype)
+    w_self_type = from_ref(space, self)
+    assert isinstance(w_self_type, W_TypeObject)
 
     args_w = space.fixedview(w_args)
+    if len(args_w) < 1:
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(): not enough arguments", type_name)
     w_subtype = args_w[0]
+    if not isinstance(w_subtype, W_TypeObject):
+        # without this, the cast below hands the C tp_new something that is
+        # not a type at all and it dereferences it as one
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(X): X is not a type object (%T)",
+                    type_name, w_subtype)
     w_args = space.newtuple(args_w[1:])
     subtype = rffi.cast(PyTypeObjectPtr, make_ref(space, w_subtype))
     try:
+        subtype_name = _tp_name(subtype)
+        if not w_subtype.issubtype(w_self_type):
+            raise oefmt(space.w_TypeError,
+                        "%s.__new__(%s): %s is not a subtype of %s",
+                        type_name, subtype_name, subtype_name, type_name)
+        # Check that the user doesn't do something silly and unsafe like
+        # object.__new__(dict).  To do this, we check that the most
+        # derived base that's not a heap type is this type.
+        slot_tp_new_addr = _fnaddr(llslot(space, slot_tp_new))
+        staticbase = subtype
+        while staticbase and _fnaddr(staticbase.c_tp_new) == slot_tp_new_addr:
+            staticbase = staticbase.c_tp_base
+        if staticbase and _fnaddr(staticbase.c_tp_new) != _fnaddr(tp_new):
+            raise oefmt(space.w_TypeError,
+                        "%s.__new__(%s) is not safe, use %s.__new__()",
+                        type_name, subtype_name, _tp_name(staticbase))
         w_obj = generic_cpy_call(space, tp_new, subtype, w_args, w_kwds)
     finally:
         decref(space, subtype)
