@@ -27,7 +27,7 @@ The release includes three different interpreters:
   backported security updates)
 
 - PyPy3.12, supporting the syntax and features of Python 3.12, including the
-  stdlib for CPython 3.12.15.
+  stdlib for CPython 3.12.16.
 
 The interpreters are based on much the same codebase, thus the triple
 release.
@@ -105,6 +105,7 @@ RPython3
 - ``sys.maxsize`` instead of ``sys.maxint`` (:issue:`5746`)
 - rename stdlib modules, via Python 2.7 spellings or twothree (:issue:`5753`)
 - flowspace: decode bytecode into an instruction list before flowing (:issue:`5763`)
+- Some missed 2to3 fixes (:issue:`5817`)
 
 
 For all python versions
@@ -119,6 +120,7 @@ For all python versions
 - remove rpython unicode from pypy, rpython/rlib, and associated tests (:issue:`5759`)
 - packaging: speed up openssl ``'make install'``, extend macos gha translate timeout
 - Add proofs for missing cases in knownbits shrinking (:issue:`5809`)
+- Update libexpat to 2.9.0
 
 Bugfixes
 ~~~~~~~~
@@ -170,6 +172,7 @@ Python 3.12
 - Allow importing cp312-abi3 c-extension modules, including building a
   python3.dll mapping library on windows and hacking at wheel tags supported by
   pip et.al to allow cp312-abi3 (:issue:`5578`)
+- Update to stdlib 3.12.16 and port an ``_ssl`` verify callback
 
 C API
 ~~~~~
@@ -199,6 +202,7 @@ C API
 - Prefer running cpyext deallocators in the main thread (:issue:`5802`)
 - cdatetime: use internal attributes instead of public setters for W_Datetime* attach (:issue:`5805`)
 - Handle StackOverflow better in wrapped cpyext calls (:issue:`5810`, :issue:`5811`)
+- Leave stack headroom for C code after a cpyext RecursionError (:issue:`5810`)
 
 
 Testing
@@ -371,6 +375,8 @@ Other bugfixes including missing compatibility
   (:issue:`5801`, :issue:`5806`)
 - Fix ``readinto()`` of BufferedRandom reading buffered data twice
   (:issue:`5801`, :issue:`5813`)
+- Close the exception scopes of ``finally`` and ``with`` blocks on every early
+  exit (:issue:`5801`, :issue:`5815`)
 
 Speedups
 ~~~~~~~~
