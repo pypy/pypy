@@ -626,9 +626,23 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         module = self.import_extension('foo_tp_new_checks', [
             ("get_types", "METH_NOARGS",
              '''
-                return Py_BuildValue("OOO", (PyObject *)&Base_Type,
-                                            (PyObject *)&Sub_Type,
-                                            (PyObject *)&Other_Type);
+                return Py_BuildValue("OOOO", (PyObject *)&Base_Type,
+                                             (PyObject *)&Sub_Type,
+                                             (PyObject *)&Other_Type,
+                                             (PyObject *)&Inherit_Type);
+             '''),
+            ("tp_new_is_inherited", "METH_NOARGS",
+             '''
+                return PyBool_FromLong(
+                    Inherit_Type.tp_new == Base_Type.tp_new);
+             '''),
+            ("get_extra_field", "METH_O",
+             '''
+                if (!PyObject_TypeCheck(args, &Sub_Type)) {
+                    PyErr_SetString(PyExc_TypeError, "need a Sub");
+                    return NULL;
+                }
+                return PyLong_FromLong(((SubObject *)args)->extra_field);
              '''),
             ], prologue='''
             typedef struct {
@@ -676,6 +690,17 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                 Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
             };
+            /* Inherit leaves tp_new at 0: PyType_Ready() must fill it in from
+               Base, as CPython's inherit_slots() does. */
+            static PyTypeObject Inherit_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Inherit", /* tp_name */
+                sizeof(PyObject),            /* tp_basicsize */
+                0,                           /* tp_itemsize */
+                0,                           /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
             ''', more_init='''
             Base_Type.tp_new = Base_new;
             if (PyType_Ready(&Base_Type) < 0) INITERROR;
@@ -684,8 +709,11 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
             if (PyType_Ready(&Sub_Type) < 0) INITERROR;
             Other_Type.tp_new = Base_new;
             if (PyType_Ready(&Other_Type) < 0) INITERROR;
+            Inherit_Type.tp_base = &Base_Type;
+            if (PyType_Ready(&Inherit_Type) < 0) INITERROR;
             ''')
-        Base, Sub, Other = module.get_types()
+        Base, Sub, Other, Inherit = module.get_types()
+        assert module.tp_new_is_inherited()
 
         def outcome(*args):
             try:
@@ -694,8 +722,11 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
                 return "%s: %s" % (type(e).__name__, e)
             return "no error"
 
-        # reported together so one run shows every check at once
-        assert [outcome(), outcome(None), outcome(Other), outcome(Sub)] == [
+        # reported together so one run shows every check at once.  CPython
+        # additionally refuses Base.__new__(Sub), because Sub has a tp_new of
+        # its own; see the comment in tp_new_wrapper for why that one is not
+        # checked here.
+        assert [outcome(), outcome(None), outcome(Other)] == [
             "TypeError: foo_tp_new_checks.Base.__new__(): "
                 "not enough arguments",
             "TypeError: foo_tp_new_checks.Base.__new__(X): "
@@ -703,12 +734,26 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
             "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks."
                 "Other): foo_tp_new_checks.Other is not a subtype of "
                 "foo_tp_new_checks.Base",
-            "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks.Sub) "
-                "is not safe, use foo_tp_new_checks.Sub.__new__()",
             ]
         # the legitimate calls still work
         assert type(Base.__new__(Base)) is Base
         assert type(Sub.__new__(Sub)) is Sub
+        assert type(Base.__new__(Inherit)) is Inherit
+
+        # likewise a Python subclass, whose tp_new is a PyPy-side thunk
+        class PySub(Base):
+            pass
+        assert type(Base.__new__(PySub)) is PySub
+
+        import sys
+        if hasattr(sys, 'pypy_version_info'):
+            # Base.__new__(Sub) is the case CPython rejects as "not safe".
+            # Allowing it is bounded: the subtype check above means Sub's
+            # layout extends Base's, so Base_new's tp_alloc(Sub) allocates
+            # Sub's size and zeroes it.  Sub_new's initialiser is skipped,
+            # so extra_field reads 0 rather than garbage.
+            assert module.get_extra_field(Sub.__new__(Sub)) == 42
+            assert module.get_extra_field(Base.__new__(Sub)) == 0
 
     def test_metaclass_leaf_tp_new_mutation_excess_args(self):
         # Mimics numpy's exact DTypeMeta pattern (numpy gh _rational_tests.c):

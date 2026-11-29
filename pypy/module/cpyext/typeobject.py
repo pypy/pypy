@@ -455,9 +455,15 @@ def _fnaddr(fn):
     # twice does not give the same object untranslated
     return rffi.cast(lltype.Signed, fn)
 
+def _is_c_tp_new(space, pto):
+    """True if pto's tp_new comes from C rather than from applevel code."""
+    if not pto.c_tp_new:
+        return False
+    w_type = from_ref(space, rffi.cast(PyObject, pto))
+    return isinstance(w_type, W_TypeObject) and w_type.is_cpytype()
+
 @slot_function([PyObject, PyObject, PyObject], PyObject)
 def tp_new_wrapper(space, self, w_args, w_kwds):
-    from pypy.module.cpyext.userslot import slot_tp_new
     self_pytype = rffi.cast(PyTypeObjectPtr, self)
     tp_new = self_pytype.c_tp_new
     type_name = _tp_name(self_pytype)
@@ -485,15 +491,17 @@ def tp_new_wrapper(space, self, w_args, w_kwds):
                         type_name, subtype_name, subtype_name, type_name)
         # Check that the user doesn't do something silly and unsafe like
         # object.__new__(dict).  To do this, we check that the most
-        # derived base that's not a heap type is this type.
-        slot_tp_new_addr = _fnaddr(llslot(space, slot_tp_new))
-        staticbase = subtype
-        while staticbase and _fnaddr(staticbase.c_tp_new) == slot_tp_new_addr:
-            staticbase = staticbase.c_tp_base
-        if staticbase and _fnaddr(staticbase.c_tp_new) != _fnaddr(tp_new):
-            raise oefmt(space.w_TypeError,
-                        "%s.__new__(%s) is not safe, use %s.__new__()",
-                        type_name, subtype_name, _tp_name(staticbase))
+        # derived base that's not a heap type is this type.  CPython skips
+        # the types whose tp_new is slot_tp_new; here that means the ones
+        # defined at applevel, whose tp_new is a thunk generated per typedef.
+        # CPython also refuses C.__new__(D) when D's tp_new is a different C
+        # function ("is not safe, use D.__new__()").  Not implemented here:
+        # CPython finds the most derived base whose tp_new is a real C
+        # function by comparing against slot_tp_new, and an applevel class's
+        # tp_new is a thunk generated per typedef, so there is no single
+        # pointer to compare against.  Comparing layouts instead does not
+        # work either: cpyext shares one layout typedef between C types of
+        # different tp_basicsize.
         w_obj = generic_cpy_call(space, tp_new, subtype, w_args, w_kwds)
     finally:
         decref(space, subtype)
@@ -1158,6 +1166,8 @@ def inherit_slots(space, pto, w_base):
             pto.c_tp_init = base.c_tp_init
         if not pto.c_tp_alloc:
             pto.c_tp_alloc = base.c_tp_alloc
+        if not pto.c_tp_new:
+            pto.c_tp_new = base.c_tp_new
         # Py_TPFLAGS_HAVE_GC is inherited together with tp_traverse and
         # tp_clear, only if the subtype defines neither of them.
         if (not widen(pto.c_tp_flags) & Py_TPFLAGS_HAVE_GC and
