@@ -3,7 +3,7 @@ PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-XX-XX
 ===============================================================
 
 ..
-  updated to 3cc8dde36581e48a6d0b21ebc0ffabe10476c399
+  updated to 14f890fb3f7f82b3308174198fcf28844cbe011b
 
 .. note::
    This is a pre-release announcement. When the release actually happens, it
@@ -174,8 +174,8 @@ Python 3.12
   pip et.al to allow cp312-abi3 (:issue:`5578`)
 - Update to stdlib 3.12.16 and port an ``_ssl`` verify callback
 
-C API
-~~~~~
+C API (cpyext)
+~~~~~~~~~~~~~~
 
 - Respect ``Py_TPFLAGS_SEQUENCE`` and ``Py_TPFLAGS_MAPPING`` in static types
   (:issue:`5736`)
@@ -203,7 +203,21 @@ C API
 - cdatetime: use internal attributes instead of public setters for W_Datetime* attach (:issue:`5805`)
 - Handle StackOverflow better in wrapped cpyext calls (:issue:`5810`, :issue:`5811`)
 - Leave stack headroom for C code after a cpyext RecursionError (:issue:`5810`)
-
+- Ready an unready static ``tp_base`` in cpyext ``PyType_Ready`` (:issue:`5821`)
+- Prefer cts.decl over cpython_api declarations to clear up long/int confusion
+  (:issue:`5819`)
+- Implement stubbed-out ``PyFrame_GetCode`` and ``PyFrame_GetBack``
+  (:issue:`5820`)
+- Only refresh slots that changed in ``PyType_Modified`` to preserve possible
+  attributes
+- Properly export ``PyModuleDef_Type``
+- Only add a ``__getattr__`` wrapper for ``tp_getattr``, not ``tp_getattro``
+- Don't apply the ``_getattr__`` fallback when ``tp_getattro`` owns attribute
+  lookup
+- Improve safety checks for args to ``Base.__new__`` and fix edge cases in
+  ``tp_new``
+- Fix edge case (align with CPython bug?) in ``PyNumber_InPlacePower`` for
+  compatibility
 
 Testing
 ~~~~~~~
@@ -377,6 +391,10 @@ Other bugfixes including missing compatibility
   (:issue:`5801`, :issue:`5813`)
 - Close the exception scopes of ``finally`` and ``with`` blocks on every early
   exit (:issue:`5801`, :issue:`5815`)
+- Lessen chances for a GIL <-> lock race when building rlib cache entries
+- Sync ``builtins.__debug__`` with ``-O`` on the command line
+- Do not allow instatiating ``dict.keys``, ``values``, ``items`` except as
+  subclasses
 
 Speedups
 ~~~~~~~~
