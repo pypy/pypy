@@ -197,6 +197,37 @@ def c_compile(cfilenames, outputfilename,
                 os.environ[key] = value
     return outputfilename
 
+def _make_capturing_spawn(orig_spawn):
+    # put the compiler's stdout/stderr into the exception on failure
+    import tempfile
+    from distutils.errors import DistutilsExecError
+
+    def spawn(cmd):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        tmp = tempfile.TemporaryFile()
+        saved = [os.dup(1), os.dup(2)]
+        try:
+            os.dup2(tmp.fileno(), 1)
+            os.dup2(tmp.fileno(), 2)
+            try:
+                orig_spawn(cmd)
+            finally:
+                os.dup2(saved[0], 1)
+                os.dup2(saved[1], 2)
+                tmp.seek(0)
+                output = tmp.read()
+        except DistutilsExecError as e:
+            raise DistutilsExecError('%s\n%s\noutput:\n%s' % (
+                e, ' '.join(cmd), output))
+        finally:
+            os.close(saved[0])
+            os.close(saved[1])
+            tmp.close()
+        if output:
+            sys.stdout.write(output)
+    return spawn
+
 def _build(cfilenames, outputfilename, compile_extra, link_extra,
         include_dirs, libraries, library_dirs):
     try:
@@ -214,6 +245,7 @@ def _build(cfilenames, outputfilename, compile_extra, link_extra,
 
     compiler = new_compiler(force=1)
     sysconfig.customize_compiler(compiler)  # XXX
+    compiler.spawn = _make_capturing_spawn(compiler.spawn)
     objects = []
     for cfile in cfilenames:
         cfile = py.path.local(cfile)
