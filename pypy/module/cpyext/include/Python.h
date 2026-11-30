@@ -103,7 +103,6 @@
 /* abi3/limited-API surface CPython has its own headers for */
 #include "codecs.h"
 #include "iterobject.h"
-#include "pyframe.h"
 #include "pybuffer.h"
 #include "fileutils.h"
 #include "intrcheck.h"
@@ -139,9 +138,11 @@ extern "C" {
 #define PyDoc_STR(str) ""
 #endif
 
+#ifndef Py_LIMITED_API
 /* PyPy does not implement --with-fpectl */
 #define PyFPE_START_PROTECT(err_string, leave_stmt)
 #define PyFPE_END_PROTECT(v)
+#endif /* !Py_LIMITED_API */
 
 
 #endif /* !Py_PYTHON_H */

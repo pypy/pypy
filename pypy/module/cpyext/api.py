@@ -656,7 +656,8 @@ SYMBOLS_C_ABI3 = [
     'PyUnicode_FromFormatV', 'PyUnicode_AsWideCharString',
     'PyUnicode_GetLength', 'PyUnicode_AppendAndDel', 'PyModule_AddObject',
     'PyModule_AddIntConstant', 'PyModule_AddStringConstant',
-    'PyModule_GetDef', 'PyModuleDef_Init', 'PyModule_GetState',
+    'PyModule_GetDef', 'PyModuleDef_Init', 'PyModuleDef_Type',
+    'PyModule_GetState',
     'PyModule_AddObjectRef', 'Py_BuildValue', 'Py_VaBuildValue',
     'PyTuple_Pack', '_PyArg_Parse_SizeT', '_PyArg_ParseTuple_SizeT',
     '_PyArg_ParseTupleAndKeywords_SizeT', '_PyArg_VaParse_SizeT',
@@ -696,6 +697,7 @@ SYMBOLS_C_ABI3 = [
     'PyTuple_New', 'PyVectorcall_Call', 'PyState_FindModule',
     'PyStructSequence_UnnamedField', 'PyOS_InputHook', 'Py_Version',
     'PySlice_AdjustIndices', '_Py_tuple_dealloc', '_Py_subtype_dealloc',
+    'PyObject_GC_IsFinalized',
     '_Py_get_PyOS_InputHook', '_Py_tuple_new', 'PyCapsule_Type',
 ]
 if sys.platform == "win32":
@@ -723,6 +725,82 @@ _flags = [
     ('Py_QuietFlag', 'quiet'),
     ('Py_HashRandomizationFlag', 'hash_randomization'),
     ('Py_IsolatedFlag', 'isolated'),
+]
+
+# The limited-API shims hand-written in src/abi3_*.c and declared in the
+# static headers.  They are in no SYMBOLS_C* list on purpose: without a
+# mangling #define they already compile under their bare CPython name, and
+# adding them to SYMBOLS_C_ABI3 would emit a #define in an untranslated
+# build that collides with the macro some of them also have in the headers
+# (Py_NewRef, PyObject_GC_Track, ...).  They are listed here only so the
+# python3.dll mapping dll forwards them.  Deliberately absent: _Py_Dealloc
+# (see SYMBOLS_C above), and the names the headers declare but nothing
+# defines (PyOS_strtol, PyOS_strtoul, PyObject_Length, PyType_ClearCache,
+# _PyObject_GC_Resize, PyRangeIter_Type, PyLongRangeIter_Type, PySuper_Type).
+SYMBOLS_ABI3_EXTRA = [
+    'PyAIter_Check', 'PyArg_ValidateKeywordArguments',
+    'PyBuffer_FillContiguousStrides', 'PyBytes_Repr',
+    'PyCodec_BackslashReplaceErrors', 'PyCodec_IgnoreErrors',
+    'PyCodec_KnownEncoding', 'PyCodec_LookupError',
+    'PyCodec_NameReplaceErrors', 'PyCodec_Register',
+    'PyCodec_RegisterError', 'PyCodec_ReplaceErrors',
+    'PyCodec_StreamReader', 'PyCodec_StreamWriter', 'PyCodec_StrictErrors',
+    'PyCodec_Unregister', 'PyCodec_XMLCharRefReplaceErrors',
+    'PyDescr_NewMember', 'PyDict_MergeFromSeq2', 'PyErr_ProgramText',
+    'PyErr_ResourceWarning', 'PyErr_SetImportError',
+    'PyErr_SetImportErrorSubclass', 'PyErr_SyntaxLocation',
+    'PyErr_SyntaxLocationEx', 'PyEval_AcquireLock', 'PyEval_EvalFrame',
+    'PyEval_EvalFrameEx', 'PyEval_ReleaseLock', 'PyExceptionClass_Name',
+    'PyFloat_GetInfo', 'PyFloat_GetMax', 'PyFloat_GetMin',
+    'PyImport_AppendInittab',
+    'PyImport_ExecCodeModuleObject',
+    'PyImport_ExecCodeModuleWithPathnames', 'PyImport_GetImporter',
+    'PyImport_ImportFrozenModule', 'PyImport_ImportFrozenModuleObject',
+    'PyInterpreterState_Clear', 'PyInterpreterState_Delete',
+    'PyInterpreterState_Get', 'PyInterpreterState_GetDict',
+    'PyInterpreterState_New', 'PyLong_GetInfo', 'PyModule_AddType',
+    'PyModule_GetFilename', 'PyModule_SetDocString', 'PyOS_mystricmp',
+    'PyOS_mystrnicmp', 'PyObject_CopyData', 'PyObject_GC_Track',
+    'PyObject_GC_UnTrack', 'PyObject_GetAIter', 'PyObject_GetTypeData',
+    'PySequence_In', 'PySys_AddWarnOption', 'PySys_AddWarnOptionUnicode',
+    'PySys_AddXOption', 'PySys_FormatStderr', 'PySys_FormatStdout',
+    'PySys_GetXOptions', 'PySys_HasWarnOptions', 'PySys_ResetWarnOptions',
+    'PySys_SetArgv', 'PySys_SetArgvEx', 'PySys_SetPath',
+    'PyThreadState_GetInterpreter', 'PyThread_GetInfo',
+    'PyThread_get_stacksize', 'PyThread_set_stacksize',
+    'PyThread_tss_alloc', 'PyThread_tss_create', 'PyThread_tss_delete',
+    'PyThread_tss_free', 'PyThread_tss_get', 'PyThread_tss_is_created',
+    'PyThread_tss_set', 'PyType_GetFlags', 'PyType_GetTypeDataSize',
+    'PyUnicodeDecodeError_Create', 'PyUnicodeDecodeError_GetEncoding',
+    'PyUnicodeDecodeError_GetEnd', 'PyUnicodeDecodeError_GetObject',
+    'PyUnicodeDecodeError_GetReason', 'PyUnicodeDecodeError_GetStart',
+    'PyUnicodeDecodeError_SetEnd', 'PyUnicodeDecodeError_SetReason',
+    'PyUnicodeDecodeError_SetStart', 'PyUnicodeEncodeError_GetEncoding',
+    'PyUnicodeEncodeError_GetEnd', 'PyUnicodeEncodeError_GetObject',
+    'PyUnicodeEncodeError_GetReason', 'PyUnicodeEncodeError_GetStart',
+    'PyUnicodeEncodeError_SetEnd', 'PyUnicodeEncodeError_SetReason',
+    'PyUnicodeEncodeError_SetStart', 'PyUnicodeTranslateError_GetEnd',
+    'PyUnicodeTranslateError_GetObject',
+    'PyUnicodeTranslateError_GetReason',
+    'PyUnicodeTranslateError_GetStart', 'PyUnicodeTranslateError_SetEnd',
+    'PyUnicodeTranslateError_SetReason',
+    'PyUnicodeTranslateError_SetStart', 'PyUnicode_AsCharmapString',
+    'PyUnicode_AsDecodedObject', 'PyUnicode_AsDecodedUnicode',
+    'PyUnicode_AsEncodedUnicode', 'PyUnicode_BuildEncodingMap',
+    'PyUnicode_DecodeCharmap', 'PyUnicode_DecodeUTF16Stateful',
+    'PyUnicode_DecodeUTF32Stateful', 'PyUnicode_DecodeUTF7',
+    'PyUnicode_DecodeUTF7Stateful', 'PyUnicode_DecodeUTF8Stateful',
+    'PyUnicode_IsIdentifier', 'PyUnicode_Partition',
+    'PyUnicode_RPartition', 'PyUnicode_RSplit', 'PyUnicode_RichCompare',
+    'PyUnicode_Translate', 'PyVectorcall_NARGS', 'PyWrapper_New',
+    'Py_BytesMain', 'Py_CompileString', 'Py_DecodeLocale',
+    'Py_EncodeLocale', 'Py_EndInterpreter', 'Py_Exit', 'Py_Finalize',
+    'Py_FinalizeEx', 'Py_GetBuildInfo', 'Py_GetCompiler',
+    'Py_GetCopyright', 'Py_GetExecPrefix', 'Py_GetPath', 'Py_GetPlatform',
+    'Py_GetPrefix', 'Py_GetProgramFullPath', 'Py_GetPythonHome',
+    'Py_Initialize', 'Py_InitializeEx', 'Py_Main', 'Py_NewInterpreter',
+    'Py_NewRef', 'Py_SetPath', 'Py_SetProgramName', 'Py_SetPythonHome',
+    'Py_XNewRef', '_Py_DecRef', '_Py_IncRef',
 ]
 
 SYMBOLS_C += [c_name for c_name, _ in _flags]
@@ -1083,6 +1161,18 @@ def unexpected_exception(funcname, e, tb):
         pypy_debug_catch_fatal_exception()
         assert False
 
+def _normalized(space, e):
+    if not space.is_w(space.type(e.get_w_value(space)), e.w_type):
+        try:
+            e.normalize_exception(space)
+        except OperationError as e2:
+            e = e2
+    return e
+
+def _recursion_error(space):
+    return OperationError(space.w_RecursionError,
+                          space.newtext("maximum recursion depth exceeded"))
+
 def _restore_gil_state(pygilstate_release, gilstate, gil_release, _gil_auto):
     from rpython.rlib import rgil
     # see "Handling of the GIL" above
@@ -1160,6 +1250,8 @@ def make_wrapper_second_level(space, argtypesw, restype,
 
         llop.gc_stack_bottom(lltype.Void)   # marker to enter RPython from C
         retval = fatal_value
+        overflowed = False
+        outer_operr = None
         boxed_args = ()
         tb = None
         state = space.fromcache(State)
@@ -1195,12 +1287,20 @@ def make_wrapper_second_level(space, argtypesw, restype,
                 # still show the CPython<3.12 unnormalized shape.  Skip the
                 # (non-trivial: it dispatches through __subclasscheck__ and
                 # can re-touch the traceback) work if already normalized.
-                if not space.is_w(space.type(e.get_w_value(space)), e.w_type):
-                    try:
-                        e.normalize_exception(space)
-                    except OperationError as e2:
-                        e = e2
-                state.set_exception(e)
+                state.set_exception(_normalized(space, e))
+            except rstackovf.StackOverflow as e:
+                failed = True
+                if not we_are_translated() and 'recursion' not in str(e):
+                    # untranslated, this catches every RuntimeError
+                    tb = sys.exc_info()[2]
+                    import traceback
+                    traceback.print_exc()
+                    operr = OperationError(space.w_SystemError,
+                                           space.newtext(repr(e)))
+                    state.set_exception(operr)
+                else:
+                    overflowed = True
+                    state.set_exception(_recursion_error(space))
             except BaseException as e:
                 failed = True
                 if not we_are_translated():
@@ -1212,18 +1312,15 @@ def make_wrapper_second_level(space, argtypesw, restype,
                     message = str(e)
                 state.set_exception(OperationError(space.w_SystemError,
                                                    space.newtext(message)))
-            except rstackovf.StackOverflow as e:
-                rstackovf.check_stack_overflow()
-                failed = True
-                state.set_exception(OperationError(space.w_RuntimeError,
-                         space.newtext("maximum recursion depth exceeded")))
             else:
                 failed = False
 
             if failed:
-                if error_value is CANNOT_FAIL:
+                if error_value is not CANNOT_FAIL:
+                    retval = error_value
+                elif not overflowed:
                     raise not_supposed_to_fail(pname)
-                retval = error_value
+                # else: leave the RecursionError set and return fatal_value
 
             elif is_PyObject(restype):
                 if is_pyobj(result):
@@ -1241,11 +1338,29 @@ def make_wrapper_second_level(space, argtypesw, restype,
             elif restype is not lltype.Void:
                 retval = rffi.cast(restype, result)
 
+        except OperationError as e:
+            # e.g. a RecursionError from from_ref() or make_ref()
+            outer_operr = e
+        except rstackovf.StackOverflow as e:
+            # e.g. in from_ref(), make_ref() or normalize_exception()
+            if not we_are_translated() and 'recursion' not in str(e):
+                unexpected_exception(pname, e, tb)
+                _restore_gil_state(pygilstate_release, gilstate, gil_release, _gil_auto)
+                state.check_and_raise_exception(always=True)
+                return fatal_value
+            outer_operr = _recursion_error(space)
         except Exception as e:
             unexpected_exception(pname, e, tb)
             _restore_gil_state(pygilstate_release, gilstate, gil_release, _gil_auto)
             state.check_and_raise_exception(always=True)
             return fatal_value
+
+        if outer_operr is not None:
+            state.set_exception(outer_operr)
+            if error_value is CANNOT_FAIL:
+                retval = fatal_value
+            else:
+                retval = error_value
 
         assert lltype.typeOf(retval) == restype
 
@@ -1623,6 +1738,87 @@ def mangle_c_symbol(prefix, name):
         return name
     return mangle_name(prefix, name)
 
+# Names in SYMBOLS_C_ABI3 that are data rather than functions: the
+# mapping dll must forward these with ",DATA".
+SYMBOLS_C_ABI3_DATA = ['PyOS_InputHook', 'PyStructSequence_UnnamedField',
+                       'Py_Version']
+
+MAPPING_DLL_SOURCE = 'python3.c'
+MAPPING_DLL_NAME = 'python3.dll'
+
+
+def get_abi3_exports():
+    """NOT_RPYTHON
+    The stable-ABI names a translated build exports un-mangled, as a sorted
+    list of (name, is_data) pairs.
+    """
+    exports = {}
+    for header_functions in FUNCTIONS_BY_HEADER.values():
+        for name, func in header_functions.iteritems():
+            if func.abi3:
+                exports[name] = False
+    for name, (typ, expr, abi3) in GLOBALS.iteritems():
+        if abi3:
+            exports[name.split('#')[0]] = True
+    for name in SYMBOLS_C_ABI3:
+        exports.setdefault(name, name in SYMBOLS_C_ABI3_DATA)
+    for name in SYMBOLS_ABI3_EXTRA:
+        exports.setdefault(name, False)
+    return sorted(exports.items())
+
+
+def get_pypy_dll_name():
+    """NOT_RPYTHON
+    The interpreter dll basename MsvcPlatform.gen_makefile builds, i.e.
+    'lib' + driver.exe_name + '.dll'.
+    """
+    from pypy.module.sys.version import CPYTHON_VERSION
+    return 'libpypy%d.%d-c.dll' % CPYTHON_VERSION[:2]
+
+PYPY_DLL_NAME = get_pypy_dll_name()
+
+
+def generate_mapping_dll_source(dll_name):
+    """NOT_RPYTHON
+    Write the source of the python3.dll mapping dll and return its path: a
+    code-free dll whose export table forwards CPython's stable-ABI names into
+    PyPy's own dll, mirroring CPython's PC/python3dll.c.  A CPython-built abi3
+    extension names python3.dll in its import table, so on Windows the
+    un-mangled exports of libpypy*-c.dll cannot satisfy it by themselves.
+
+    The forwarder target must carry the '.dll' extension: the loader splits the
+    string at the last dot and appends '.dll' only when what is left has no dot
+    of its own, so 'libpypy3.12-c.PyList_New' would look for a module named
+    'libpypy3.12-c' with extension '.12-c'.  Only the #pragma form links; a
+    .def file and a command-line /EXPORT: are both rejected.
+    """
+    lines = [
+        '/* Generated by pypy/module/cpyext/api.py -- do not edit. */',
+        '#include <windows.h>',
+        '',
+        '#define PYPY_DLL_NAME "%s"' % (dll_name,),
+        '',
+        '#define EXPORT_FUNC(name) \\',
+        '    __pragma(comment(linker, "/EXPORT:" #name "=" PYPY_DLL_NAME "." #name))',
+        '#define EXPORT_DATA(name) \\',
+        '    __pragma(comment(linker, "/EXPORT:" #name "=" PYPY_DLL_NAME "." #name ",DATA"))',
+        '',
+    ]
+    for name, is_data in get_abi3_exports():
+        lines.append('EXPORT_%s(%s)' % ('DATA' if is_data else 'FUNC', name))
+    lines += [
+        '',
+        'BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved)',
+        '{',
+        '    return TRUE;',
+        '}',
+        '',
+    ]
+    f = udir.join(MAPPING_DLL_SOURCE)
+    f.write('\n'.join(lines))
+    return f
+
+
 def write_header(header_name, decls, needs_signed=True, add_guards=False):
     decl_h = udir.join(header_name)
     lines = []
@@ -1713,10 +1909,17 @@ def generate_decls_and_callbacks(db, prefix=''):
             # build (prefix == 'PyPy'), so abi3 extensions can resolve them
             # directly; untranslated test builds (prefix == 'cpyexttest')
             # still mangle them, to avoid clashing with the host interpreter.
+            # Everything else is hidden under Py_LIMITED_API, like CPython:
+            # a limited-API build must not reach a function that only exists
+            # under a PyPy-mangled name.
+            if not func.abi3:
+                header.append("#ifndef Py_LIMITED_API")
             if not (func.abi3 and prefix == 'PyPy'):
                 _name = mangle_name(prefix, name)
                 header.append("#define %s %s" % (name, _name))
             header.append(func.get_api_decl(name, db))
+            if not func.abi3:
+                header.append("#endif /* !Py_LIMITED_API */")
 
     for name, (typ, expr, abi3) in GLOBALS.iteritems():
         if '#' in name:
@@ -1726,9 +1929,13 @@ def generate_decls_and_callbacks(db, prefix=''):
             typ = 'PyObject*'
             header = pypy_decl
         if name not in SKIP_GLOBAL:
+            if not abi3:
+                decls[header].append('#ifndef Py_LIMITED_API')
             if not (abi3 and prefix == 'PyPy'):
                 decls[header].append('#define %s %s' % (name, mangle_name(prefix, name)))
             decls[header].append('PyAPI_DATA(%s) %s;' % (typ, name))
+            if not abi3:
+                decls[header].append('#endif /* !Py_LIMITED_API */')
 
     for header_name, header_decls in decls.iteritems():
         # Hardcoded :(
@@ -1876,6 +2083,8 @@ def setup_library(space):
     prefix = 'PyPy'
 
     generate_decls_and_callbacks(db, prefix=prefix)
+    if WIN32:
+        generate_mapping_dll_source(get_pypy_dll_name())
 
     code = "#include <Python.h>\n"
     if use_micronumpy:
@@ -1966,6 +2175,9 @@ def create_extension_module(space, w_spec):
 
     if os.sep not in path:
         path = os.curdir + os.sep + path      # force a '/' in the path
+    if WIN32:
+        reject_cpython_only_extension(space, path, w_name, w_path)
+        load_mapping_dll(space)
     try:
         if WIN32:
             from rpython.rlib import rwin32
@@ -2019,6 +2231,73 @@ def create_extension_module(space, w_spec):
         look_for, space.utf8_w(space.newfilename(path)))
     w_path = space.newfilename(path)
     raise_import_error(space, space.newtext(msg), w_name, w_path)
+
+_mapping_dll_loaded = [False]
+
+def _mapping_dll_dirs(space):
+    """Directories that may hold python3.dll, best first.
+
+    Next to the interpreter dll, the way CPython looks next to
+    python3XY.dll.  That is Scripts in a venv, which copies libpypy*-c.dll
+    but not python3.dll, so fall back to the base install: its own directory
+    for a packaged pypy, pypy/goal for a source build. We need this because
+    PyPy does not have a PEP 397 launcher, rather it copies when creating a
+    new venv"""
+    from rpython.rlib import rwin32
+    dirs = []
+    handle = rwin32.GetModuleHandle(PYPY_DLL_NAME)
+    if handle:      # else untranslated, or a build that is not shared
+        path = rwin32.GetModuleFileNameW(handle)
+        sep = path.rfind('\\')
+        if sep >= 0:
+            dirs.append(path[:sep])
+    w_base = space.sys.getdictvalue(space, 'base_prefix')
+    if w_base is not None:
+        # A new build, usually on the buildbot
+        base = space.text_w(w_base)
+        dirs.append(base)
+        dirs.append(base + '\\pypy\\goal')
+    return dirs
+
+def load_mapping_dll(space):
+    """Load python3.dll into the process, once.
+
+    CPython does the same in _Py_CheckPython3 (Python/dynload_win.c), and
+    for the same reason: an abi3 extension names python3.dll in its import
+    table, but is loaded with LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, which
+    searches neither PATH nor the directory of the interpreter dll.  A dll
+    already in the process binds by base name, so loading it here by full
+    path is what lets the forwarders resolve.  Not finding it is not an
+    error: the extension load reports it."""
+    from rpython.rlib import rdynload, rwin32
+    if _mapping_dll_loaded[0]:
+        return
+    _mapping_dll_loaded[0] = True
+    for dirname in _mapping_dll_dirs(space):
+        try:
+            rdynload.dlopenex(dirname + '\\' + MAPPING_DLL_NAME,
+                              rwin32.LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)
+        except rdynload.DLOpenError:
+            continue
+        return
+
+def reject_cpython_only_extension(space, path, w_name, w_path):
+    """On Windows an abi3 extension and a full-API CPython one are both
+    called <name>.pyd, and only the import table tells them apart.  Refuse
+    the ones PyPy cannot run before the dll is mapped into the process: the
+    loader would either fail with an error message that names no symbol, or
+    (with a python3XY.dll somewhere on the search path) succeed and pull
+    CPython's runtime in."""
+    from pypy.module.imp.importing import get_so_extension
+    if path.endswith(get_so_extension(space)):
+        return      # built for this PyPy, not a candidate abi3 wheel
+    from pypy.module.cpyext import win_pe
+    if '\x00' in path:
+        raise oefmt(space.w_ValueError, "embedded null character")
+    reason = win_pe.cpython_only_reason(win_pe.imports_of(path))
+    if reason is not None:
+        raise raise_import_error(space, space.newtext(reason),
+                                 w_name, w_path)
 
 def get_init_name(space, w_name):
     name = space.utf8_w(w_name)

@@ -123,8 +123,11 @@ def pyssl_error(obj, ret):
                     # s = obj.get_socket_or_None()
                     if sys.platform == 'win32':
                         if err.ws:
+                            # err.ws is a WSA error code, which os.strerror()
+                            # does not know about.  CPython uses
+                            # PyErr_SetFromWindowsErr() here.
                             return fill_sslerror(obj, OSError, err.ws,
-                                                 os.strerror(err.ws), e) 
+                                                 ffi.getwinerror(err.ws)[1], e)
                     if err.c:
                         ffi.errno = err.c 
                     return fill_sslerror(obj, OSError, err.c, os.strerror(err.c), e) 
@@ -137,7 +140,7 @@ def pyssl_error(obj, ret):
                 # the errno as the reason code
                 errno = lib.ERR_GET_REASON(e)
                 lib.ERR_clear_error()
-                return SSLError(errno, os.strerror(errno))
+                return OSError(errno, os.strerror(errno))
             else:
                 if lib.ERR_GET_LIB(e) == lib.ERR_LIB_SSL:
                     err_lib = lib.ERR_GET_LIB(e)

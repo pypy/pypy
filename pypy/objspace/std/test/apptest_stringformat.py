@@ -258,6 +258,11 @@ def test_incomplete_format():
     raises(ValueError, '%'.__mod__, ((23,),))
     raises((ValueError, TypeError), '%('.__mod__, ({},))
 
+def test_format_key_without_mapping():
+    raises(TypeError, '%('.__mod__, frozenset())
+    raises(TypeError, b'%('.__mod__, frozenset())
+    raises(ValueError, '%('.__mod__, {})
+
 def test_format_char():
     
     A = 65
@@ -624,3 +629,6 @@ def test_format_better_error():
     with raises(ValueError) as info:
         "{a:%ЫйЯЧ}".format(a='a')
     assert str(info.value) == "Invalid format specifier '%ЫйЯЧ' for object of type 'str'"
+
+def test_bigfloat():
+    assert len('%.2f' % 1.5e60) > 30

@@ -247,6 +247,7 @@ class ReprTest(unittest.TestCase):
 
 class TestIncompleteFrameAreInvisible(unittest.TestCase):
 
+    @support.impl_detail('no gc.set_threshold on PyPy', pypy=False)
     def test_issue95818(self):
         # See GH-95818 for details
         code = textwrap.dedent(f"""
@@ -373,6 +374,7 @@ class TestIncompleteFrameAreInvisible(unittest.TestCase):
             )
             sneaky_frame_object = sneaky_frame_object.f_back
 
+    @support.impl_detail('needs refcounting to clear the frame', pypy=False)
     def test_entry_frames_are_invisible_during_teardown(self):
         class C:
             """A weakref'able class."""

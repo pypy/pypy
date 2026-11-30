@@ -206,13 +206,6 @@ class FrameBlockInfo(object):
         self.block = block
         self.end = end
         self.datum = datum # an ast node needed for specific kinds of blocks
-        # For F_WITH/F_ASYNC_WITH: the block at which body-proper ends when
-        # the body unwinds via break/continue/return.  unwind_fblock sets
-        # this the first time it fires so that handle_withitem's body
-        # exception-table entry ends before the inline unwind code (which
-        # must not be covered by this with's cleanup, else __exit__ would
-        # run twice when it raises during call_exit_with_nones).
-        self.body_segment_end = None
 
     def __repr__(self):
         # for debugging
@@ -226,6 +219,29 @@ def _get_positions_for_expr(node):
         node.col_offset,
         node.end_col_offset,
     )
+
+def _start_position_at_attr(node, attr_lookup):
+    # mirrors CPython's update_start_location_to_match_attr(): a method call
+    # written across several lines is reported from the method name onwards,
+    # a single-line one from the start of the whole expression
+    lineno = node.lineno
+    end_lineno = node.end_lineno
+    col_offset = node.col_offset
+    end_col_offset = node.end_col_offset
+    if lineno != attr_lookup.end_lineno:
+        lineno = attr_lookup.end_lineno
+        attr_len = len(attr_lookup.attr)
+        if attr_len <= attr_lookup.end_col_offset:
+            col_offset = attr_lookup.end_col_offset - attr_len
+        else:
+            # a hand-built AST, drop the columns rather than invent them
+            col_offset = -1
+            end_col_offset = -1
+        if end_lineno < lineno:
+            end_lineno = lineno
+        if lineno == end_lineno and end_col_offset < col_offset:
+            end_col_offset = col_offset
+    return (lineno, end_lineno, col_offset, end_col_offset)
 
 def update_pos_expr(func):
     def updater(self, expr):
@@ -324,10 +340,14 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             if preserve_tos:
                 self.push_frame_block(F_POP_VALUE, None)
             # emit the finally block, restoring the line number when done
-            finallyblock = fblock.datum
-            assert isinstance(finallyblock, ast.Try)
-            assert finallyblock.finalbody
-            self._visit_body(finallyblock.finalbody)
+            tr = fblock.datum
+            if isinstance(tr, ast.Try):
+                finalbody = tr.finalbody
+            else:
+                assert isinstance(tr, ast.TryStar)
+                finalbody = tr.finalbody
+            assert finalbody
+            self._visit_body(finalbody)
             if preserve_tos:
                 self.pop_frame_block(F_POP_VALUE, None)
             self.no_position_info() # make the unwind be artificial
@@ -337,23 +357,15 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             if preserve_tos:
                 self.emit_op(ops.ROT_THREE)  # [..., prev_exc, exc, tos] -> [..., tos, prev_exc, exc]
             self.emit_op(ops.POP_TOP)        # pop exc
+            self.emit_op(_POP_BLOCK)         # end the outer_cleanup scope of the finally body
             self.emit_op(ops.POP_EXCEPT)     # pop prev_exc, restore sys.exc_info
 
         elif kind == F_WITH or kind == F_ASYNC_WITH:
             node = fblock.datum
             assert isinstance(node, ast.withitem)
-            # Switch to a new block before call_exit_with_nones so that the
-            # with-body scope (opened by _SETUP_WITH) ends here.
-            # POP_BLOCK below closes that scope; the inline unwind code that
-            # follows is NOT covered by the with's cleanup handler, preventing
-            # __exit__ from being called twice if it raises.  Only the first
-            # unwind site records the boundary; later early-exit paths that merge
-            # here keep the (coarser) earlier POP_BLOCK position.
-            inline_unwind = self.new_block()
-            self.use_next_block(inline_unwind)
-            if fblock.body_segment_end is None:
-                fblock.body_segment_end = inline_unwind
-                self.emit_op(_POP_BLOCK)  # end with-body scope on early exit
+            # end the with-body scope, so that the with's cleanup handler
+            # doesn't catch an exception raised by __exit__ below
+            self.emit_op(_POP_BLOCK)
             self.update_position(node.context_expr)
             if preserve_tos:
                 self.emit_op(ops.ROT_TWO)
@@ -2180,9 +2192,11 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         attr_lookup.value.walkabout(self)
         attr_col = attr_lookup.end_col_offset - len(attr_lookup.attr)
         self.update_position((attr_lookup.end_lineno, attr_lookup.end_lineno, attr_col, attr_lookup.end_col_offset))
+        call_position = _start_position_at_attr(call, attr_lookup)
         self.emit_op_name(ops.LOAD_METHOD, self.names, attr_lookup.attr)
         self.visit_sequence(call.args)
         if not call.keywords:
+            self.update_position(call_position)
             self.emit_op_arg(ops.CALL_METHOD, arg_count)
         else:
             keyword_names_w = []
@@ -2193,6 +2207,7 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
                 keyword_names_w.append(misc.intern_if_common_string(space, w_name))
                 kw.value.walkabout(self)
             self._load_constant_tuple(keyword_names_w)
+            self.update_position(call_position)
             self.emit_op_arg(ops.CALL_METHOD_KW, len(keyword_names_w) + arg_count)
         return True
 

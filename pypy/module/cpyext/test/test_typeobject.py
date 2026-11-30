@@ -347,6 +347,39 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         assert hash(foo.UnicodeSubtype3(u'xyz')) == hash(u'xyz')
         assert foo.UnicodeSubtype3.__hash__ is str.__hash__
 
+    def test_unbound_getset_descriptor_to_c(self):
+        # A GetSetProperty only becomes a PyGetSetDescrObject once it is bound
+        # to a class, and the class is passed in as w_userdata when a type's
+        # tp_dict is built (see dict_attach in cpyext/dictobject.py).  That
+        # step is deliberately skipped for the type dict of GetSetProperty
+        # itself, because it would recurse -- so the getset descriptors of
+        # `getset_descriptor` never get a bound pair.  Handing one of them to
+        # C then reaches getsetdescr_attach() in cpyext/typeobject.py with
+        # w_userdata still None, which hits
+        #     assert space.isinstance_w(w_userdata, space.w_type)
+        # untranslated, and segfaults translated.
+        #
+        # Nothing exotic is needed to reach them: gc.get_objects() contains
+        # them, so any extension that walks the heap trips over this.  Cython
+        # does, in tests/memoryview/memoryview_in_subclasses.pyx, whose
+        # count_memoryviews() does
+        #     [... for o in gc.get_objects()]
+        # and segfaults before reaching any memoryview.
+        mod = self.import_extension('foo', [
+            ('type_name', 'METH_O',
+             '''
+             return PyUnicode_FromString(Py_TYPE(args)->tp_name);
+             '''
+             ),
+            ])
+        # an ordinary getset descriptor, bound to int: this already works
+        assert type(int.real).__name__ == 'getset_descriptor'
+        assert mod.type_name(int.real) == 'getset_descriptor'
+        # a getset descriptor of the getset_descriptor type itself
+        unbound = type(int.real).__dict__['__name__']
+        assert type(unbound).__name__ == 'getset_descriptor'
+        assert mod.type_name(unbound) == 'getset_descriptor'
+
     def test_descriptor(self):
         module = self.import_module("foo")
         prop = module.Property()
@@ -586,6 +619,141 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         assert repr(obj) == "<hacked repr>"
         assert before != "<hacked repr>"
 
+
+    def test_tp_new_wrapper_safety_checks(self):
+        # C.__new__(D) must make the same checks as CPython's tp_new_wrapper,
+        # so that it cannot build an object whose layout does not match D.
+        module = self.import_extension('foo_tp_new_checks', [
+            ("get_types", "METH_NOARGS",
+             '''
+                return Py_BuildValue("OOOO", (PyObject *)&Base_Type,
+                                             (PyObject *)&Sub_Type,
+                                             (PyObject *)&Other_Type,
+                                             (PyObject *)&Inherit_Type);
+             '''),
+            ("tp_new_is_inherited", "METH_NOARGS",
+             '''
+                return PyBool_FromLong(
+                    Inherit_Type.tp_new == Base_Type.tp_new);
+             '''),
+            ("get_extra_field", "METH_O",
+             '''
+                if (!PyObject_TypeCheck(args, &Sub_Type)) {
+                    PyErr_SetString(PyExc_TypeError, "need a Sub");
+                    return NULL;
+                }
+                return PyLong_FromLong(((SubObject *)args)->extra_field);
+             '''),
+            ], prologue='''
+            typedef struct {
+                PyObject ob_base;
+                int extra_field;
+            } SubObject;
+
+            static PyObject *
+            Base_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                return type->tp_alloc(type, 0);
+            }
+            static PyObject *
+            Sub_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                SubObject *obj = (SubObject *)type->tp_alloc(type, 0);
+                if (obj != NULL)
+                    obj->extra_field = 42;
+                return (PyObject *)obj;
+            }
+            static PyTypeObject Base_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Base", /* tp_name */
+                sizeof(PyObject),         /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            /* Sub has a bigger layout and its own tp_new, as a Cython
+               subclass of a Cython cdef class does. */
+            static PyTypeObject Sub_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Sub",  /* tp_name */
+                sizeof(SubObject),        /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            static PyTypeObject Other_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Other", /* tp_name */
+                sizeof(PyObject),          /* tp_basicsize */
+                0,                         /* tp_itemsize */
+                0,                         /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            /* Inherit leaves tp_new at 0: PyType_Ready() must fill it in from
+               Base, as CPython's inherit_slots() does. */
+            static PyTypeObject Inherit_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Inherit", /* tp_name */
+                sizeof(PyObject),            /* tp_basicsize */
+                0,                           /* tp_itemsize */
+                0,                           /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            ''', more_init='''
+            Base_Type.tp_new = Base_new;
+            if (PyType_Ready(&Base_Type) < 0) INITERROR;
+            Sub_Type.tp_base = &Base_Type;
+            Sub_Type.tp_new = Sub_new;
+            if (PyType_Ready(&Sub_Type) < 0) INITERROR;
+            Other_Type.tp_new = Base_new;
+            if (PyType_Ready(&Other_Type) < 0) INITERROR;
+            Inherit_Type.tp_base = &Base_Type;
+            if (PyType_Ready(&Inherit_Type) < 0) INITERROR;
+            ''')
+        Base, Sub, Other, Inherit = module.get_types()
+        assert module.tp_new_is_inherited()
+
+        def outcome(*args):
+            try:
+                Base.__new__(*args)
+            except Exception as e:
+                return "%s: %s" % (type(e).__name__, e)
+            return "no error"
+
+        # reported together so one run shows every check at once.  CPython
+        # additionally refuses Base.__new__(Sub), because Sub has a tp_new of
+        # its own; see the comment in tp_new_wrapper for why that one is not
+        # checked here.
+        assert [outcome(), outcome(None), outcome(Other)] == [
+            "TypeError: foo_tp_new_checks.Base.__new__(): "
+                "not enough arguments",
+            "TypeError: foo_tp_new_checks.Base.__new__(X): "
+                "X is not a type object (NoneType)",
+            "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks."
+                "Other): foo_tp_new_checks.Other is not a subtype of "
+                "foo_tp_new_checks.Base",
+            ]
+        # the legitimate calls still work
+        assert type(Base.__new__(Base)) is Base
+        assert type(Sub.__new__(Sub)) is Sub
+        assert type(Base.__new__(Inherit)) is Inherit
+
+        # likewise a Python subclass, whose tp_new is a PyPy-side thunk
+        class PySub(Base):
+            pass
+        assert type(Base.__new__(PySub)) is PySub
+
+        import sys
+        if hasattr(sys, 'pypy_version_info'):
+            # Base.__new__(Sub) is the case CPython rejects as "not safe".
+            # Allowing it is bounded: the subtype check above means Sub's
+            # layout extends Base's, so Base_new's tp_alloc(Sub) allocates
+            # Sub's size and zeroes it.  Sub_new's initialiser is skipped,
+            # so extra_field reads 0 rather than garbage.
+            assert module.get_extra_field(Sub.__new__(Sub)) == 42
+            assert module.get_extra_field(Base.__new__(Sub)) == 0
 
     def test_metaclass_leaf_tp_new_mutation_excess_args(self):
         # Mimics numpy's exact DTypeMeta pattern (numpy gh _rational_tests.c):
@@ -2129,8 +2297,9 @@ class AppTestSlots(AppTestCpythonExtensionBase):
                 Foo_Type_Doc.tp_doc = "";
                 if (PyType_Ready(&Foo_Type_Doc) < 0) INITERROR;
 
+                /* Base_Type is never readied directly: PyType_Ready must
+                   ready tp_base first, like CPython (seen with pywin32) */
                 Base_Type.tp_flags = Py_TPFLAGS_DEFAULT;
-                if (PyType_Ready(&Base_Type) < 0) INITERROR;
                 Foo_Type_Subclass.tp_base = &Base_Type;
                 if (PyType_Ready(&Foo_Type_Subclass) < 0) INITERROR;
             ''')
@@ -2174,6 +2343,7 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         # the Py_TPFLAGS_BASETYPE flag
         obj = module.new_obj_subclass()
         assert str(type(obj).mro()) == "[<class 'foo.foo'>, <class 'foo.base'>, <class 'object'>]"
+        assert type(type(obj).__base__) is type
         # Make sure tp_call is not initialized
         class Cnocall: pass
         assert not module.has_tp_call(obj)
@@ -2383,6 +2553,24 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         # doesn't call tp_getattr at all, also on CPython
         raises(AttributeError, type(module.gettype1).__getattribute__,
                                module.gettype1, 'dcBA')
+        # tp_getattro shows up as __getattribute__ only.  CPython's slotdef
+        # for __getattr__/tp_getattro has a NULL wrapper, so no descriptor is
+        # added, and a failed lookup calls tp_getattro exactly once instead of
+        # calling it again through a __getattr__ fallback.
+        assert '__getattribute__' in type(module.gettype2).__dict__
+        assert '__getattr__' not in type(module.gettype2).__dict__
+        before = module.gettype2_getattro_calls()
+        raises(AttributeError, getattr, module.gettype2, 'missing')
+        assert module.gettype2_getattro_calls() - before == 1
+        # GetType3 also exposes its __getattr__ as a tp_methods entry, the way
+        # Cython does, so the descriptor is there and carries the docstring.
+        # tp_getattro still owns the protocol: it calls __getattr__ itself, and
+        # the interpreter must not call it a second time.
+        assert (type(module.gettype3).__dict__['__getattr__'].__doc__
+                == "GetType3.__getattr__ docstring")
+        before = module.gettype3_getattr_calls()
+        raises(AttributeError, getattr, module.gettype3, 'missing')
+        assert module.gettype3_getattr_calls() - before == 1
 
     def test_multiple_inheritance_tp_basicsize(self):
         module = self.import_module(name='issue2482')
@@ -3639,13 +3827,130 @@ class AppTestSlots(AppTestCpythonExtensionBase):
                 Py_DECREF(base);
                 return res;
              '''),
+            ("float_subtype_refcnt_delta", "METH_NOARGS",
+             '''
+                PyType_Slot slots[] = {{Py_tp_new, sub_new},
+                                       {Py_tp_dealloc, sub_dealloc}, {0, 0}};
+                PyType_Spec spec = {"foo_spec_checks.FloatSub",
+                    sizeof(PyFloatObject), 0, Py_TPFLAGS_DEFAULT, slots};
+                PyObject *t = PyType_FromSpecWithBases(&spec,
+                                                (PyObject *)&PyFloat_Type);
+                if (t == NULL) return NULL;
+                PyTypeObject *tp = (PyTypeObject *)t;
+                Py_ssize_t before = Py_REFCNT(t);
+                int i;
+                for (i = 0; i < 8; i++) {
+                    PyObject *o = tp->tp_alloc(tp, 0);
+                    if (o == NULL) {
+                        Py_DECREF(t);
+                        return NULL;
+                    }
+                    Py_DECREF(o);
+                }
+                Py_ssize_t delta = Py_REFCNT(t) - before;
+                Py_DECREF(t);
+                return PyLong_FromSsize_t(delta);
+             '''),
+            ("uninherited_slots", "METH_NOARGS",
+             '''
+                /* slot ids that a subtype defining nothing does not get from
+                   its base -- Cython reads tp_iternext this way for a
+                   `for` loop over a cdef class */
+                static const int ids[] = {Py_tp_call, Py_tp_descr_get,
+                    Py_tp_descr_set, Py_tp_hash, Py_tp_iter, Py_tp_iternext,
+                    Py_tp_repr, Py_tp_richcompare, Py_tp_str};
+                PyObject *res = NULL, *bases = NULL, *child = NULL;
+                PyObject *base = PyType_FromSpec(&slotty_spec);
+                size_t i;
+                if (base == NULL) return NULL;
+                bases = PyTuple_Pack(1, base);
+                if (bases == NULL) goto done;
+                child = PyType_FromSpecWithBases(&child_spec, bases);
+                if (child == NULL) goto done;
+                res = PyList_New(0);
+                if (res == NULL) goto done;
+                for (i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+                    if (PyType_GetSlot((PyTypeObject *)child, ids[i]) == NULL) {
+                        PyObject *n = PyLong_FromLong(ids[i]);
+                        if (n == NULL || PyList_Append(res, n) < 0) {
+                            Py_XDECREF(n);
+                            Py_CLEAR(res);
+                            goto done;
+                        }
+                        Py_DECREF(n);
+                    }
+                }
+              done:
+                Py_XDECREF(child);
+                Py_XDECREF(bases);
+                Py_DECREF(base);
+                return res;
+             '''),
             ], prologue='''
             static PyMemberDef spec_members[] = {
                 {"x", Py_T_INT, 0, Py_READONLY, NULL}, {NULL}};
+            static PyObject *slotty_unary(PyObject *o)
+            {
+                Py_RETURN_NONE;
+            }
+            static PyObject *slotty_call(PyObject *o, PyObject *a, PyObject *k)
+            {
+                Py_RETURN_NONE;
+            }
+            static PyObject *slotty_descr_get(PyObject *o, PyObject *i,
+                                              PyObject *t)
+            {
+                Py_RETURN_NONE;
+            }
+            static int slotty_descr_set(PyObject *o, PyObject *k, PyObject *v)
+            {
+                return 0;
+            }
+            static Py_hash_t slotty_hash(PyObject *o)
+            {
+                return 42;
+            }
+            static PyObject *slotty_richcmp(PyObject *a, PyObject *b, int op)
+            {
+                Py_RETURN_NONE;
+            }
+            static PyType_Slot slotty_slots[] = {
+                {Py_tp_call, slotty_call},
+                {Py_tp_descr_get, slotty_descr_get},
+                {Py_tp_descr_set, slotty_descr_set},
+                {Py_tp_hash, slotty_hash},
+                {Py_tp_iter, slotty_unary},
+                {Py_tp_iternext, slotty_unary},
+                {Py_tp_repr, slotty_unary},
+                {Py_tp_richcompare, slotty_richcmp},
+                {Py_tp_str, slotty_unary},
+                {0, 0}};
+            static PyType_Spec slotty_spec = {
+                "foo_spec_checks.Slotty", sizeof(PyObject), 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE, slotty_slots};
+            static PyType_Slot child_slots[] = {{0, 0}};
+            static PyType_Spec child_spec = {
+                "foo_spec_checks.SlottyChild", sizeof(PyObject), 0,
+                Py_TPFLAGS_DEFAULT, child_slots};
             static PyObject *
             meta_new(PyTypeObject *t, PyObject *a, PyObject *k)
             {
                 return PyType_Type.tp_new(t, a, k);
+            }
+            /* what Cython emits for `cdef class X(float)` under
+               CYTHON_USE_TYPE_SPECS: tp_dealloc delegates to the base's and
+               then undoes the heaptype incref of tp_alloc itself */
+            static PyObject *
+            sub_new(PyTypeObject *t, PyObject *a, PyObject *k)
+            {
+                return PyFloat_Type.tp_new(t, a, k);
+            }
+            static void
+            sub_dealloc(PyObject *o)
+            {
+                PyObject *tp = (PyObject *)Py_TYPE(o);
+                PyFloat_Type.tp_dealloc(o);
+                Py_DECREF(tp);
             }
             ''')
         import warnings
@@ -3695,6 +4000,13 @@ class AppTestSlots(AppTestCpythonExtensionBase):
             assert "custom tp_new" in str(log[0].message)
         assert type(Sub) is Meta
 
+        # the base dealloc must not also undo tp_alloc's heaptype incref,
+        # or the type's refcount drifts down one per instance
+        assert module.float_subtype_refcnt_delta() == 0
+
+        # a subtype that defines no slots of its own inherits them all
+        assert module.uninherited_slots() == []
+
     def test_pep697_type_data(self):
         import struct
         ptrsize = struct.calcsize('P')
@@ -3707,7 +4019,9 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         offset, size, value, d = module.pep697_info(t)
         # type data sits right past the (aligned) PyObject header
         assert 2 * ptrsize <= offset <= 2 * ptrsize + 16
-        assert size >= 16
+        # sizeof(pep697_data), which is {int, double}: 12 where double is
+        # 4-aligned (32-bit x86), 16 elsewhere
+        assert size >= struct.calcsize('id')
         assert (value, d) == (42, 1.5)
         # the member descriptors and PyObject_GetTypeData agree on the layout
         module.pep697_set(t, 7)
@@ -4574,6 +4888,106 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         class Sub(Repro):
             pass
         assert module.is_gc(Sub)
+
+    def test_static_type_collection_flags(self):
+        # mimics what Cython emits for @cython.collection_type("sequence"|
+        # "mapping") on a static type (CYTHON_USE_TYPE_SPECS=0, see
+        # cython/cython#5030): the Py_TPFLAGS_SEQUENCE / Py_TPFLAGS_MAPPING
+        # bit is the only thing that marks the type, and it is set before
+        # PyType_Ready. Like Cython's memoryview classes, both types here
+        # also implement the *other* protocol, so the flag has to win over
+        # the slot-based guess in W_PyCTypeObject.__init__.
+        module = self.import_extension('foo_collection_flags', [], prologue="""
+            static Py_ssize_t collection_length(PyObject *self)
+            {
+                return 0;
+            }
+            static PyObject *collection_subscript(PyObject *self, PyObject *k)
+            {
+                Py_RETURN_NONE;
+            }
+            static PyObject *collection_item(PyObject *self, Py_ssize_t i)
+            {
+                Py_RETURN_NONE;
+            }
+
+            /* a sequence-flagged type that only has mp_subscript */
+            static PyMappingMethods seq_as_mapping = {
+                collection_length,
+                collection_subscript,
+                0,
+            };
+            static PyTypeObject Seq_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_collection_flags.Seq",
+                sizeof(PyObject),
+                0,
+            };
+
+            /* a mapping-flagged type that only has sq_item */
+            static PySequenceMethods map_as_sequence = {
+                collection_length,
+                0,
+                0,
+                collection_item,
+                0,
+            };
+            static PyTypeObject Map_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_collection_flags.Map",
+                sizeof(PyObject),
+                0,
+            };
+            """, more_init="""
+            Seq_Type.tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE |
+                                Py_TPFLAGS_SEQUENCE;
+            Seq_Type.tp_base = &PyBaseObject_Type;
+            Seq_Type.tp_new = PyType_GenericNew;
+            Seq_Type.tp_as_mapping = &seq_as_mapping;
+            if (PyType_Ready(&Seq_Type) < 0) INITERROR;
+            PyModule_AddObject(mod, "Seq", (PyObject *)&Seq_Type);
+
+            Map_Type.tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE |
+                                Py_TPFLAGS_MAPPING;
+            Map_Type.tp_base = &PyBaseObject_Type;
+            Map_Type.tp_new = PyType_GenericNew;
+            Map_Type.tp_as_sequence = &map_as_sequence;
+            if (PyType_Ready(&Map_Type) < 0) INITERROR;
+            PyModule_AddObject(mod, "Map", (PyObject *)&Map_Type);
+        """)
+        # match/case is not py2 syntax, and this file is imported by the
+        # host interpreter when running untranslated
+        ns = {}
+        exec("""if 1:
+            def classify(obj):
+                match obj:
+                    case {}:
+                        return "mapping"
+                    case [*_]:
+                        return "sequence"
+                    case _:
+                        return "other"
+        """, ns)
+        classify = ns["classify"]
+
+        Py_TPFLAGS_SEQUENCE = 1 << 5
+        Py_TPFLAGS_MAPPING = 1 << 6
+        assert module.Seq.__flags__ & Py_TPFLAGS_SEQUENCE
+        assert not module.Seq.__flags__ & Py_TPFLAGS_MAPPING
+        assert module.Map.__flags__ & Py_TPFLAGS_MAPPING
+        assert not module.Map.__flags__ & Py_TPFLAGS_SEQUENCE
+
+        assert classify(module.Seq()) == "sequence"
+        assert classify(module.Map()) == "mapping"
+
+        # like Cython's undecorated memoryview subclasses, a plain subclass
+        # inherits the flag
+        class SeqSub(module.Seq):
+            pass
+        class MapSub(module.Map):
+            pass
+        assert classify(SeqSub()) == "sequence"
+        assert classify(MapSub()) == "mapping"
 
     # messes with leak detection, leave at the end of the tests
     def test_nanobind2_tp_traverse(self):

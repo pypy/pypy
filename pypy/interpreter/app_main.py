@@ -677,14 +677,13 @@ def parse_env(name, key, options):
     getenv = get_getenv()
     v = getenv(name)
     if v:
-        options[key] = max(1, options[key])
         try:
             newval = int(v)
         except ValueError:
-            pass
-        else:
-            newval = max(1, newval)
-            options[key] = max(options[key], newval)
+            newval = 1
+        if newval < 0:
+            newval = 1
+        options[key] = max(options[key], newval)
 
 def parse_command_line(bargv, argv):
     # bargv is the bytes version, argv is decoded via the default locale
@@ -745,14 +744,13 @@ def _parse_command_line(argv):
         readenv = True
         parse_env('PYTHONDEBUG', "debug", options)
         parse_env('PYTHONDONTWRITEBYTECODE', "dont_write_bytecode", options)
-        if options['dont_write_bytecode'] > 1:
-            options['dont_write_bytecode'] = 1
-        if getenv('PYTHONNOUSERSITE'):
-            options["no_user_site"] = 1
+        parse_env('PYTHONNOUSERSITE', "no_user_site", options)
         if getenv('PYTHONSAFEPATH'):
             options["safe_path"] = True
-        if getenv('PYTHONUNBUFFERED'):
-            options["unbuffered"] = 1
+        parse_env('PYTHONUNBUFFERED', "unbuffered", options)
+        for key in ['dont_write_bytecode', 'no_user_site', 'unbuffered']:
+            if options[key] > 1:
+                options[key] = 1
         parse_env('PYTHONVERBOSE', "verbose", options)
         parse_env('PYTHONOPTIMIZE', "optimize", options)
         if getenv('PYPY_DISABLE_JIT'):
@@ -805,6 +803,9 @@ def _parse_command_line(argv):
         del sys.flags
         sys.flags = type(oldflags)(flags)
         sys.dont_write_bytecode = bool(sys.flags.dont_write_bytecode)
+
+    # Keep builtins.__debug__ in sync with -O, like CPython does.
+    sys.modules['builtins'].__dict__['__debug__'] = not options['optimize']
 
     if getenv('PYTHON_DISABLE_REMOTE_DEBUG'):
         disable_remote_debug(options)
@@ -1144,15 +1145,13 @@ def run_command_line(interactive,
                 pass
             else:
                 prepare_shutdown()
-                # make sure we quit with the right process exit code on
-                # receiving a SIGINT
-                _signal.signal(_signal.SIGINT, _signal.SIG_DFL)
                 if sys.platform == 'win32':
-                    # On Windows, os.kill(SIGINT) calls TerminateProcess with
-                    # exit code 2.  Using C raise() with SIG_DFL restored lets
-                    # the MSVC runtime exit with STATUS_CONTROL_C_EXIT instead.
-                    _signal.raise_signal(_signal.SIGINT)
+                    # exit with STATUS_CONTROL_C_EXIT, which cmd.exe detects
+                    os._exit(0xC000013A - 0x100000000)
                 else:
+                    # make sure we quit with the right process exit code on
+                    # receiving a SIGINT
+                    _signal.signal(_signal.SIGINT, _signal.SIG_DFL)
                     os.kill(os.getpid(), _signal.SIGINT)
                 assert 0, "should be unreachable"
     else:
@@ -1217,11 +1216,14 @@ def setup_bootstrap_path(executable):
         sys.path[:] = stdlib_path
     # from this point on, we are free to use all the unicode stuff we want,
     sys.executable = executable
-    if sys.platform == 'win32':
+    if getattr(sys, '_base_executable', None):
+        # already set from pyvenv.cfg by pypy_find_stdlib
+        pass
+    elif sys.platform == 'win32':
         import os
         # someday PyPy will grow a PEP 397 launcher. Until then ...
         exe = executable.replace('\\', '/').rsplit('/', 1)[-1]
-        sys._base_executable = sys.base_prefix + '\\' + exe
+        sys._base_executable = getattr(sys, 'base_prefix', '') + '\\' + exe
         if not os.path.exists(sys._base_executable):
             # when building from source, like base/pypy/goal/pypy3-c.exe
             # sys.base_prefix will be 'base' and exe will be pypy3-c.exe
@@ -1238,7 +1240,6 @@ def entry_point(executable, bargv, argv):
     # stuffs (because we need to be able to import encodings). The full stdlib
     # can only be used in a virtualenv after 'import site' in run_command_line
     setup_bootstrap_path(executable)
-    sys.pypy_initfsencoding()
     sys.orig_argv[:] = [executable] + argv
     try:
         cmdline = parse_command_line(bargv, argv)
@@ -1351,7 +1352,6 @@ def main():
     sys.pypy_find_executable = pypy_find_executable
     sys.pypy_find_stdlib = pypy_find_stdlib
     sys.pypy_resolvedirof = pypy_resolvedirof
-    sys.pypy_initfsencoding = lambda: None
     sys.cpython_path = sys.path[:]
 
     try:

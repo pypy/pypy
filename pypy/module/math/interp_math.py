@@ -423,11 +423,12 @@ def frexp(space, w_x):
     return space.newtuple2(space.newfloat(mant), space.newint(expo))
 
 degToRad = math.pi / 180.0
+radToDeg = 180.0 / math.pi
 
 def degrees(space, w_x):
     """degrees(x) -> converts angle x from radians to degrees
     """
-    return space.newfloat(_get_double(space, w_x) / degToRad)
+    return space.newfloat(_get_double(space, w_x) * radToDeg)
 
 def _log_any(space, w_x, base):
     # base is supposed to be positive or 0.0, which means we use e
@@ -456,30 +457,50 @@ def _log_any(space, w_x, base):
         raise oefmt(space.w_OverflowError, "math range error")
     except ValueError:
         raise oefmt(space.w_ValueError, "math domain error")
-    return space.newfloat(result)
+    return result
+
+def _shortcut_base(space, w_base):
+    """Return 2.0 or 10.0 if w_base is exactly that number, else 0.0.  Only
+    exact types, so that no __eq__ or __float__ of the base can run before x
+    is checked, and never a float conversion, which a huge int would fail"""
+    w_type = space.type(w_base)
+    if w_type is space.w_int:
+        if space.eq_w(w_base, space.newint(2)):
+            return 2.0
+        if space.eq_w(w_base, space.newint(10)):
+            return 10.0
+    elif w_type is space.w_float:
+        value = space.float_w(w_base)
+        if value == 2.0 or value == 10.0:
+            return value
+    return 0.0
 
 def log(space, w_x, w_base=None):
     """log(x[, base]) -> the logarithm of x to the given base.
        If the base not specified, returns the natural logarithm (base e) of x.
     """
     if w_base is None:
-        base = 0.0
-    else:
-        base = _get_double(space, w_base)
-        if base <= 0.0:
-            # just for raising the proper errors
-            return math1(space, math.log, w_base)
-    return _log_any(space, w_x, base)
+        return space.newfloat(_log_any(space, w_x, 0.0))
+    base = _shortcut_base(space, w_base)
+    if base != 0.0:
+        # log2() and log10() are exact for many integer arguments, where
+        # dividing two logarithms is not
+        return space.newfloat(_log_any(space, w_x, base))
+    num = _log_any(space, w_x, 0.0)
+    den = _log_any(space, w_base, 0.0)
+    if den == 0.0:
+        raise oefmt(space.w_ZeroDivisionError, "float division by zero")
+    return space.newfloat(num / den)
 
 def log2(space, w_x):
     """log2(x) -> the base 2 logarithm of x.
     """
-    return _log_any(space, w_x, 2.0)
+    return space.newfloat(_log_any(space, w_x, 2.0))
 
 def log10(space, w_x):
     """log10(x) -> the base 10 logarithm of x.
     """
-    return _log_any(space, w_x, 10.0)
+    return space.newfloat(_log_any(space, w_x, 10.0))
 
 def fmod(space, w_x, w_y):
     """fmod(x,y)
@@ -487,6 +508,84 @@ def fmod(space, w_x, w_y):
        Return fmod(x, y), according to platform C.  x % y may differ.
     """
     return math2(space, math.fmod, w_x, w_y)
+
+def _remainder(x, y):
+    # Deal with most common case first.
+    if rfloat.isfinite(x) and rfloat.isfinite(y):
+        if y == 0.0:
+            # return nan
+            # Merging the logic from math_2 in CPython's mathmodule.c
+            # nan returned and x and y both not nan -> domain error
+            raise ValueError
+
+        absx = math.fabs(x)
+        absy = math.fabs(y)
+        m = math.fmod(absx, absy)
+
+        # Warning: some subtlety here. What we *want* to know at this point is
+        # whether the remainder m is less than, equal to, or greater than half
+        # of absy. However, we can't do that comparison directly because we
+        # can't be sure that 0.5*absy is representable (the mutiplication
+        # might incur precision loss due to underflow). So instead we compare
+        # m with the complement c = absy - m: m < 0.5*absy if and only if m <
+        # c, and so on. The catch is that absy - m might also not be
+        # representable, but it turns out that it doesn't matter:
+        # - if m > 0.5*absy then absy - m is exactly representable, by
+        #     Sterbenz's lemma, so m > c
+        # - if m == 0.5*absy then again absy - m is exactly representable
+        #     and m == c
+        # - if m < 0.5*absy then either (i) 0.5*absy is exactly representable,
+        #     in which case 0.5*absy < absy - m, so 0.5*absy <= c and hence m <
+        #     c, or (ii) absy is tiny, either subnormal or in the lowest normal
+        #     binade. Then absy - m is exactly representable and again m < c.
+
+        c = absy - m
+        if m < c:
+            r = m
+        elif m > c:
+            r = -c
+        else:
+            # Here absx is exactly halfway between two multiples of absy,
+            # and we need to choose the even multiple. x now has the form
+            #     absx = n * absy + m
+            # for some integer n (recalling that m = 0.5*absy at this point).
+            # If n is even we want to return m; if n is odd, we need to
+            # return -m.
+            # So
+            #     0.5 * (absx - m) = (n/2) * absy
+            # and now reducing modulo absy gives us:
+            #                                     | m, if n is odd
+            #     fmod(0.5 * (absx - m), absy) = |
+            #                                     | 0, if n is even
+            # Now m - 2.0 * fmod(...) gives the desired result: m
+            # if n is even, -m if m is odd.
+            # Note that all steps in fmod(0.5 * (absx - m), absy)
+            # will be computed exactly, with no rounding error
+            # introduced.
+            assert m == c
+            r = m - 2.0 * math.fmod(0.5 * (absx - m), absy)
+        return math.copysign(1.0, x) * r
+
+    # Special values.
+    if math.isnan(x):
+        return x
+    if math.isnan(y):
+        return y
+    if math.isinf(x):
+        # return nan
+        # Merging the logic from math_2 in CPython's mathmodule.c
+        # nan returned and x and y both not nan -> domain error
+        raise ValueError
+    assert math.isinf(y)
+    return x
+
+def remainder(space, w_x, w_y):
+    """Difference between x and the closest integer multiple of y.
+
+    Return x - n*y where n*y is the closest integer multiple of y.
+    In the case where x is exactly halfway between two multiples of
+    y, the nearest even value of n is used. The result is always exact."""
+    return math2(space, _remainder, w_x, w_y)
 
 def atan(space, w_x):
     """atan(x)
@@ -732,8 +831,7 @@ def gcd(space, integers_w):
     if len(integers_w) == 0:
         return space.newint(0)
     if len(integers_w) == 1:
-        space.index(integers_w[0]) # for the error
-        return space.abs(integers_w[0])
+        return space.abs(space.index(integers_w[0]))
     if len(integers_w) == 2:
         return gcd_two(space, integers_w[0], integers_w[1])
     return _gcd_many(space, integers_w)

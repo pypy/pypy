@@ -3,7 +3,7 @@ from rpython.rlib.rarithmetic import intmask, r_uint, LONG_BIT
 from rpython.rlib.objectmodel import we_are_translated
 from rpython.rlib import rmmap
 from rpython.rlib.debug import debug_start, debug_print, debug_stop
-from rpython.rlib.debug import have_debug_prints, fatalerror
+from rpython.rlib.debug import have_debug_prints
 from rpython.rtyper.lltypesystem import lltype, rffi
 
 
@@ -24,35 +24,23 @@ class AsmMemoryManager(object):
         self.free_blocks = {}      # map {start: stop}
         self.free_blocks_end = {}  # map {stop: start}
         self.blocks_by_size = [[] for i in range(self.num_indices)]
+        self._pending_frees = []   # list of (start, stop), see free()
 
     def get_stats(self):
         """Returns stats for rlib.jit.jit_hooks.stats_asmmemmgr_*()."""
         return (self.total_memory_allocated, self.total_mallocs)
 
-    # The three statements at the end of _add_free_block each allocate, and
-    # the structures disagree until all of them are done.  A GC there runs
-    # finalizers, and CompiledLoopToken.__del__ -> free_loop_and_bridges ->
-    # free() reenters us inside that window.  Flag it.
-    DETECT_REENTRANCY = False
+    # _add_free_block() allocates while the three structures disagree.  A GC
+    # there runs finalizers, and CompiledLoopToken.__del__ -> free() reenters
+    # us inside that window: free() defers itself while _updating is set.
     _updating = False
-    _update_start = 0
-    _update_stop = 0
-
-    def _check_not_reentered(self, name, a, b):
-        if not self.DETECT_REENTRANCY:
-            return
-        if self._updating:
-            fatalerror("AsmMemoryManager reentered: " + name + "(" +
-                       str(a) + ", " + str(b) + ") entered while "
-                       "_add_free_block(" + str(self._update_start) + ", " +
-                       str(self._update_stop) + ") was mid-update")
 
     def malloc(self, minsize, maxsize):
         """Allocate executable memory, between minsize and maxsize bytes,
         and return a pair (start, stop).  Does not perform any rounding
         of minsize and maxsize.
         """
-        self._check_not_reentered('malloc', minsize, maxsize)
+        self._run_pending_frees()
         result = self._allocate_block(minsize)
         (start, stop) = result
         if maxsize <= stop - start - self.min_fragment:
@@ -61,29 +49,41 @@ class AsmMemoryManager(object):
             stop = smaller_stop
             result = (start, stop)
         self.total_mallocs += r_uint(stop - start)
+        self._run_pending_frees()
         return result   # pair (start, stop)
 
     def free(self, start, stop):
         """Free a block (start, stop) returned by a previous malloc()."""
-        self._check_not_reentered('free', start, stop)
         if r_uint is not None:
             self.total_mallocs -= r_uint(stop - start)
+        if self._updating:
+            # called from a finalizer run by a GC inside _add_free_block()
+            self._pending_frees.append((start, stop))
+            return
         self._add_free_block(start, stop)
+        self._run_pending_frees()
+
+    def _run_pending_frees(self):
+        # a pending free can itself trigger a GC that defers another one
+        while len(self._pending_frees) > 0:
+            start, stop = self._pending_frees.pop()
+            self._add_free_block(start, stop)
 
     def open_malloc(self, minsize):
         """Allocate at least minsize bytes.  Returns (start, stop)."""
-        self._check_not_reentered('open_malloc', minsize, -1)
+        self._run_pending_frees()
         result = self._allocate_block(minsize)
         (start, stop) = result
         self.total_mallocs += r_uint(stop - start)
+        self._run_pending_frees()
         return result
 
     def open_free(self, middle, stop):
         """Used for freeing the end of an open-allocated block of memory."""
-        self._check_not_reentered('open_free', middle, stop)
         if stop - middle >= self.min_fragment:
             self.total_mallocs -= r_uint(stop - middle)
             self._add_free_block(middle, stop)
+            self._run_pending_frees()
             return True
         else:
             return False    # too small to record
@@ -95,7 +95,7 @@ class AsmMemoryManager(object):
             if self._allocated is None:
                 self._allocated = []
             self._allocated.append((data, size))
-            if sys.maxint > 2147483647:
+            if sys.maxsize > 2147483647:
                 # Hack to make sure that mcs are not within 32-bits of one
                 # another for testing purposes
                 rmmap.hint.pos += 0x80000000 - size
@@ -123,6 +123,8 @@ class AsmMemoryManager(object):
         return i
 
     def _add_free_block(self, start, stop):
+        # a reentering free() is deferred until we are done, see free()
+        self._updating = True
         # Merge with the block on the left
         if start in self.free_blocks_end:
             left_start = self.free_blocks_end[start]
@@ -135,19 +137,13 @@ class AsmMemoryManager(object):
             self._del_free_block(stop, right_stop)
             stop = right_stop
             assert stop not in self.free_blocks
-        # Add it to the dicts and check reentrancy
-        if self.DETECT_REENTRANCY:
-            self._update_start = start
-            self._update_stop = stop
-            self._updating = True
         assert start not in self.free_blocks
         self.free_blocks[start] = stop
         assert stop not in self.free_blocks_end
         self.free_blocks_end[stop] = start
         i = self._get_index(stop - start)
         self.blocks_by_size[i].append(start)
-        if self.DETECT_REENTRANCY:
-            self._updating = False
+        self._updating = False
         return start
 
     def _del_free_block(self, start, stop):

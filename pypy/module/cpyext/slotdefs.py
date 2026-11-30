@@ -6,7 +6,8 @@ from rpython.rtyper.lltypesystem import rffi, lltype
 from rpython.rlib.rarithmetic import widen
 from pypy.module.cpyext.api import (
     slot_function, generic_cpy_call, PyObject, Py_ssize_t,
-    Py_buffer, Py_bufferP, PyTypeObjectPtr, cts, CANNOT_FAIL)
+    Py_buffer, Py_bufferP, PyTypeObjectPtr, cts, CANNOT_FAIL,
+    CFunctionResultError)
 from pypy.module.cpyext.typeobjectdefs import (
     unaryfunc, ternaryfunc, binaryfunc, releasebufferproc,
     getattrfunc, getattrofunc, setattrofunc, lenfunc, ssizeargfunc, inquiry,
@@ -20,7 +21,9 @@ from pypy.module.cpyext.state import State
 from pypy.module.cpyext import userslot
 from pypy.module.cpyext.buffer import CBuffer, CPyBuffer, fq
 from pypy.module.cpyext.methodobject import (W_PyCWrapperObject, tuple_from_args_w,
-                                             w_kwargs_from_args, get_vectorcall_func)
+                                             w_kwargs_from_args, get_vectorcall_func,
+                                             w_fastcall_args_from_args, VectorcallFunc)
+VECTORCALL_ARGS = VectorcallFunc.TO.ARGS[1]
 from pypy.interpreter.error import OperationError, oefmt
 from pypy.interpreter.argument import Arguments
 from rpython.rlib.unroll import unrolling_iterable
@@ -155,14 +158,6 @@ class wrap_getattr(W_PyCWrapperObject):
         finally:
             rffi.free_charp(name_ptr)
 
-class wrap_getattro(W_PyCWrapperObject):
-    def call(self, space, w_self, __args__):
-        self.check_args(__args__, 1)
-        func = self.get_func_to_call()
-        func_target = rffi.cast(getattrofunc, func)
-        w_name = __args__.arguments_w[0]
-        return generic_cpy_call(space, func_target, w_self, w_name)
-
 class wrap_setattr(W_PyCWrapperObject):
     def call(self, space, w_self, __args__):
         self.check_args(__args__, 2)
@@ -234,26 +229,34 @@ class wrap_call(W_PyCWrapperObject):
         # A type's tp_call and its actual (possibly per-instance) vectorcall
         # function can be two different C functions - e.g. a per-instance
         # vectorcallfunc set after the fact via a raw memory write at
-        # tp_vectorcall_offset, without tp_call ever changing. Only when a
-        # non-NULL vectorcall function is confirmed present do we delegate
-        # to PyVectorcall_Call (which will find that same pointer and use
-        # it) - PyVectorcall_Call itself raises instead of falling back to
-        # tp_call when tp_vectorcall_offset is set but the per-instance
-        # pointer happens to still be NULL, so that check can't be skipped.
+        # tp_vectorcall_offset, without tp_call ever changing. Prefer a
+        # non-NULL vectorcall function and pass it kwnames directly, as
+        # CPython does, rather than a kwargs dict to unpack again.
         py_self = as_pyobj(space, w_self)
         vectorcall_func = get_vectorcall_func(py_self)
+        if vectorcall_func:
+            py_args, len_args, w_kwnames = w_fastcall_args_from_args(
+                space, __args__)
+            try:
+                ret = generic_cpy_call(space, vectorcall_func, py_self,
+                                       rffi.cast(VECTORCALL_ARGS, py_args.c_ob_item),
+                                       rffi.cast(rffi.SIZE_T, len_args),
+                                       w_kwnames)
+            except CFunctionResultError as e:
+                e.set_callable(space, w_self)
+                raise
+            finally:
+                decref(space, py_args)
+            keepalive_until_here(w_self)
+            keepalive_until_here(w_kwnames)
+            return ret
         keepalive_until_here(w_self)
         py_args = tuple_from_args_w(space, __args__.arguments_w)
         w_kwargs = w_kwargs_from_args(space, __args__)
         try:
-            if vectorcall_func:
-                state = space.fromcache(State)
-                ret = generic_cpy_call(space, state.C.PyVectorcall_Call,
-                                        w_self, py_args, w_kwargs)
-            else:
-                func = self.get_func_to_call()
-                func_target = rffi.cast(ternaryfunc, func)
-                ret = generic_cpy_call(space, func_target, w_self, py_args, w_kwargs)
+            func = self.get_func_to_call()
+            func_target = rffi.cast(ternaryfunc, func)
+            ret = generic_cpy_call(space, func_target, w_self, py_args, w_kwargs)
         finally:
             decref(space, py_args)
         return ret
@@ -411,39 +414,50 @@ class wrap_getbuffer(W_PyCWrapperObject):
         rbp = rffi.cast(releasebufferproc, 0)
         if py_type.c_tp_as_buffer:
             rbp = py_type.c_tp_as_buffer.c_bf_releasebuffer
-        with lltype.scoped_alloc(Py_buffer) as pybuf:
-            _flags = 0
-            if len(__args__.arguments_w) > 0:
-                _flags = space.int_w(__args__.arguments_w[0])
-            flags = rffi.cast(rffi.INT_real,_flags)
+        # bf_releasebuffer must get the same view back: the exporter may
+        # have stored its shape, strides or own data in it
+        pybuf = lltype.malloc(Py_buffer, flavor='raw', zero=True)
+        _flags = 0
+        if len(__args__.arguments_w) > 0:
+            _flags = space.int_w(__args__.arguments_w[0])
+        flags = rffi.cast(rffi.INT_real,_flags)
+        ok = False
+        try:
             size = generic_cpy_call(space, func_target, w_self, pybuf, flags)
             if widen(size) < 0:
                 space.fromcache(State).check_and_raise_exception(always=True)
-            ptr = pybuf.c_buf
-            size = pybuf.c_len
-            ndim = widen(pybuf.c_ndim)
-            shape = None
-            if pybuf.c_shape:
-                shape = [pybuf.c_shape[i]   for i in range(ndim)]
-            strides = None
-            if pybuf.c_strides:
-                strides = [pybuf.c_strides[i] for i in range(ndim)]
-            if pybuf.c_format:
-                format = rffi.charp2str(pybuf.c_format)
-            else:
-                format = 'B'
-            # the CPython docs mandates that you do an incref whenever you call
-            # bf_getbuffer; so, we pass needs_decref=True to ensure that we don't
-            # leak we release the buffer:
-            # https://docs.python.org/3.5/c-api/typeobj.html#c.PyBufferProcs.bf_getbuffer
-            buf = CPyBuffer(space, ptr, size, w_self, format=format,
-                                ndim=ndim, shape=shape, strides=strides,
-                                itemsize=pybuf.c_itemsize,
-                                readonly=widen(pybuf.c_readonly),
-                                needs_decref=True,
-                                releasebufferproc = rbp)
-            fq.register_finalizer(buf)
-            return buf.wrap(space)
+            ok = True
+        finally:
+            if not ok:
+                lltype.free(pybuf, flavor='raw')
+        ptr = pybuf.c_buf
+        size = pybuf.c_len
+        ndim = widen(pybuf.c_ndim)
+        shape = None
+        if pybuf.c_shape:
+            shape = [pybuf.c_shape[i]   for i in range(ndim)]
+        strides = None
+        if pybuf.c_strides:
+            strides = [pybuf.c_strides[i] for i in range(ndim)]
+        if pybuf.c_format:
+            format = rffi.charp2str(pybuf.c_format)
+        else:
+            format = 'B'
+        # the CPython docs mandates that you do an incref whenever you call
+        # bf_getbuffer; so, we pass needs_decref=True to ensure that we don't
+        # leak we release the buffer:
+        # https://docs.python.org/3.5/c-api/typeobj.html#c.PyBufferProcs.bf_getbuffer
+        buf = CPyBuffer(space, ptr, size, w_self, format=format,
+                            ndim=ndim, shape=shape, strides=strides,
+                            itemsize=pybuf.c_itemsize,
+                            readonly=widen(pybuf.c_readonly),
+                            needs_decref=True,
+                            releasebufferproc = rbp,
+                            c_view=pybuf if rbp else lltype.nullptr(Py_buffer))
+        if not rbp:
+            lltype.free(pybuf, flavor='raw')
+        fq.register_finalizer(buf)
+        return buf.wrap(space)
 
 
 class wrap_releasebuffer(W_PyCWrapperObject):
@@ -494,10 +508,21 @@ class wrap_cmpfunc(W_PyCWrapperObject):
 
 class wrap_del(W_PyCWrapperObject):
     def call(self, space, w_self, __args__):
-        from pypy.module.cpyext.api import generic_cpy_call_expect_null
+        from pypy.module.cpyext.pyobject import (as_pyobj, pyobj_get_flags,
+            pyobj_set_flag, PYOBJ_FLAG_FINALIZED)
         self.check_args(__args__, 0)
         func = self.get_func_to_call()
         func_target = rffi.cast(destructor, func)
+        # tp_finalize runs at most once per object: this is PyPy's finalizer
+        # calling __del__, while PyObject_CallFinalizerFromDealloc may reach
+        # the same tp_finalize from the object's tp_dealloc
+        pyobj = as_pyobj(space, w_self)
+        finalized = pyobj_get_flags(pyobj) & PYOBJ_FLAG_FINALIZED
+        if not finalized:
+            pyobj_set_flag(pyobj, PYOBJ_FLAG_FINALIZED)
+        keepalive_until_here(w_self)
+        if finalized:
+            return space.w_None
         generic_cpy_call(space, func_target, w_self)
         return space.w_None
 
@@ -1006,14 +1031,15 @@ def FLSLOT(NAME, SLOT, FUNCTION, WRAPPER, DOC, FLAGS):
     else:
         wrapper = globals()[WRAPPER]
 
-    # irregular interface, because of tp_getattr/tp_getattro confusion
+    # irregular interface: tp_getattr has no __getattribute__ wrapper to go
+    # through, so expose it as __getattr__ to make attribute lookup work at
+    # all.  tp_getattro keeps CPython's NULL wrapper -- it is already exposed
+    # as __getattribute__, and adding __getattr__ as well would call the slot
+    # a second time whenever the first call raises AttributeError.
     if NAME == "__getattr__":
-        if SLOT == "tp_getattro":
-            wrapper = wrap_getattro
-        elif SLOT == "tp_getattr":
+        assert SLOT in ("tp_getattr", "tp_getattro")
+        if SLOT == "tp_getattr":
             wrapper = wrap_getattr
-        else:
-            assert False
 
     function = getattr(userslot, FUNCTION or '!missing', None)
     assert FLAGS == 0 or FLAGS == PyWrapperFlag_KEYWORDS

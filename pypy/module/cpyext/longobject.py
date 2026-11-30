@@ -4,14 +4,14 @@ from rpython.rlib.rbigint import rbigint, InvalidSignednessError
 from rpython.rlib.rarithmetic import maxint, widen
 from pypy.module.cpyext.api import (
     cpython_api, PyObject, build_type_checkers_flags, Py_ssize_t,
-    CONST_STRING, ADDR, CANNOT_FAIL, INTP_real, cts)
+    CONST_STRING, ADDR, CANNOT_FAIL, cts)
 from pypy.interpreter.error import OperationError, oefmt
 from pypy.interpreter.unicodehelper import wcharpsize2utf8
 from pypy.module.cpyext.pyerrors import PyErr_BadInternalCall
 
 PyLong_Check, PyLong_CheckExact = build_type_checkers_flags("Long")
 
-@cpython_api([rffi.LONG], PyObject, abi3=True)
+@cts.decl("PyObject *PyLong_FromLong(long val)", abi3=True)
 def PyLong_FromLong(space, val):
     """Return a new PyLongObject object from v, or NULL on failure."""
     return space.newlong(widen(val))
@@ -62,7 +62,7 @@ def _check_long_arg(space, w_long):
     if not space.isinstance_w(w_long, space.w_int):
         raise oefmt(space.w_TypeError, "an integer is required")
 
-@cpython_api([PyObject], rffi.ULONG, error=-1, abi3=True)
+@cts.decl("unsigned long PyLong_AsUnsignedLong(PyObject *obj)", error=-1, abi3=True)
 def PyLong_AsUnsignedLong(space, w_long):
     """
     Return a C unsigned long representation of the contents of pylong.
@@ -86,7 +86,7 @@ def PyLong_AsUnsignedLong(space, w_long):
                     "Python int too large to convert to C unsigned long")
     return rffi.cast(rffi.ULONG, val)
 
-@cpython_api([PyObject], rffi.ULONG, error=-1, abi3=True)
+@cts.decl("unsigned long PyLong_AsUnsignedLongMask(PyObject *obj)", error=-1, abi3=True)
 def PyLong_AsUnsignedLongMask(space, w_long):
     """Return a C unsigned long from a Python long integer, without checking
     for overflow.
@@ -103,7 +103,7 @@ def PyLong_AsUnsignedLongMask(space, w_long):
         val &= ULONG_MASK
     return rffi.cast(rffi.ULONG, val)
 
-@cpython_api([PyObject], rffi.LONG, error=-1, abi3=True)
+@cts.decl("long PyLong_AsLong(PyObject *obj)", error=-1, abi3=True)
 def PyLong_AsLong(space, w_long):
     """
     Get a C long int from an int object or any object that has an __index__
@@ -211,7 +211,7 @@ def PyLong_AsUnsignedLongLongMask(space, w_long):
     num = space.bigint_w(space.index(w_long))
     return num.ulonglongmask()
 
-@cpython_api([PyObject, INTP_real], rffi.LONG, error=-1, abi3=True)
+@cts.decl("long PyLong_AsLongAndOverflow(PyObject *obj, int *overflow)", error=-1, abi3=True)
 def PyLong_AsLongAndOverflow(space, w_long, overflow_ptr):
     """Get a C long int from an int object or any object that has an __index__
     method.

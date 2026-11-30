@@ -3321,11 +3321,11 @@ class ThreadedTests(unittest.TestCase):
                                         server_hostname=hostname,
                                         suppress_ragged_eofs=False) as s:
             s.connect((HOST, server.port))
-            # PyPy change: a RST can beat the server's alert to the client
-            with self.assertRaisesRegex(
-                (ssl.SSLError, ConnectionResetError),
-                'alert unknown ca|EOF occurred|TLSV1_ALERT_UNKNOWN_CA'
-                '|Connection reset by peer'
+            with self.assertRaisesRegex(      # PyPy change, from CPython 3.13
+                OSError,
+                'alert unknown ca|EOF occurred|TLSV1_ALERT_UNKNOWN_CA|'
+                'closed by the remote host|Connection reset by peer|'
+                'Broken pipe|Software caused connection abort'
             ):
                 # TLS 1.3 perform client cert exchange after handshake
                 s.write(b'data')
@@ -4597,9 +4597,13 @@ class TestPostHandshakeAuth(unittest.TestCase):
                 s.write(b'PHA')
                 # test sometimes fails with EOF error. Test passes as long as
                 # server aborts connection with an error.
-                with self.assertRaisesRegex(
-                    ssl.SSLError,
-                    '(certificate required|EOF occurred)'
+                with self.assertRaisesRegex(      # PyPy change
+                    OSError,
+                    ('certificate required'
+                     '|EOF occurred'
+                     '|closed by the remote host'
+                     '|Connection reset by peer'
+                     '|Broken pipe')
                 ):
                     # receive CertificateRequest
                     data = s.recv(1024)
@@ -4836,6 +4840,7 @@ class TestSSLDebug(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             ctx.keylog_filename = 1
+        ctx.keylog_filename = None  # PyPy: close the file now, not in the GC
 
     @requires_keylog
     def test_keylog_filename(self):
@@ -4897,9 +4902,11 @@ class TestSSLDebug(unittest.TestCase):
                     self.skipTest("not supported on Win32 debug build")
                 raise
             self.assertEqual(ctx.keylog_filename, os_helper.TESTFN)
+            ctx.keylog_filename = None  # PyPy: close the file now, not in the GC
 
             ctx = ssl._create_stdlib_context()
             self.assertEqual(ctx.keylog_filename, os_helper.TESTFN)
+            ctx.keylog_filename = None  # PyPy: close the file now, not in the GC
 
     def test_msg_callback(self):
         client_context, server_context, hostname = testing_context()

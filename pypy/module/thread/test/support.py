@@ -79,6 +79,11 @@ class GenericTestThread:
                 timeout_killer(cls, *args, **kwargs)
             cls.w_timeout_killer = cls.space.wrap(interp2app(py_timeout_killer))
 
+            # build in the main thread what write_unraisable() needs, so a
+            # dying thread does not build it while other threads run
+            from pypy.module.sys.vm import app_hookargs
+            app_hookargs.wget(cls.space, "UnraisableHookArgs")
+
         cls.w_busywait = cls.space.appexec([], """():
             import time
             return time.sleep

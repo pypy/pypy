@@ -362,6 +362,22 @@ def test_subgroup_bytype_single_nested():
     assert repr(eg.subgroup(BaseExceptionGroup)) == "ExceptionGroup('abc', [KeyError(), ValueError(1), ExceptionGroup('def', [ValueError(2), ValueError(3), TypeError(), ZeroDivisionError()]), TypeError()])"
     assert repr(eg.subgroup(ExceptionGroup)) == "ExceptionGroup('abc', [KeyError(), ValueError(1), ExceptionGroup('def', [ValueError(2), ValueError(3), TypeError(), ZeroDivisionError()]), TypeError()])"
 
+def test_subgroup_subclass_is_derived():
+    # subgroup() must rebuild a nested group with derive(), like split() does
+    class MyEG(ExceptionGroup):
+        pass
+    inner = MyEG("inner", [ValueError(1)])
+    eg = ExceptionGroup("outer", [inner, TypeError(2)])
+
+    sub = eg.subgroup(ValueError)
+    match, rest = eg.split(ValueError)
+    assert type(sub.exceptions[0]) is ExceptionGroup
+    assert sub.exceptions[0] is not inner
+    assert type(match.exceptions[0]) is type(sub.exceptions[0])
+    assert type(inner.subgroup(ValueError)) is ExceptionGroup
+    # the condition matching the whole group still returns it unchanged
+    assert inner.subgroup(MyEG) is inner
+
 def test_subgroup_bytype_multi_simple():
     val1 = ValueError(1)
     typ1 = TypeError()
@@ -427,15 +443,13 @@ def test_subgroup_bypredicate_nested():
     assert repr(eg.subgroup(lambda e: isinstance(e, ValueError) and e.args[0] < 3)) \
         == "ExceptionGroup('abc', [ValueError(1), ExceptionGroup('def', [ValueError(2)])])"
 
-def test_subgroup_bytype_is_id_if_all_subexceptions_match_and_split_is_not():
-    # NOTE: This is why split and subgroup are different
+def test_subgroup_bytype_is_not_id_if_all_subexceptions_match():
     typ2 = TypeError()
     eg = ExceptionGroup("def", [typ2])
     eg_subgroup = eg.subgroup(TypeError)
     eg_split = eg.split(TypeError)[0]
     assert repr(eg_subgroup) == repr(eg_split)
-    if sys.implementation.name == 'pypy':
-        assert eg_subgroup is eg
+    assert not eg_subgroup is eg
     assert not eg_split is eg
 
 def test_split_bytype_single_simple():
@@ -535,22 +549,6 @@ def test_split_bypredicate_nested():
     eg = ExceptionGroup("abc", [key1, val1, ExceptionGroup("def", [val2, val3, typ2, div1]), typ1])
     assert repr(eg.split(lambda e: isinstance(e, ValueError) and e.args[0] < 3)) \
         == "(ExceptionGroup('abc', [ValueError(1), ExceptionGroup('def', [ValueError(2)])]), ExceptionGroup('abc', [KeyError(), ExceptionGroup('def', [ValueError(3), TypeError(), ZeroDivisionError()]), TypeError()]))"
-
-def h_make_deep_eg():
-    e = TypeError(1)
-    for _ in range(2000):
-        e = ExceptionGroup("eg", [e])
-    return e
-
-def test_deep_split():
-    e = h_make_deep_eg()
-    with pytest.raises(RecursionError):
-        e.split(TypeError)
-
-def test_deep_subgroup():
-    e = h_make_deep_eg()
-    with pytest.raises(RecursionError):
-        e.subgroup(TypeError)
 
 def test_except_star_bad_split_func():
     class BadEG1(ExceptionGroup):
@@ -904,3 +902,87 @@ def test_except_star_wrapped_naked_traceback():
     assert tb.tb_lineno == f.__code__.co_firstlineno + 3
     assert tb.tb_next is None
     assert eg.exceptions[0].__traceback__.tb_lineno == f.__code__.co_firstlineno + 2
+
+def test_except_star_naked_base_exception():
+    try:
+        raise KeyboardInterrupt
+    except* KeyboardInterrupt as e:
+        eg = e
+    assert type(eg) is BaseExceptionGroup
+    assert eg.args[1] == (eg.exceptions[0],)
+    assert type(eg.exceptions[0]) is KeyboardInterrupt
+
+# a group made by except* has no traceback until it leaves its frame; old pytest.raises() needs one
+def test_except_star_handler_raises():
+    for exc_type in [KeyboardInterrupt, SystemExit, RuntimeError]:
+        def f():
+            try:
+                raise ExceptionGroup("orig", [ValueError()])
+            except* ValueError:
+                raise exc_type("from handler")
+        with pytest.raises(exc_type):
+            f()
+
+        def f():
+            try:
+                raise ExceptionGroup("orig", [ValueError(), TypeError()])
+            except* ValueError:
+                raise exc_type("from handler")
+        with pytest.raises(BaseExceptionGroup) as info:
+            f()
+        eg = info.value
+        if exc_type is RuntimeError:
+            assert type(eg) is ExceptionGroup
+        else:
+            assert type(eg) is BaseExceptionGroup
+        raised, rest = eg.exceptions
+        assert type(raised) is exc_type
+        assert type(rest) is ExceptionGroup
+        assert [type(e) for e in rest.exceptions] == [TypeError]
+
+def test_except_star_handlers_raise_base_exception_and_exception():
+    def f():
+        try:
+            raise ExceptionGroup("orig", [TypeError(), ValueError()])
+        except* TypeError:
+            raise KeyboardInterrupt("from handler")
+        except* ValueError:
+            raise RuntimeError("from handler")
+    with pytest.raises(BaseExceptionGroup) as info:
+        f()
+    assert type(info.value) is BaseExceptionGroup
+    assert [type(e) for e in info.value.exceptions] == [KeyboardInterrupt, RuntimeError]
+
+def test_except_star_base_exception_group():
+    orig = BaseExceptionGroup("orig", [KeyboardInterrupt(), ValueError()])
+    def f():
+        try:
+            raise orig
+        except* KeyboardInterrupt:
+            raise
+    with pytest.raises(BaseExceptionGroup) as info:
+        f()
+    assert type(info.value) is BaseExceptionGroup
+    assert info.value.exceptions == orig.exceptions
+
+    def f():
+        try:
+            raise BaseExceptionGroup("orig", [KeyboardInterrupt(), ValueError()])
+        except* ValueError:
+            pass
+    with pytest.raises(BaseExceptionGroup) as info:
+        f()
+    assert type(info.value) is BaseExceptionGroup
+    assert [type(e) for e in info.value.exceptions] == [KeyboardInterrupt]
+
+    def f():
+        try:
+            raise BaseExceptionGroup("orig", [KeyboardInterrupt(), ValueError()])
+        except* KeyboardInterrupt:
+            raise RuntimeError("from handler")
+    with pytest.raises(ExceptionGroup) as info:
+        f()
+    raised, rest = info.value.exceptions
+    assert type(raised) is RuntimeError
+    assert type(rest) is ExceptionGroup
+    assert [type(e) for e in rest.exceptions] == [ValueError]

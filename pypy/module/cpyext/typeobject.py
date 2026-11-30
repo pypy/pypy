@@ -48,7 +48,8 @@ from pypy.module.cpyext.typeobjectdefs import (
     PyNumberMethods, PySequenceMethods, PyBufferProcs)
 from pypy.module.cpyext.unicodeobject import PyUnicode_AsUTF8
 from pypy.objspace.std.typeobject import (W_TypeObject, find_best_base,
-    extract_doc, extract_txtsig, _calculate_metaclass)
+    extract_doc, extract_txtsig, _calculate_metaclass, PATMA_SEQUENCE,
+    PATMA_MAPPING)
 
 
 #WARN_ABOUT_MISSING_SLOT_FUNCTIONS = False
@@ -218,6 +219,16 @@ def getsetdescr_attach(space, py_obj, w_obj, w_userdata=None):
     if not isinstance(w_obj, W_GetSetPropertyEx):
         assert isinstance(w_obj, GetSetProperty)
         py_getsetdef = make_GetSet(space, w_obj)
+        if w_userdata is None:
+            # Not reached via a type's tp_dict (see dict_attach), e.g. the
+            # getset descriptors of getset_descriptor itself, or one found
+            # through gc.get_objects(). Fall back to the owning class.
+            if w_obj.w_objclass is not None:
+                w_userdata = w_obj.w_objclass
+            elif w_obj.reqcls is not None:
+                w_userdata = space.gettypeobject(w_obj.reqcls.typedef)
+            else:
+                w_userdata = space.w_object
         assert space.isinstance_w(w_userdata, space.w_type)
         w_obj = W_GetSetPropertyEx(py_getsetdef, w_userdata)
         # now w_obj.getset is py_getsetdef, which was freshly allocated
@@ -432,21 +443,65 @@ def _add_operators(space, w_type, dict_w, pto, type_name):
         w_obj = wrapper_class(space, w_type, method_name, doc, func_voidp, type_name)
         dict_w[method_name] = w_obj
 
+def _tp_name(pto):
+    # CPython spells these messages with tp_name, which is dotted for a C type
+    # and bare for a Python class; make_ref() fills c_tp_name either way.
+    if pto.c_tp_name:
+        return rffi.constcharp2str(pto.c_tp_name)
+    return "?"
+
+def _fnaddr(fn):
+    # compare slots by address: reading the same C function pointer field
+    # twice does not give the same object untranslated
+    return rffi.cast(lltype.Signed, fn)
+
+def _is_c_tp_new(space, pto):
+    """True if pto's tp_new comes from C rather than from applevel code."""
+    if not pto.c_tp_new:
+        return False
+    w_type = from_ref(space, rffi.cast(PyObject, pto))
+    return isinstance(w_type, W_TypeObject) and w_type.is_cpytype()
+
 @slot_function([PyObject, PyObject, PyObject], PyObject)
 def tp_new_wrapper(space, self, w_args, w_kwds):
     self_pytype = rffi.cast(PyTypeObjectPtr, self)
     tp_new = self_pytype.c_tp_new
-
-    # Check that the user doesn't do something silly and unsafe like
-    # object.__new__(dict).  To do this, we check that the most
-    # derived base that's not a heap type is this type.
-    # XXX do it
+    type_name = _tp_name(self_pytype)
+    w_self_type = from_ref(space, self)
+    assert isinstance(w_self_type, W_TypeObject)
 
     args_w = space.fixedview(w_args)
+    if len(args_w) < 1:
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(): not enough arguments", type_name)
     w_subtype = args_w[0]
+    if not isinstance(w_subtype, W_TypeObject):
+        # without this, the cast below hands the C tp_new something that is
+        # not a type at all and it dereferences it as one
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(X): X is not a type object (%T)",
+                    type_name, w_subtype)
     w_args = space.newtuple(args_w[1:])
     subtype = rffi.cast(PyTypeObjectPtr, make_ref(space, w_subtype))
     try:
+        subtype_name = _tp_name(subtype)
+        if not w_subtype.issubtype(w_self_type):
+            raise oefmt(space.w_TypeError,
+                        "%s.__new__(%s): %s is not a subtype of %s",
+                        type_name, subtype_name, subtype_name, type_name)
+        # Check that the user doesn't do something silly and unsafe like
+        # object.__new__(dict).  To do this, we check that the most
+        # derived base that's not a heap type is this type.  CPython skips
+        # the types whose tp_new is slot_tp_new; here that means the ones
+        # defined at applevel, whose tp_new is a thunk generated per typedef.
+        # CPython also refuses C.__new__(D) when D's tp_new is a different C
+        # function ("is not safe, use D.__new__()").  Not implemented here:
+        # CPython finds the most derived base whose tp_new is a real C
+        # function by comparing against slot_tp_new, and an applevel class's
+        # tp_new is a thunk generated per typedef, so there is no single
+        # pointer to compare against.  Comparing layouts instead does not
+        # work either: cpyext shares one layout typedef between C types of
+        # different tp_basicsize.
         w_obj = generic_cpy_call(space, tp_new, subtype, w_args, w_kwds)
     finally:
         decref(space, subtype)
@@ -856,9 +911,29 @@ def type_attach(space, py_obj, w_type, w_userdata=None):
     pto.c_tp_base = rffi.cast(PyTypeObjectPtr, make_ref(space, w_base))
 
     # dealloc
+    base_dealloc = lltype.nullptr(PyTypeObject.c_tp_dealloc.TO)
+    if pto.c_tp_base:
+        base_dealloc = pto.c_tp_base.c_tp_dealloc
     if space.gettypeobject(w_type.layout.typedef) is w_type:
         # only for the exact type, like 'space.w_tuple' or 'space.w_list'
         pto.c_tp_dealloc = typedescr.get_dealloc(space)
+    elif not widen(pto.c_tp_flags) & Py_TPFLAGS_HEAPTYPE:
+        # a built-in subtype, sharing the layout of a base: like CPython's
+        # inherit_slots for a static type, copy the base's concrete dealloc.
+        # Nothing increfs a static type, so no decref is owed
+        if base_dealloc:
+            pto.c_tp_dealloc = base_dealloc
+        else:
+            pto.c_tp_dealloc = state.C._PyPy_object_dealloc
+    elif (not base_dealloc or
+          base_dealloc == typedescr.get_dealloc(space) or
+          base_dealloc == typedescr.get_subtype_dealloc(space) or
+          base_dealloc == state.C._PyPy_subtype_dealloc):
+        # a heap subtype whose bases down to the layout typedef are all PyPy
+        # types: the dealloc to run is known here, so install it instead of
+        # the search. It owns the heaptype decref, as CPython's
+        # subtype_dealloc does
+        pto.c_tp_dealloc = typedescr.get_subtype_dealloc(space)
     else:
         # for all subtypes, use base's dealloc (requires sorting in attach_all)
         pto.c_tp_dealloc = pto.c_tp_base.c_tp_dealloc
@@ -1091,6 +1166,8 @@ def inherit_slots(space, pto, w_base):
             pto.c_tp_init = base.c_tp_init
         if not pto.c_tp_alloc:
             pto.c_tp_alloc = base.c_tp_alloc
+        if not pto.c_tp_new:
+            pto.c_tp_new = base.c_tp_new
         # Py_TPFLAGS_HAVE_GC is inherited together with tp_traverse and
         # tp_clear, only if the subtype defines neither of them.
         if (not widen(pto.c_tp_flags) & Py_TPFLAGS_HAVE_GC and
@@ -1118,6 +1195,25 @@ def inherit_slots(space, pto, w_base):
                 pto_as.c_bf_releasebuffer = base_as.c_bf_releasebuffer
         if pto.c_tp_vectorcall_offset == 0:
             pto.c_tp_vectorcall_offset = base.c_tp_vectorcall_offset
+        if not pto.c_tp_repr:
+            pto.c_tp_repr = base.c_tp_repr
+        if not pto.c_tp_str:
+            pto.c_tp_str = base.c_tp_str
+        if not pto.c_tp_call:
+            pto.c_tp_call = base.c_tp_call
+        if not pto.c_tp_iter:
+            pto.c_tp_iter = base.c_tp_iter
+        if not pto.c_tp_iternext:
+            pto.c_tp_iternext = base.c_tp_iternext
+        if not pto.c_tp_descr_get:
+            pto.c_tp_descr_get = base.c_tp_descr_get
+        if not pto.c_tp_descr_set:
+            pto.c_tp_descr_set = base.c_tp_descr_set
+        # like CPython, the comparison slots are inherited as a pair, only
+        # when the subtype overrides neither
+        if not pto.c_tp_richcompare and not pto.c_tp_hash:
+            pto.c_tp_richcompare = base.c_tp_richcompare
+            pto.c_tp_hash = base.c_tp_hash
 
         if not pto.c_tp_as_number:
             pto.c_tp_as_number = base.c_tp_as_number
@@ -1156,11 +1252,16 @@ def _type_realize(space, py_obj):
         base = as_pyobj(space, space.w_object)
         py_type.c_tp_base = rffi.cast(PyTypeObjectPtr, base)
 
+    # Like CPython's PyType_Ready, ready tp_base first: from_ref() below can't
+    # realize a static base whose ob_type is still NULL.
+    base_pto = py_type.c_tp_base
+    if not widen(base_pto.c_tp_flags) & Py_TPFLAGS_READY:
+        type_realize(space, rffi.cast(PyObject, base_pto))
+
     basicsize = widen(py_type.c_tp_basicsize)
     if basicsize < 0:
         # PEP 697 base-relative size, as nanobind's emulated
         # PyType_FromMetaclass stores into tp_basicsize before PyType_Ready
-        base_pto = py_type.c_tp_base
         if (base_pto.c_tp_itemsize and
                 not (widen(base_pto.c_tp_flags) & Py_TPFLAGS_ITEMS_AT_END) and
                 not (widen(py_type.c_tp_flags) & Py_TPFLAGS_ITEMS_AT_END)):
@@ -1211,7 +1312,6 @@ def _type_realize(space, py_obj):
     w_obj.ready()
 
     finish_type_2(space, py_type, w_obj)
-    base = py_type.c_tp_base
     return w_obj
 
 def finish_type_1(space, pto, bases_w=None):
@@ -1244,6 +1344,12 @@ def finish_type_2(space, pto, w_obj):
     if not flags & Py_TPFLAGS_HEAPTYPE:
         # like PyType_Ready: all static types are immutable
         pto.c_tp_flags = rffi.cast(rffi.ULONG, flags | Py_TPFLAGS_IMMUTABLETYPE)
+    # only set when a bit is present, so that subclasses without one of their
+    # own still inherit the base's value in copy_flags_from_bases()
+    if flags & PATMA_SEQUENCE:
+        w_obj.flag_patma_collection = "S"
+    elif flags & PATMA_MAPPING:
+        w_obj.flag_patma_collection = "M"
     base = pto.c_tp_base
     if base:
         inherit_special(space, pto, w_obj, base)
@@ -1725,6 +1831,16 @@ def resync_slot_wrappers(space, w_type, pto):
         if inherited_unchanged:
             continue
         func_voidp = rffi.cast(rffi.VOIDP, func)
+        w_existing = w_type.dict_w.get(method_name, None)
+        if isinstance(w_existing, W_PyCWrapperObject):
+            if (w_existing.w_objclass is w_type and
+                    w_existing.get_func_to_call() == func_voidp):
+                # An extension may have attached state, so keep exactly that
+                # wrapper
+                continue
+        elif w_existing is not None:
+            # Not a slot wrapper
+            continue
         w_type.dict_w[method_name] = wrapper_class(
             space, w_type, method_name, doc, func_voidp, type_name)
 

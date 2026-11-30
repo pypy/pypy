@@ -198,7 +198,11 @@ class TestParseCommandLine:
         self.check([], dict(env, PYTHONUNBUFFERED='1'), sys_argv=[''], run_stdin=True, unbuffered=1)
         self.check([], dict(env, PYTHONVERBOSE='1'), sys_argv=[''], run_stdin=True, verbose=1)
         self.check([], dict(env, PYTHONOPTIMIZE='1'), sys_argv=[''], run_stdin=True, optimize=1)
-        self.check([], dict(env, PYTHONOPTIMIZE='0'), sys_argv=[''], run_stdin=True, optimize=1)
+        self.check([], dict(env, PYTHONOPTIMIZE='0'), sys_argv=[''], run_stdin=True)
+        self.check(['-O'], dict(env, PYTHONOPTIMIZE='0'), sys_argv=[''], run_stdin=True, optimize=1)
+        self.check([], dict(env, PYTHONOPTIMIZE='-2'), sys_argv=[''], run_stdin=True, optimize=1)
+        self.check([], dict(env, PYTHONOPTIMIZE='abc'), sys_argv=[''], run_stdin=True, optimize=1)
+        self.check([], dict(env, PYTHONNOUSERSITE='0', PYTHONUNBUFFERED='0'), sys_argv=[''], run_stdin=True)
         self.check([], dict(env, PYTHONOPTIMIZE='10'), sys_argv=[''], run_stdin=True, optimize=10)
         self.check(['-O'], dict(env, PYTHONOPTIMIZE='10'), sys_argv=[''], run_stdin=True, optimize=10)
         self.check(['-OOO'], dict(env, PYTHONOPTIMIZE='abc'), sys_argv=[''], run_stdin=True, optimize=3)
@@ -880,6 +884,15 @@ class TestNonInteractive:
     def test_option_c(self):
         data = self.run('-c "print(6**5)"')
         assert '7776' in data
+
+    def test_option_O_updates_builtins_debug(self):
+        # the compiler folds the __debug__ *name*, but C extensions read the
+        # builtins entry instead, so -O has to update that too
+        code = '-c "import builtins; print(builtins.__dict__[\'__debug__\'])"'
+        data = self.run(code)
+        assert 'True' in data
+        data = self.run('-O ' + code)
+        assert 'False' in data
 
     def test_option_c_unencodable(self):
         data, status = self.run_with_status_code(b"""-c 'print(b"\xff")'""",

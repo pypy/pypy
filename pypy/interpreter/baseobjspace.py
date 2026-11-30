@@ -253,6 +253,11 @@ class W_Root(object):
     def immutable_unique_id(self, space):
         return None
 
+    def is_cpyext_descr(self):
+        """True for a descriptor backed by a C function from an extension
+        module.  Overridden in pypy.module.cpyext."""
+        return False
+
     def buffer_w(self, space, flags):
         return self._buffer_w_dunder(space, flags)
 
@@ -412,11 +417,6 @@ class InternalSpaceCache(Cache):
         self.space = space
     def _build(self, callable):
         return callable(self.space)
-
-# Placed here (not at the top of the file) after W_Root and before ObjSpace to
-# prevent import cycles.
-from pypy.interpreter.pymonitoring import (
-    should_fire_local, dispatch_code_event, w_missing, CALL, C_RETURN, C_RAISE)
 
 
 class SpaceCache(Cache):
@@ -1273,6 +1273,7 @@ class ObjSpace(object):
         # methodcall is only used for better error messages in argument.py
         from pypy.interpreter.function import (
             Function, _Method, is_builtin_code, is_python_function)
+        from pypy.interpreter.pymonitoring import should_fire_local, dispatch_code_event, w_missing, CALL
         pycode = frame.getcode()
         call_wants_events = should_fire_local(self, pycode, CALL)
         if call_wants_events:
@@ -1310,6 +1311,7 @@ class ObjSpace(object):
         return self.call_args(w_func, args)
 
     def call_args_and_c_profile(self, frame, w_func, args):
+        from pypy.interpreter.pymonitoring import should_fire_local, dispatch_code_event, w_missing, C_RETURN, C_RAISE
         pycode = frame.getcode()
         ec = self.getexecutioncontext()
         ec.c_call_trace(frame, w_func, args)
@@ -2031,11 +2033,6 @@ class ObjSpace(object):
 
     def convert_to_w_unicode(self, w_obj):
         return w_obj.convert_to_w_unicode(self)
-
-    def realunicode_w(self, w_obj):
-        from pypy.interpreter.unicodehelper import decode_utf8sp
-        utf8 = self.utf8_w(w_obj)
-        return decode_utf8sp(self, utf8)[0].decode('utf8')
 
     def utf8_0_w(self, w_obj):
         "Like utf8_w, but rejects strings with NUL bytes."

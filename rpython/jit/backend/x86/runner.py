@@ -85,7 +85,7 @@ class AbstractX86CPU(AbstractLLCPU):
         from rpython.jit.backend.tool.viewcode import machine_code_dump
         data = []
         label_list = [(offset, name) for name, offset in
-                      looptoken._x86_ops_offset.iteritems()]
+                      looptoken._x86_ops_offset.items()]
         label_list.sort()
         addr = looptoken._x86_rawstart
         src = rffi.cast(rffi.CCHARP, addr)
@@ -143,7 +143,7 @@ class CPU386(AbstractX86CPU):
     IS_64_BIT = False
 
     def __init__(self, *args, **kwargs):
-        assert sys.maxint == (2**31 - 1)
+        assert sys.maxsize == (2**31 - 1)
         super(CPU386, self).__init__(*args, **kwargs)
 
 class CPU386_NO_SSE2(CPU386):

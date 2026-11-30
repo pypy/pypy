@@ -1,5 +1,7 @@
 #! /usr/bin/env python
 
+from __future__ import print_function
+
 import os, sys
 from rpython.rlib.rsha import RSHA
 
@@ -14,7 +16,7 @@ def entry_point(argv):
             if not buf: break
             sha.update(buf)
         os.close(fd)
-        print sha.hexdigest(), filename
+        print(sha.hexdigest(), filename)
     return 0
 
 # _____ Define and setup target ___
@@ -23,7 +25,7 @@ def target(*args):
     return entry_point, None
 
 if __name__ == '__main__':
-    from sha import sha as RSHA
+    from hashlib import sha1 as RSHA
     import sys
     res = entry_point(sys.argv)
     sys.exit(res)

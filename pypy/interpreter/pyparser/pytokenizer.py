@@ -1,4 +1,3 @@
-from pypy.interpreter.pyparser import automata
 from pypy.interpreter.pyparser.parser import Token
 from pypy.interpreter.pyparser.pygram import tokens
 from pypy.interpreter.pyparser.pytoken import python_opmap
@@ -190,8 +189,6 @@ def raise_unknown_character(line, start, lnum, token_list, flags, filename='<unk
         code = rutf8.codepoint_at_pos(line, start)
     raise_invalid_unicode_char(code, line, lnum, start, token_list, exc_class)
 
-DUMMY_DFA = automata.DFA([], [])
-
 class Finish(Exception):
     pass
 
@@ -266,9 +263,8 @@ class Tokenizer(object):
         self.state_stack.append(TokenizerState(mode, len(self.parenstack)))
 
     def tokenize_lines(self, lines):
-        self.lines = lines
-        lines.append("")
-        for lines_index, line in enumerate(lines):
+        self.lines = lines + [""]
+        for lines_index, line in enumerate(self.lines):
             self.lines_index = lines_index
             try:
                 self.tokenize_line(line)
@@ -480,13 +476,11 @@ class Tokenizer(object):
     def _tokenize_regular_normal(self, line):
         pseudomatch = pseudoDFA.recognize(line, self.pos)
         start = whiteSpaceDFA.recognize(line, self.pos)
-        if pseudomatch >= 0:                            # scan for tokens
-            done = self._classify_token(line, start, pseudomatch)
-            return done
+        assert start >= 0  # whiteSpaceDFA accepts the empty match
+        if pseudomatch > start:
+            return self._classify_token(line, start, pseudomatch)
 
-        if start < 0:
-            start = self.pos
-        if start<self.max and line[start] in single_quoted:
+        if line[start] in single_quoted:
             if self._in_fstring_interpolation():
                 prev_state = self.state_stack[-2]
                 fmode = prev_state.mode
@@ -502,35 +496,19 @@ class Tokenizer(object):
 
             raise_unterminated_string(False, line, self.lnum, start+1,
                                         self.token_list, self.lnum, len(line))
-        if line[self.pos] == "0":
-            self._raise_token_error("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
-                    line, self.lnum, self.pos+1)
-        self._add_token(tokens.ERRORTOKEN, line[self.pos], self.lnum, self.pos, line)
-        self.last_comment = ''
-        self.pos += 1
-        return False
+        if line[start] == "\\":
+            self._raise_token_error("unexpected character after line continuation character", line,
+                             self.lnum, start + 2)
+        raise_unknown_character(line, start, self.lnum, self.token_list, self.flags)
 
-    def _classify_token(self, line, start, pseudomatch):
-        if start < 0:
-            start = self.pos
-        end = pseudomatch
-
-        if start == end:
-            if line[start] == "\\":
-                self._raise_token_error("unexpected character after line continuation character", line,
-                                 self.lnum, start + 2)
-
-            raise_unknown_character(line, start, self.lnum, self.token_list, self.flags)
-
+    def _classify_token(self, line, start, end):
         self.pos = end
         token, initial = line[start:end], line[start]
         if (initial in NUMCHARS or \
            (initial == '.' and token != '.' and token != '...')):
             # ordinary number
             self._add_token(tokens.NUMBER, token, self.lnum, start, line, self.lnum, end)
-            warned = _maybe_raise_number_error(token, line, self.lnum, start, end, self.token_list)
-            if not warned:
-                _maybe_raise_invalid_float_exponent(line, self.lnum, start, self.max, self.token_list)
+            _maybe_raise_number_error(token, line, self.lnum, start, end, self.token_list)
             self.last_comment = ''
         elif initial in '\r\n':
             if not self.parenstack:
@@ -843,446 +821,64 @@ def _odd_backslash_prefix(line, first_pos):
 
 
 def generate_tokens(lines, flags, filename='<unknown>'):
-    """
-    This is a rewrite of pypy.module.parser.pytokenize.generate_tokens since
-    the original function is not RPYTHON (uses yield)
-    It was also slightly modified to generate Token instances instead
-    of the original 5-tuples -- it's now a 4-tuple of
+    return Tokenizer(flags, filename).tokenize_lines(lines)
 
-    * the Token instance
-    * the whole line as a string
-    * the line number (the real one, counting continuation lines)
-    * the position on the line of the end of the token.
 
-    Original docstring ::
+def _is_bad_exponent_sign(line, e_pos):
+    sign = _get_next_or_nul(line, e_pos + 1)
+    return (sign == "+" or sign == "-") and _get_next_or_nul(line, e_pos + 2) not in NUMCHARS
 
-        The generate_tokens() generator requires one argument, readline, which
-        must be a callable object which provides the same interface as the
-        readline() method of built-in file objects. Each call to the function
-        should return one line of input as a string.
-
-        The generator produces 5-tuples with these members: the token type; the
-        token string; a 2-tuple (srow, scol) of ints specifying the row and
-        column where the token begins in the source; a 2-tuple (erow, ecol) of
-        ints specifying the row and column where the token ends in the source;
-        and the line on which the token was found. The line passed is the
-        logical line; continuation lines are included.
-    """
-    orig_lines = lines
-    err1 = None
-    token_list = []
-    try:
-        token_list = _generate_tokens(lines, flags, filename)
-    except TokenError as e:
-        err1 = e
-
-    t = Tokenizer(flags, filename)
-    try:
-        token_list2 = t.tokenize_lines(orig_lines[:])
-    except TokenError as err2:
-        if not objectmodel.we_are_translated() and all(
-            t.token_type != tokens.FSTRING_START for t in err2.tokens
-        ):
-            assert err1 is not None
-            assert err1.msg == err2.msg
-            assert err1.offset == err2.offset
-            assert err1.lineno == err2.lineno
-            assert err1.text == err2.text
-        raise
-    # If _generate_tokens raised but the Tokenizer didn't, and there are no
-    # FSTRING tokens (i.e. it's not an f-string case), propagate the error.
-    if err1 is not None:
-        has_fstring = False
-        for t in token_list2:
-            if t.token_type is tokens.FSTRING_START:
-                has_fstring = True
+def _maybe_raise_decimal_error(token, ch, line, lnum, start, end, token_list):
+    # The DFA's longest match stops short of a leading-zero integer or a
+    # malformed exponent; report them like CPython's tokenizer.
+    zeros_only = True
+    for c in token:
+        if c != "0" and c != "_":
+            zeros_only = False
+            break
+    if zeros_only:
+        j = end
+        has_digits = False
+        while True:
+            c = _get_next_or_nul(line, j)
+            if c in NUMCHARS:
+                has_digits = True
+            elif c == "_":
+                if _get_next_or_nul(line, j + 1) not in NUMCHARS:
+                    raise HardTokenError("invalid decimal literal", line, lnum, j + 1, token_list)
+            else:
                 break
-        if not has_fstring:
-            raise err1
-    #assert len(token_list) == len(token_list2)
-    if (
-        not objectmodel.we_are_translated()
-        and all(t.token_type != tokens.FSTRING_START for t in token_list2)
-        and all(t.token_type != tokens.REVDBMETAVAR for t in token_list)
-    ):
-        for index, tok1, tok2 in zip(range(len(token_list)), token_list, token_list2):
-            assert tok1 == tok2
-    return token_list2
-
-def _generate_tokens(lines, flags, filename='<unknown>'):
-    token_list = []
-    lnum = 0
-    continued = False
-    numchars = NUMCHARS
-    contstrs, needcont = [], False
-    indents = [0]
-    altindents = [0]
-    last_comment = ''
-    # contains the tokens of the opening parens
-    parenstack = []
-    async_hacks = flags & consts.PyCF_ASYNC_HACKS
-    async_def = False
-    async_def_nl = False
-    async_def_indent = 0
-
-    # make the annotator happy
-    endDFA = DUMMY_DFA
-    # make the annotator happy
-    line = ''
-    pos = 0
-    lines.append("")
-    strstart = (0, 0, "", False) # linenumber, offset, starting_line, is_triple_quoted
-    cont_line_col = 0
-    for lines_index, line in enumerate(lines):
-        lnum = lnum + 1
-        line = universal_newline(line)
-        pos, max = 0, len(line)
-        switch_indents = 0
-        ensure_utf8_line(line, lnum, token_list, flags, filename)
-
-        if contstrs:
-            if not line:
-                raise_unterminated_string(strstart[3], strstart[2], strstart[0],
-                                          strstart[1] + 1, token_list,
-                                          lnum - 1, len(line))
-            endmatch = endDFA.recognize(line)
-            if endmatch >= 0:
-                pos = end = endmatch
-                contstrs.append(line[:end])
-                tok = Token(tokens.STRING, "".join(contstrs), strstart[0],
-                       strstart[1], line, lnum, end, level=len(parenstack))
-                token_list.append(tok)
-                last_comment = ''
-                contstrs, needcont = [], False
-            elif (needcont and not line.endswith('\\\n') and
-                               not line.endswith('\\\r\n')):
-                contstrs.append(line)
-                raise_unterminated_string(strstart[3], strstart[2], strstart[0],
-                                          strstart[1] + 1, token_list,
-                                          lnum, len(line))
-                continue
-            else:
-                contstrs.append(line)
-                continue
-
-        elif not parenstack and not continued:  # new statement
-            if not line: break
-            column = cont_line_col
-            altcolumn = cont_line_col
-            while pos < max:                   # measure leading whitespace
-                if line[pos] == ' ':
-                    column = column + 1
-                    altcolumn = altcolumn + 1
-                elif line[pos] == '\t':
-                    column = (column/tabsize + 1)*tabsize
-                    altcolumn = (altcolumn/alttabsize + 1)*alttabsize
-                elif line[pos] == '\f':
-                    column = 0
-                else:
-                    break
-                pos = pos + 1
-            if pos == max: break
-
-            if line[pos] in '#\r\n':
-                # skip blank lines
-                if line[pos] == '#':
-                    # skip full-line comment, but still check that it is valid utf-8
-                    if not verify_utf8(line):
-                        raise bad_utf8("comment",
-                                       line, lnum, pos, token_list, flags, filename)
-                    type_comment_tok = handle_type_comment(line.lstrip(),
-                                                          flags, lnum, pos, line)
-                    if type_comment_tok is None:
-                        continue
-                    else:
-                        switch_indents += 1
-                else:
-                    continue
-            if line[pos] == '\\' and line[pos + 1] in '\r\n':
-                # first non-whitespace char and last char in line is \
-                if lines[lines_index + 1] not in ("\r\n", "\n", "\x0C\n"):
-                    # continuation marker after spaces increase the
-                    # indentation level if column > 0
-                    if column == 0:
-                        pass
-                    elif pos != cont_line_col:
-                        indents.append(pos)
-                        altindents.append(pos)
-                        token_list.append(Token(tokens.INDENT, line[:pos], lnum, 0, line[:pos] + lines[lines_index + 1], lnum, pos, level=len(parenstack)))
-                        cont_line_col = pos
-                        continued = True
-                        continue
-                if lines[lines_index + 1] != "":
-                    # skip lines that are only a line continuation char
-                    # followed by an empty line (not last line)
-                    continue
-            else:
-                cont_line_col = 0
-            if column == indents[-1]:
-                if altcolumn != altindents[-1]:
-                    raise TabError(lnum, pos, line)
-            elif column > indents[-1]:           # count indents or dedents
-                if altcolumn <= altindents[-1]:
-                    raise TabError(lnum, pos, line)
-                indents.append(column)
-                altindents.append(altcolumn)
-                token_list.append(Token(tokens.INDENT, line[:pos], lnum, 0, line, lnum, pos, level=len(parenstack)))
-                last_comment = ''
-            else:
-                while column < indents[-1]:
-                    indents.pop()
-                    altindents.pop()
-                    token_list.append(Token(tokens.DEDENT, '', lnum, pos, line, level=len(parenstack)))
-                    last_comment = ''
-                if column != indents[-1]:
-                    err = "unindent does not match any outer indentation level"
-                    raise TokenIndentationError(err, line, lnum, column+1, token_list)
-                if altcolumn != altindents[-1]:
-                    raise TabError(lnum, pos, line)
-            if async_def_nl and async_def_indent >= indents[-1]:
-                async_def = False
-                async_def_nl = False
-                async_def_indent = 0
-
-        else:                                  # continued statement
-            if not line:
-                if parenstack:
-                    openparen = parenstack[0]
-                    parenkind = openparen.value[0]
-                    lnum1 = openparen.lineno
-                    start1 = openparen.column
-                    line1 = openparen.line
-                    raise TokenError("'%s' was never closed" % (parenkind, ), line1,
-                                     lnum1, start1 + 1, token_list, lnum)
-                prevline = lines[lines_index - 1]
-                raise TokenError(EOF_MULTI_LINE_STATEMENT_ERROR , prevline,
-                                 lnum - 1, len(prevline), token_list)
-            continued = False
-
-        while pos < max:
-            pseudomatch = pseudoDFA.recognize(line, pos)
-            start = whiteSpaceDFA.recognize(line, pos)
-            if pseudomatch >= 0:                            # scan for tokens
-                if start < 0:
-                    start = pos
-                end = pseudomatch
-
-                if start == end:
-                    if line[start] == "\\":
-                        raise TokenError("unexpected character after line continuation character", line,
-                                         lnum, start + 2, token_list)
-
-                    raise_unknown_character(line, start, lnum, token_list, flags, filename)
-
-                pos = end
-                token, initial = line[start:end], line[start]
-                if (initial in numchars or \
-                   (initial == '.' and token != '.' and token != '...')):
-                    # ordinary number
-                    token_list.append(Token(tokens.NUMBER, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                    warned = _maybe_raise_number_error(token, line, lnum, start, end, token_list)
-                    if not warned:
-                        _maybe_raise_invalid_float_exponent(line, lnum, start, max, token_list)
-                    last_comment = ''
-                elif initial in '\r\n':
-                    if not parenstack:
-                        if async_def:
-                            async_def_nl = True
-                        tok = Token(tokens.NEWLINE, last_comment, lnum, start, line, level=len(parenstack))
-                        token_list.append(tok)
-
-                        # Shift the indent token to the next line
-                        # when it is followed by a type_comment.
-                        if (
-                            switch_indents == 2
-                            and len(token_list) >= 3
-                            and token_list[-3].token_type == tokens.INDENT
-                        ):
-                            indent = token_list.pop(-3)
-                            token_list.append(indent)
-                        switch_indents = 0
-                    last_comment = ''
-                elif initial == '#':
-                    # skip comment, but still check that it is valid utf-8
-                    if not verify_utf8(token):
-                        raise bad_utf8("comment",
-                                       line, lnum, start, token_list, flags, filename)
-                    type_comment_tok = handle_type_comment(token, flags, lnum, start, line)
-                    if type_comment_tok is not None:
-                        switch_indents += 1
-                        token_list.append(type_comment_tok)
-                    else:
-                        last_comment = token
-                elif token in triple_quoted:
-                    endDFA = endDFAs[token]
-                    endmatch = endDFA.recognize(line, pos)
-                    if endmatch >= 0:                     # all on one line
-                        pos = endmatch
-                        token = line[start:pos]
-                        tok = Token(tokens.STRING, token, lnum, start, line, lnum, pos, level=len(parenstack))
-                        token_list.append(tok)
-                        last_comment = ''
-                    else:
-                        strstart = (lnum, start, line, True)
-                        contstrs = [line[start:]]
-                        break
-                elif initial in single_quoted or \
-                    token[:2] in single_quoted or \
-                    token[:3] in single_quoted:
-                    if token[-1] == '\n':                  # continued string
-                        strstart = (lnum, start, line, False)
-                        endDFA = (endDFAs[initial] or endDFAs[token[1]] or
-                                   endDFAs[token[2]])
-                        contstrs, needcont = [line[start:]], True
-                        break
-                    else:                                  # ordinary string
-                        tok = Token(tokens.STRING, token, lnum, start, line, lnum, pos, level=len(parenstack))
-                        token_list.append(tok)
-                        last_comment = ''
-                elif potential_identifier_char(initial): # unicode identifier
-                    verify_identifier(token, line, lnum, start, token_list, flags, filename)
-                    # inside 'async def' function or no async_hacks
-                    # so recognize them unconditionally.
-                    if not async_hacks or async_def:
-                        if token == 'async':
-                            token_list.append(Token(tokens.ASYNC, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                        elif token == 'await':
-                            token_list.append(Token(tokens.AWAIT, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                        else:
-                            token_list.append(Token(tokens.NAME, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                    elif token == 'async':                 # async token, look ahead
-                        #ahead token
-                        if pos < max:
-                            async_end = pseudoDFA.recognize(line, pos)
-                            assert async_end >= 3
-                            async_start = async_end - 3
-                            assert async_start >= 0
-                            ahead_token = line[async_start:async_end]
-                            if ahead_token == 'def':
-                                async_def = True
-                                async_def_indent = indents[-1]
-                                token_list.append(Token(tokens.ASYNC, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                            else:
-                                token_list.append(Token(tokens.NAME, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                        else:
-                            token_list.append(Token(tokens.NAME, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                    else:
-                        token_list.append(Token(tokens.NAME, token, lnum, start, line, lnum, end, level=len(parenstack)))
-                    last_comment = ''
-                elif initial == '\\':                      # continued stmt
-                    continued = True
-                elif initial == '$':
-                    token_list.append(Token(tokens.REVDBMETAVAR, token,
-                                       lnum, start, line, lnum, pos, level=len(parenstack)))
-                    last_comment = ''
-                else:
-                    if token in python_opmap:
-                        punct = python_opmap[token]
-                    else:
-                        punct = tokens.OP
-
-                    level_adjustment = 0
-                    if initial in '([{':
-                        level_adjustment = 1
-                    elif initial in ')]}':
-                        level_adjustment = -1
-
-                    tok = Token(punct, token, lnum, start, line, lnum, end, level=len(parenstack) + level_adjustment)
-                    if level_adjustment == 1:
-                        parenstack.append(tok)
-                    if level_adjustment == -1:
-                        if not parenstack:
-                            raise TokenError("unmatched '%s'" % initial, line,
-                                             lnum, start + 1, token_list)
-                        openparen = parenstack.pop()
-                        opening = openparen.value[0]
-                        lnum1 = openparen.lineno
-                        start1 = openparen.column
-                        line1 = openparen.line
-
-                        if not ((opening == "(" and initial == ")") or
-                                (opening == "[" and initial == "]") or
-                                (opening == "{" and initial == "}")):
-                            msg = "closing parenthesis '%s' does not match opening parenthesis '%s'" % (
-                                        initial, opening)
-
-                            if lnum1 != lnum:
-                                msg += " on line " + str(lnum1)
-                            raise TokenError(
-                                    msg, line, lnum, start + 1, token_list)
-                    token_list.append(tok)
-                    last_comment = ''
-            else:
-                if start < 0:
-                    start = pos
-                if start<max and line[start] in single_quoted:
-                    raise_unterminated_string(False, line, lnum, start+1,
-                                              token_list, lnum, len(line))
-                if line[pos] == "0":
-                    raise TokenError("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
-                            line, lnum, pos+1, token_list)
-                if line[pos] in NUMCHARS:
-                    _maybe_raise_invalid_float_exponent(line, lnum, pos, max, token_list)
-                tok = Token(tokens.ERRORTOKEN, line[pos], lnum, pos, line, level=len(parenstack))
-                token_list.append(tok)
-                last_comment = ''
-                pos = pos + 1
-    lnum -= 1
-    if not (flags & consts.PyCF_DONT_IMPLY_DEDENT):
-        if token_list and token_list[-1].token_type != tokens.NEWLINE:
-            tok = Token(tokens.NEWLINE, '', lnum, 0, '\n', level=len(parenstack))
-            token_list.append(tok)
-        for indent in indents[1:]:                # pop remaining indent levels
-            token_list.append(Token(tokens.DEDENT, '', lnum, pos, line, level=len(parenstack)))
-    tok = Token(tokens.NEWLINE, '', lnum, 0, '\n', level=len(parenstack))
-    token_list.append(tok)
-
-    token_list.append(Token(tokens.ENDMARKER, '', lnum, pos, line, level=len(parenstack)))
-    return token_list
-
-def _maybe_raise_invalid_float_exponent(line, lnum, pos, max, token_list):
-    """Detect invalid float exponents like 32e-+4 (DFA won't match them).
-    Raises 'invalid decimal literal' at the sign position, matching CPython."""
-    i = pos
-    while i < max and line[i] in NUMCHARS:
-        i += 1
-    if i >= max or line[i] not in 'eE':
-        return
-    i += 1  # skip e/E
-    if i < max and line[i] in '+-':
-        sign_pos = i
-        i += 1
-    else:
-        sign_pos = -1
-    if i < max and line[i] in NUMCHARS:
-        return  # valid exponent
-    err_pos = sign_pos if sign_pos >= 0 else i - 1
-    raise HardTokenError("invalid decimal literal", line, lnum, err_pos + 1, token_list)
+            j += 1
+        if has_digits:
+            if c != "e" and c != "E":
+                raise TokenError("leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers",
+                        line, lnum, start + 1, token_list)
+            if _is_bad_exponent_sign(line, j):
+                raise HardTokenError("invalid decimal literal", line, lnum, j + 2, token_list)
+            raise HardTokenError("invalid decimal literal", line, lnum, j, token_list)
+    if ch == "_":
+        raise HardTokenError("invalid decimal literal", line, lnum, end + 1, token_list)
+    if (ch == "e" or ch == "E") and _is_bad_exponent_sign(line, end):
+        raise HardTokenError("invalid decimal literal", line, lnum, end + 2, token_list)
 
 def _maybe_raise_number_error(token, line, lnum, start, end, token_list):
     ch = _get_next_or_nul(line, end)
-    if end == start + 1 and token[0] == "0":
-        if ch == "b":
-            token = "0b"
+    if end == start + 1 and token[0] == "0" and (ch == "b" or ch == "o" or ch == "x"):
+        token = "0" + ch
+        end += 1
+        ch = _get_next_or_nul(line, end)
+        if ch == "_":
             end += 1
             ch = _get_next_or_nul(line, end)
-            if not ch.isdigit():
-                raise HardTokenError("invalid binary literal",
-                        line, lnum, end, token_list)
-        elif ch == "o":
-            token = "0o"
-            end += 1
-            ch = _get_next_or_nul(line, end)
-            if not ch.isdigit():
-                raise HardTokenError("invalid octal literal",
-                        line, lnum, end, token_list)
-        elif ch == "x":
-            token = "0x"
-            end += 1
-            ch = _get_next_or_nul(line, end)
-            if not ch.isdigit():
-                raise HardTokenError("invalid hexadecimal literal",
-                        line, lnum, end, token_list)
+        if not ch.isdigit():
+            if token == "0b":
+                kind = "binary"
+            elif token == "0o":
+                kind = "octal"
+            else:
+                kind = "hexadecimal"
+            raise HardTokenError("invalid %s literal" % kind,
+                    line, lnum, end, token_list)
     if token.startswith("0b"):
         kind = "binary"
         nextch = _skip_underscore(ch, line, end)
@@ -1311,9 +907,7 @@ def _maybe_raise_number_error(token, line, lnum, start, end, token_list):
 
     else:
         kind = "decimal"
-        if ch == "_":
-            raise HardTokenError("invalid decimal literal",
-                    line, lnum, end + 1, token_list)
+        _maybe_raise_decimal_error(token, ch, line, lnum, start, end, token_list)
 
     # now that we've covered the actual error cases, let's see whether we need
     # to insert a WARNING token
@@ -1349,10 +943,6 @@ def _maybe_raise_number_error(token, line, lnum, start, end, token_list):
                 raise_invalid_unicode_char(code, line, lnum, end, token_list)
         raise HardTokenError("invalid %s literal" % kind,
                          line, lnum, start + 1, token_list, lnum, end + 2)
-    # if we already warned about "<number>else", the 'e' is not the start
-    # of a float exponent, so the caller must not also run
-    # _maybe_raise_invalid_float_exponent on it
-    return warn
 
 
 def _get_next_or_nul(line, end):

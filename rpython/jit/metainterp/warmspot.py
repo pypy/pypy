@@ -11,7 +11,6 @@ from rpython.rtyper.llannotation import lltype_to_annotation
 from rpython.rtyper.rclass import OBJECTPTR
 from rpython.annotator import model as annmodel
 from rpython.rtyper.llinterp import LLException
-from rpython.rtyper.test.test_llinterp import get_interpreter, clear_tcache
 from rpython.flowspace.model import SpaceOperation, Variable, Constant
 from rpython.flowspace.model import checkgraph, Link, copygraph
 from rpython.rlib.objectmodel import we_are_translated
@@ -77,6 +76,7 @@ def apply_jit(translator, backend_name="auto", inline=False,
 
 def ll_meta_interp(function, args, backendopt=False,
                    listcomp=False, translationoptions={}, **kwds):
+    from rpython.rtyper.test.test_llinterp import get_interpreter, clear_tcache
     if listcomp:
         extraconfigopts = {'translation.list_comprehension_operations': True}
     else:
@@ -92,7 +92,7 @@ def ll_meta_interp(function, args, backendopt=False,
 def jittify_and_run(interp, graph, args, repeat=1, graph_and_interp_only=False,
                     backendopt=False, trace_limit=2**14, inline=False,
                     loop_longevity=0, retrace_limit=5, function_threshold=4,
-                    disable_unrolling=sys.maxint,
+                    disable_unrolling=sys.maxsize,
                     enable_opts=ALL_OPTS_NAMES, max_retrace_guards=15,
                     max_unroll_recursion=7, vec=0, vec_all=0, vec_cost=0,
                     **kwds):
@@ -216,11 +216,6 @@ def reset_jit():
 
 def get_translator():
     return pyjitpl._warmrunnerdesc.translator
-
-def debug_checks():
-    stats = get_stats()
-    stats.maybe_view()
-    stats.check_consistency()
 
 # ____________________________________________________________
 # always disabled hooks interface

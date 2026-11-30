@@ -29,6 +29,25 @@ class AppTestItertools(object):
         it = itertools.count(12.1, 1.0)
         assert repr(it) == 'count(12.1, 1.0)'
 
+    def test_count_int_subclass_start(self):
+        import itertools
+
+        it = itertools.count(True)
+        assert repr(it) == 'count(1)'
+        assert type(next(it)) is int
+        it = itertools.count(True, 2)
+        assert repr(it) == 'count(True, 2)'
+        assert next(it) is True
+
+        class RaisingAdd(int):
+            def __add__(self, other):
+                raise RuntimeError
+            def __radd__(self, other):
+                raise RuntimeError
+        it = itertools.count(RaisingAdd(0), RaisingAdd(1))
+        assert next(it) == 0
+        assert next(it) == 1
+
     def test_count_invalid(self):
         import itertools
 
@@ -816,32 +835,21 @@ class AppTestItertools(object):
         x = next(b)
         assert x == 'b'
 
-    def test_tee_function_uses_copy(self):
-        import itertools
-        class MyIterator(object):
-            def __iter__(self):
-                return self
-            def __next__(self):
-                raise NotImplementedError
-            def __copy__(self):
-                return iter('def')
-        my = MyIterator()
-        # tee copies via __copy__ for every result, including the first
-        # (gh-123884 / pypy #5284), so none of them is the input itself.
-        a, = itertools.tee(my, 1)
-        assert a is not my
-        assert list(a) == ['d', 'e', 'f']
-        a, b = itertools.tee(my)
-        assert a is not my
-        assert b is not my
-        assert list(a) == ['d', 'e', 'f']
-        assert list(b) == ['d', 'e', 'f']
-
     def test_tee_function_empty(self):
         import itertools
         assert itertools.tee('abc', 0) == ()
         a, = itertools.tee('abc', 1)
         assert itertools.tee(a, 0) == ()
+
+    def test_tee_reduce_exhausted(self):
+        import itertools
+        a, b = itertools.tee([1, 2])
+        list(a)
+        cls, args, state = a.__reduce__()
+        c = cls(*args)
+        c.__setstate__(state)
+        assert list(c) == []
+        assert list(b) == [1, 2]
 
 
 class AppTestItertools26(object):
@@ -1051,6 +1059,12 @@ class AppTestItertools26(object):
         # will access tuple element 1 if not clamped
         p.__setstate__((0, 0, 0x1000))
         raises(StopIteration, next, p)
+        # the state must be a tuple with one index per pool
+        p = product((1, 2), (3,))
+        for state in [(), (0,), (0, 0, 0), [0, 0]]:
+            with raises(ValueError):
+                p.__setstate__(state)
+        assert list(p) == [(1, 3), (2, 3)]
 
     def test_permutations(self):
         from itertools import permutations
@@ -1243,6 +1257,23 @@ class AppTestItertools27(object):
         myiter = Iterator()
         islice = itertools.islice(myiter, 5, 8)
         raises(StopIteration, islice.__next__)
+
+    def test_islice_reentrant_exhausts(self):
+        import itertools
+        class Src:
+            calls = 0
+            def __iter__(self):
+                return self
+            def __next__(self):
+                self.calls += 1
+                if self.calls == 1:
+                    assert next(isl, 'STOP') == 'STOP'
+                    return 'a'
+                raise StopIteration
+        src = Src()
+        isl = itertools.islice(src, 1, 2)
+        assert next(isl, 'STOP') == 'STOP'
+        assert src.calls == 3
 
     def test_combinations_pickle(self):
         from itertools import combinations

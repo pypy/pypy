@@ -112,6 +112,8 @@ alias = {
     'Stanley C': ['stanbot8'],
     'Philipp Lachowski': ['DCIMS\\lac'],
     'Jeong YunWon': ['Jeong, YunWon'],
+    'Daniel Diniz': ['devdanzin'],
+    'Sivakorn Lerttripinyo': ['CaQtimlTP_WSL'],
     None: ['dependabot[bot]', 'Claude'],  # bots and AI agents
     }
 

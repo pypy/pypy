@@ -870,7 +870,8 @@ class EmptySetStrategy(SetStrategy):
         return True
 
     def symmetric_difference(self, w_set, w_other):
-        return w_other.copy_real()
+        return w_set.from_storage_and_strategy(
+            w_other.get_storage_copy(), w_other.strategy)
 
     def symmetric_difference_update(self, w_set, w_other):
         w_set.strategy = w_other.strategy
@@ -1026,7 +1027,7 @@ class AbstractUnwrappedSetStrategy(object):
 
     def difference(self, w_set, w_other):
         storage = self._difference_base(w_set, w_other)
-        w_newset = w_set.from_storage_and_strategy(storage, w_set.strategy)
+        w_newset = w_set.from_storage_and_strategy(storage, self)
         return w_newset
 
     def _difference_update_unwrapped(self, w_set, w_other):
@@ -1052,8 +1053,12 @@ class AbstractUnwrappedSetStrategy(object):
     def difference_update(self, w_set, w_other):
         if self.length(w_set) < w_other.strategy.length(w_other):
             # small_set -= big_set: compute the difference as a new set
+            old_storage = w_set.sstorage
             storage = self._difference_base(w_set, w_other)
-            w_set.sstorage = storage
+            if w_set.strategy is self and w_set.sstorage is old_storage:
+                w_set.sstorage = storage
+            else:
+                self._difference_update_wrapped(w_set, w_other)
         else:
             # big_set -= small_set: be more subtle
             if self is w_other.strategy:
@@ -1588,11 +1593,14 @@ class W_SetIterObject(W_Root):
     def descr_reduce(self, space):
         # copy the iterator state
         w_set = self.iterimplementation.setimplementation
-        w_clone = W_SetIterObject(space, w_set.iter())
-        # spool until we have the same pos
-        for x in xrange(self.iterimplementation.pos):
-            w_clone.descr_next(space)
-        w_res = space.call_function(space.w_list, w_clone)
+        if w_set is None:
+            w_res = space.newlist([])
+        else:
+            w_clone = W_SetIterObject(space, w_set.iter())
+            # spool until we have the same pos
+            for x in xrange(self.iterimplementation.pos):
+                w_clone.descr_next(space)
+            w_res = space.call_function(space.w_list, w_clone)
         w_iter = space.builtin.get('iter')
         return space.newtuple([w_iter, space.newtuple([w_res])])
 

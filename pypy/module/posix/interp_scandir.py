@@ -13,7 +13,7 @@ from pypy.interpreter.buffer import BufferInterfaceNotFound
 from pypy.objspace.std.util import generic_alias_class_getitem
 
 from pypy.module.posix.interp_posix import (path_or_fd, build_stat_result,
-                                            _WIN32, dup, FileEncoder)
+                                            _WIN32, dup, _path_w)
 
 
 # XXX: update os.supports_fd when fd support is implemented
@@ -23,7 +23,7 @@ def scandir(space, path=None):
     try:
         space._try_buffer_w(path.w_path, space.BUF_FULL_RO)
     except BufferInterfaceNotFound:
-        as_bytes = (path.as_unicode is None)
+        as_bytes = not path.is_unicode
         result_is_bytes = False
     else:
         as_bytes = True
@@ -151,12 +151,17 @@ class W_ScandirIterator(W_Root):
             #
             known_type = rposix_scandir.get_known_type(entry)
             inode = rposix_scandir.get_inode(entry)
+            if _WIN32:
+                # must happen before the next FindNextFile() overwrites it
+                lstat = rposix_scandir.get_stat_result(entry)
+            else:
+                lstat = None
         except:
             self._close()
             raise
         finally:
             self._in_next = False
-        direntry = W_DirEntry(self, name, known_type, inode)
+        direntry = W_DirEntry(self, name, known_type, inode, lstat)
         return direntry
 
     def close_w(self):
@@ -206,12 +211,17 @@ else:
 class W_DirEntry(W_Root):
     w_path = None
 
-    def __init__(self, scandir_iterator, name, known_type, inode):
+    def __init__(self, scandir_iterator, name, known_type, inode, lstat):
         self.space = scandir_iterator.space
         self.scandir_iterator = scandir_iterator
         self.name = name     # always bytes, used only on posix
         self.inode = inode
         self.flags = known_type
+        if _WIN32:
+            # the directory listing is as good as an lstat(), and unlike one
+            # it still answers after the entry has been removed
+            self.d_lstat = lstat
+            self.flags |= FLAG_LSTAT
         #
         if not _WIN32:
             assert known_type == (known_type & 255)
@@ -335,7 +345,7 @@ class W_DirEntry(W_Root):
         def get_lstat(self):
             """Get the lstat() of the direntry."""
             if (self.flags & FLAG_LSTAT) == 0:
-                path = FileEncoder(self.space, self.fget_path(self.space))
+                path = _path_w(self.space, self.fget_path(self.space))
                 st = rposix_stat.lstat(path)
                 self.d_lstat = st
                 self.flags |= FLAG_LSTAT
@@ -356,7 +366,7 @@ class W_DirEntry(W_Root):
                 must_call_stat = stat.S_ISLNK(self.d_lstat.st_mode)
 
                 if must_call_stat:
-                    path = FileEncoder(self.space, self.fget_path(self.space))
+                    path = _path_w(self.space, self.fget_path(self.space))
                     st = rposix_stat.stat(path)
                 else:
                     st = self.d_lstat
@@ -458,15 +468,18 @@ class W_DirEntry(W_Root):
         return build_stat_result(space, st)
 
     def descr_inode(self, space):
-        inode = self.inode
-        if inode is None:    # _WIN32
+        if _WIN32:
+            # the directory listing carries no file index, and the cached
+            # lstat has st_ino as 0, so look it up for real.  Like CPython,
+            # this raises if the entry is gone
             try:
-                st = self.get_stat_or_lstat(follow_symlinks=False)
+                st = rposix_stat.lstat(_path_w(space,
+                                               self.fget_path(space)))
             except OSError as e:
                 raise wrap_oserror2(space, e, self.fget_path(space),
                                     eintr_retry=False)
-            inode = st.st_ino
-        return space.newint(inode)
+            return space.newint(st.st_ino)
+        return space.newint(self.inode)
 
     def descr_reduce_ex(self, space, w_protocol):
         raise oefmt(space.w_TypeError,

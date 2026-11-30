@@ -307,6 +307,42 @@ class AppTestBufferedReader:
         raises(ValueError, buf.isatty)
         repr(buf)  # Should still work
 
+    def test_size_index_closes(self):
+        import _io
+        class ClosingIndex:
+            def __init__(self, f):
+                self.f = f
+            def __index__(self):
+                self.f.close()
+                return 0
+        for cls in [_io.BufferedReader, _io.BufferedRandom]:
+            for name in ["read", "readline"]:
+                f = cls(_io.BytesIO(b"abc\ndef\n"), 8)
+                with raises(ValueError):
+                    getattr(f, name)(ClosingIndex(f))
+
+    def test_detach_reentrant(self):
+        import _io
+        class Raw(_io._RawIOBase):
+            buf = None
+            def readable(self): return True
+            def writable(self): return True
+            def seekable(self): return True
+            def seek(self, pos, whence=0): return 0
+            def readinto(self, b): return 0
+            @property
+            def closed(self):
+                if self.buf is not None:
+                    buf, self.buf = self.buf, None
+                    buf.detach()
+                return False
+        for cls in [_io.BufferedRandom, _io.BufferedReader]:
+            raw = Raw()
+            f = cls(raw, 8)
+            raw.buf = f
+            with raises(ValueError):
+                f.read(1)
+
     def test_detach_warn(self):
         import _io, warnings
         warnings.resetwarnings()
@@ -1038,6 +1074,21 @@ class AppTestBufferedRandom:
                 assert f.readline() == b"foo\x00bar\n"
                 assert f.readline(None) == b"another line"
                 raises(TypeError, f.readline, 5.3)
+
+    def test_readinto_past_buffer(self):
+        import _io as io
+        data = bytes(range(256)) * 4
+        for meth in 'readinto', 'readinto1':
+            with io.BytesIO(data) as raw:
+                with io.BufferedRandom(raw, buffer_size=100) as f:
+                    assert f.read(4) == data[:4]
+                    b = bytearray(500)
+                    assert getattr(f, meth)(b) == 500
+                    assert b == data[4:504]
+                    assert f.tell() == 504
+                    f.write(b'xx')
+                    f.flush()
+                    assert raw.getvalue()[504:506] == b'xx'
 
 
 class AppTestMaxBuffer:

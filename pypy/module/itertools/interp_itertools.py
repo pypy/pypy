@@ -32,6 +32,17 @@ def W_Twoarg__new__(space, w_subtype, W_Base, name, __args__):
 class W_Count(W_Root):
     def __init__(self, space, w_firstval, w_step):
         self.space = space
+        if (space.isinstance_w(w_firstval, space.w_int) and
+                space.isinstance_w(w_step, space.w_int) and
+                space.eq_w(w_step, space.newint(1))):
+            # like CPython's fast mode: a start that fits in a machine word
+            # becomes an exact int, and so does the step
+            try:
+                w_firstval = space.newint(space.int_w(w_firstval))
+                w_step = space.newint(1)
+            except OperationError as e:
+                if not e.match(space, space.w_OverflowError):
+                    raise
         self.w_c = w_firstval
         self.w_step = w_step
 
@@ -72,6 +83,7 @@ class W_Count(W_Root):
 def check_number(space, w_obj):
     if (space.lookup(w_obj, '__int__') is None and
         space.lookup(w_obj, '__float__') is None and
+        space.lookup(w_obj, '__index__') is None and
         not space.isinstance_w(w_obj, space.w_complex)
     ):
         raise oefmt(space.w_TypeError, "expected a number")
@@ -354,7 +366,6 @@ islice_ignore_items_driver = jit.JitDriver(name='islice_ignore_items',
 
 class W_ISlice(W_Root):
     def __init__(self, space, w_iterable, w_startstop, args_w):
-        self.iterable = space.iter(w_iterable)
         self.space = space
 
         num_args = len(args_w)
@@ -391,6 +402,7 @@ class W_ISlice(W_Root):
         else:
             step = 1
 
+        self.iterable = space.iter(w_iterable)
         self.count = rffi.cast(rffi.UNSIGNED, 0)
         self.next = rffi.cast(rffi.UNSIGNED, start)
         self.stop = stop
@@ -412,17 +424,19 @@ class W_ISlice(W_Root):
         return self
 
     def next_w(self):
-        if self.iterable is None:
+        # use a local variable: a reentrant call may set self.iterable to None
+        w_iterator = self.iterable
+        if w_iterator is None:
             raise OperationError(self.space.w_StopIteration, self.space.w_None)
         if self.count != self.next:
-            self._ignore_items()
+            self._ignore_items(w_iterator)
         stop = self.stop
         if 0 <= stop <= self.count:
             self.iterable = None
             raise OperationError(self.space.w_StopIteration,
                                     self.space.w_None)
         try:
-            item = self.space.next(self.iterable)
+            item = self.space.next(w_iterator)
         except OperationError as e:
             if e.match(self.space, self.space.w_StopIteration):
                 self.iterable = None
@@ -436,8 +450,7 @@ class W_ISlice(W_Root):
             self.next = new_next
         return item
 
-    def _ignore_items(self):
-        w_iterator = self.iterable
+    def _ignore_items(self, w_iterator):
         greenkey = self.space.iterator_greenkey(w_iterator)
         while True:
             islice_ignore_items_driver.jit_merge_point(
@@ -893,7 +906,7 @@ def tee(space, w_iterable, n=2):
     data before the other iterator, it is faster to use list() instead
     of tee()
 
-    If iter(iterable) has no method __copy__(), this is equivalent to:
+    This is equivalent to:
 
     def tee(iterable, n=2):
         def gen(next, data={}, cnt=[0]):
@@ -906,21 +919,15 @@ def tee(space, w_iterable, n=2):
                 yield item
         it = iter(iterable)
         return tuple([gen(it.next) for i in range(n)])
-
-    If iter(iterable) has a __copy__ method, though, we just return
-    a tuple t = (t[0].__copy__(), t[1].__copy__(), ...).
     """
     if n < 0:
         raise oefmt(space.w_ValueError, "n must be >= 0")
+    if n == 0:
+        return space.newtuple([])
 
-    w_iterator = space.iter(w_iterable)
-    if space.findattr(w_iterator, space.newtext("__copy__")) is not None:
-        # In this case, we don't instantiate any W_TeeIterable.
-        # We just rely on doing repeated __copy__().  This case
-        # includes the situation where w_iterable is already
-        # a W_TeeIterable itself.
-        iterators_w = [space.call_method(w_iterator, "__copy__")
-                       for i in range(n)]
+    w_iterator = space.iter(space.iter(w_iterable))
+    if isinstance(w_iterator, W_TeeIterable):
+        iterators_w = [w_iterator.copy_w() for i in range(n)]
     else:
         w_chained_list = W_TeeChainedListNode(space)
         iterators_w = [W_TeeIterable(space, w_iterator, w_chained_list)
@@ -1013,11 +1020,14 @@ class W_TeeIterable(W_Root):
 
     def reduce_w(self):
         _pickle_deprecation_warning(self.space)
+        w_chained_list = self.w_chained_list
+        if w_chained_list is None:
+            w_chained_list = W_TeeChainedListNode(self.space)
         return self.space.newtuple([self.space.gettypefor(W_TeeIterable),
                                     self.space.newtuple([self.space.newtuple([])]),
                                     self.space.newtuple([
                                         self.w_iterator,
-                                        self.w_chained_list])
+                                        w_chained_list])
                                     ])
     def setstate_w(self, w_state):
         _pickle_deprecation_warning(self.space)
@@ -1361,7 +1371,11 @@ class W_Product(W_Root):
     def descr_setstate(self, space, w_state):
         _pickle_deprecation_warning(space)
         gear_count = len(self.gears)
-        indices_w = space.unpackiterable(w_state)
+        if not space.isinstance_w(w_state, space.w_tuple):
+            raise oefmt(space.w_ValueError, "invalid arguments")
+        indices_w = space.fixedview(w_state)
+        if len(indices_w) != gear_count:
+            raise oefmt(space.w_ValueError, "invalid arguments")
         lst = []
         for i, gear in enumerate(self.gears):
             w_index = indices_w[i]

@@ -16,6 +16,7 @@ PyAPI_FUNC(void*) PyModule_GetState(PyObject*);
 
 
 PyAPI_FUNC(PyObject *) PyModuleDef_Init(struct PyModuleDef*);
+PyAPI_DATA(PyTypeObject) PyModuleDef_Type;
 
 /* for Py_mod_multiple_interpreters: */
 #if !defined(Py_LIMITED_API) || Py_LIMITED_API+0 >= 0x030c0000
@@ -28,6 +29,10 @@ PyAPI_FUNC(PyObject *) PyModuleDef_Init(struct PyModuleDef*);
 
 /* abi3/limited-API shims */
 PyAPI_FUNC(const char *) PyModule_GetFilename(PyObject *);
+#ifdef Py_LIMITED_API
+#define PyModule_FromDefAndSpec(module, spec) \
+    PyModule_FromDefAndSpec2((module), (spec), PYTHON_API_VERSION)
+#endif
 
 #ifdef __cplusplus
 }

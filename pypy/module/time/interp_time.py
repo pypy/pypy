@@ -5,7 +5,7 @@ from pypy.interpreter.error import (OperationError, oefmt,
 from pypy.interpreter.gateway import unwrap_spec
 from pypy.module.time.timeutils import (
     SECS_TO_NS, MS_TO_NS, US_TO_NS, timestamp_w)
-from pypy.interpreter.unicodehelper import decode_utf8sp
+from pypy.interpreter.unicodehelper import decode_utf8sp, wcharpsize2utf8
 from pypy.module._codecs.locale import str_decode_locale_surrogateescape
 from pypy import pypydir
 from rpython.rtyper.lltypesystem import lltype
@@ -289,10 +289,9 @@ if _MACOSX:
         ("denom", rffi.UINT),
     ])
 
-# XXX: optionally support the 2 additional tz fields
-_STRUCT_TM_ITEMS = 9
-if HAS_TM_ZONE:
-    _STRUCT_TM_ITEMS = 11
+# struct_time always carries tm_zone and tm_gmtoff: where struct tm has no
+# such fields, gmtime() and localtime() synthesize them, as CPython does
+_STRUCT_TM_ITEMS = 11
 
 class cConfig:
     pass
@@ -760,6 +759,22 @@ def _get_inttime(space, w_seconds):
                     "timestamp out of range for platform time_t")
     return t
 
+def _timegm(t):
+    """struct tm read as UTC, like CPython's fallback timegm()."""
+    # CPython notes this is wrong for tm_year < 1970; it cannot be reached
+    # here, localtime() has already failed for a negative time_t.  r_longlong
+    # because (tm_year - 70) * 31536000 leaves 32 bits after 2038
+    year = r_longlong(rffi.getintfield(t, 'c_tm_year'))
+    return (rffi.getintfield(t, 'c_tm_sec') +
+            rffi.getintfield(t, 'c_tm_min') * 60 +
+            rffi.getintfield(t, 'c_tm_hour') * 3600 +
+            rffi.getintfield(t, 'c_tm_yday') * 86400 +
+            (year - 70) * 31536000 +
+            ((year - 69) / 4) * 86400 -
+            ((year - 1) / 100) * 86400 +
+            ((year + 299) / 400) * 86400)
+
+
 def _tm_to_tuple(space, t, zone="UTC", offset=0):
     time_tuple = [
         space.newint(rffi.getintfield(t, 'c_tm_year') + 1900),
@@ -802,9 +817,11 @@ def _gettmarg(space, w_tup, allowNone=True):
         return pbuf
 
     tup_w = space.fixedview(w_tup)
-    if len(tup_w) < 9:
+    if len(tup_w) != 9:
+        # like CPython: a struct_time keeps tm_zone and tm_gmtoff out of the
+        # sequence, so 9 items is all that any argument may have
         raise oefmt(space.w_TypeError,
-                    "argument must be sequence of at least length 9, not %d",
+                    "argument must be sequence of length 9, not %d",
                     len(tup_w))
 
     y = space.c_int_w(tup_w[0])
@@ -1011,13 +1028,19 @@ def localtime(space, w_seconds=None):
     if HAS_TM_ZONE:
         return _tm_to_tuple(space, p)
     else:
-        offset = space.int_w(_get_module_object(space, "timezone"))
-        daylight_w = _get_module_object(space, 'daylight')
-        tzname_w =  _get_module_object(space, 'tzname')
-        zone_w = space.getitem(tzname_w, daylight_w)
-        if not space.eq_w(daylight_w, space.newint(0)):
-            offset -= 3600
-        return _tm_to_tuple(space, p, zone=space.utf8_w(zone_w), offset=-offset)
+        # struct tm has no tm_zone/tm_gmtoff here, so build them.  The offset
+        # is the local time read as UTC minus the timestamp, as CPython does,
+        # which is right whatever the zone's DST shift is.  The name comes
+        # from tzname, picked by this timestamp's tm_isdst: 'daylight' only
+        # says the zone has DST at all, not that it is in effect
+        offset = intmask(_timegm(p) -
+                         rffi.cast(lltype.SignedLongLong, seconds))
+        tzname_w = _get_module_object(space, 'tzname')
+        if rffi.getintfield(p, 'c_tm_isdst') > 0:
+            zone_w = space.getitem(tzname_w, space.newint(1))
+        else:
+            zone_w = space.getitem(tzname_w, space.newint(0))
+        return _tm_to_tuple(space, p, zone=space.utf8_w(zone_w), offset=offset)
 
 
 def mktime(space, w_tup):
@@ -1124,6 +1147,20 @@ if _POSIX:
         # reset timezone, altzone, daylight and tzname
         _init_timezone(space)
 
+def _format_has_y(fmt):
+    # step two characters past each '%', so that '%%y' is not mistaken
+    # for '%y'; '%#y' is undocumented but accepted, as in CPython
+    i = fmt.find('%')
+    while i >= 0:
+        if i + 1 < len(fmt) and fmt[i + 1] == '#':
+            i += 1
+        if i + 1 >= len(fmt):
+            break
+        if fmt[i + 1] == 'y':
+            return True
+        i = fmt.find('%', i + 2)
+    return False
+
 @unwrap_spec(format='text')
 def strftime(space, format, w_tup=None):
     """strftime(format[, tuple]) -> string
@@ -1148,21 +1185,31 @@ def strftime(space, format, w_tup=None):
         tm_year = rffi.getintfield(buf_value, 'c_tm_year')
         if (tm_year + 1900 < 1 or  9999 < tm_year + 1900):
             raise oefmt(space.w_ValueError, "strftime() requires year in [1; 9999]")
+        # the CRT's %y cannot render a year before 1900; CPython rejects it
+        # in time_strftime1(), Modules/timemodule.c
+        if tm_year < 0 and _format_has_y(format):
+            raise oefmt(space.w_ValueError,
+                        "format %y requires year >= 1900 on Windows")
 
-    # wcsftime(), like strftime(), treats the format string as
-    # NUL-terminated, so an embedded NUL would silently truncate it.
-    # Process each NUL-free chunk separately and glue the results back
-    # together with the NUL characters that were in between.
-    chunks = format.split('\x00')
-    if len(chunks) == 1:
-        return _strftime1(space, buf_value, format)
+    # Like CPython, only pass runs of non-NUL ASCII characters to
+    # wcsftime() and copy anything else up to the next '%' unchanged
     builder = Utf8StringBuilder()
-    for i, chunk in enumerate(chunks):
-        if i > 0:
-            builder.append('\x00')
-        w_chunk = _strftime1(space, buf_value, chunk)
-        chunk_utf8, chunk_len = space.utf8_len_w(w_chunk)
-        builder.append_utf8(chunk_utf8, chunk_len)
+    n = len(format)
+    i = 0
+    while i < n:
+        start = i
+        while i < n and 0 < ord(format[i]) < 0x80:
+            i += 1
+        if i > start:
+            utf8, length = _strftime1(space, buf_value, format[start:i])
+            builder.append_utf8(utf8, length)
+        start = i
+        i = format.find('%', i)
+        if i < 0:
+            i = n
+        if i > start:
+            literal = format[start:i]
+            builder.append_utf8(literal, codepoints_in_utf8(literal))
     return space.newutf8(builder.build(), builder.getlength())
 
 def _wcharp_utf16_to_utf8(w, maxlen):
@@ -1182,20 +1229,11 @@ def _wcharp_utf16_to_utf8(w, maxlen):
     return s.build(), s.getlength()
 
 def _strftime1(space, buf_value, format):
-    # Use wcsftime(), not strftime(): it operates on whole wide characters,
-    # so unlike the byte-oriented strftime() it never needs to round-trip
-    # non-ASCII format text (or its output, e.g. a localized month name)
-    # through a locale byte encoding -- avoiding both the ambiguity of
-    # which locale category those bytes are even encoded in, and the risk
-    # of misdecoding unrelated bytes (e.g. surrogate-escaped bytes that
-    # happen to form valid UTF-8) as a real character.  This also matches
-    # what CPython does on POSIX (it uses wcsftime() whenever the libc
-    # provides it, which in practice is unconditionally on Linux/macOS).
-    if _WIN:
-        # wchar_t is 16 bits: astral codepoints need surrogate pairs
-        format_for_call = rffi.utf82wcharp_ex(format, codepoints_in_utf8(format))
-    else:
-        format_for_call = rffi.utf82wcharp(format, codepoints_in_utf8(format))
+    # 'format' is ASCII. Use wcsftime() so that the output (e.g. a localized
+    # month name) doesn't need decoding from the locale encoding.  CPython
+    # does this only on POSIX: it undefines HAVE_WCSFTIME on Windows over
+    # issue #10653, wcsftime() formatting time zones incorrectly.
+    format_for_call = rffi.utf82wcharp(format, len(format))
     try:
         i = 1024
         while True:
@@ -1204,18 +1242,20 @@ def _strftime1(space, buf_value, format):
                 with rposix.SuppressIPH():
                     buflen = c_strftime(outbuf, i, format_for_call, buf_value)
                 if _WIN and buflen == 0 and rposix.get_saved_errno() == errno.EINVAL:
-                    raise oefmt(space.w_ValueError, "invalid format string")
+                    raise oefmt(space.w_ValueError, "Invalid format string")
                 if buflen > 0 or i >= 256 * len(format):
                     # if the buffer is 256 times as long as the format,
                     # it's probably not failing for lack of room!
                     # More likely, the format yields an empty result,
                     # e.g. an empty format, or %Z when the timezone
                     # is unknown.
+                    size = intmask(buflen)
                     if _WIN:
-                        decoded, size = _wcharp_utf16_to_utf8(outbuf, intmask(buflen))
+                        utf8, length = _wcharp_utf16_to_utf8(outbuf, size)
                     else:
-                        decoded, size = rffi.wcharp2utf8n(outbuf, intmask(buflen))
-                    return space.newutf8(decoded, size)
+                        utf8 = wcharpsize2utf8(space, outbuf, size)
+                        length = size
+                    return utf8, length
             finally:
                 lltype.free(outbuf, flavor='raw')
             i += i

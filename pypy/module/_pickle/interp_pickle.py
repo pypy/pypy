@@ -621,62 +621,67 @@ class W_Pickler(W_Root):
 
         w_reduce = space.w_None
         w_rv = space.w_NotImplemented
-        if self.w_reducer_override:
-            w_reduce = self.w_reducer_override
-            w_rv = space.call_function(w_reduce, w_obj)
 
-        if w_rv is space.w_NotImplemented:
-            # Atom types: None, bool, int, float are never memoized
-            if w_type is space.w_None:
-                return save_none(self, w_obj)
-            elif w_type is space.w_bool:
-                return save_bool(self, w_obj)
-            elif w_type is space.w_int:
-                return save_long(self, w_obj)
-            elif w_type is space.w_float:
-                return save_float(self, w_obj)
+        # Atom types: None, bool, int, float are never memoized
+        if space.is_none(w_obj):
+            return save_none(self, w_obj)
+        elif w_type is space.w_bool:
+            return save_bool(self, w_obj)
+        elif w_type is space.w_int:
+            return save_long(self, w_obj)
+        elif w_type is space.w_float:
+            return save_float(self, w_obj)
 
-        if w_rv is space.w_NotImplemented:
-            # Check value-based memo before identity memo: PyPy list strategies
-            # wrap stored values in new W_* objects on each getitem, so identity
-            # checks miss even for repeated references to the same logical value.
-            if w_type is space.w_text:
-                x = self.str_memo.get(space.utf8_w(w_obj), -1)
-                if x >= 0:
-                    self.write_get(x)
-                    return
-            elif w_type is space.w_bytes:
-                x = self.bytes_memo.get(space.bytes_w(w_obj), -1)
-                if x >= 0:
-                    self.write_get(x)
-                    return
-
-            # Check the identity memo
-            x = self.memo.get(w_obj, -1)
+        # Check value-based memo before identity memo: PyPy list strategies
+        # wrap stored values in new W_* objects on each getitem, so identity
+        # checks miss even for repeated references to the same logical value.
+        if w_type is space.w_text:
+            x = self.str_memo.get(space.utf8_w(w_obj), -1)
+            if x >= 0:
+                self.write_get(x)
+                return
+        elif w_type is space.w_bytes:
+            x = self.bytes_memo.get(space.bytes_w(w_obj), -1)
             if x >= 0:
                 self.write_get(x)
                 return
 
-            if w_type is space.w_bytes:
-                return save_bytes(self, w_obj)
-            elif w_type is space.w_text:
-                return save_str(self, w_obj)
+        # Check the identity memo
+        x = self.memo.get(w_obj, -1)
+        if x >= 0:
+            self.write_get(x)
+            return
 
-            # XXX check recursive call
-            if w_type is space.w_dict:
-                return save_dict(self, w_obj)
-            elif w_type is space.w_set:
-                return save_set(self, w_obj)
-            elif w_type is space.w_frozenset and self.proto >= 4:
-                return save_frozenset(self, w_obj)
-            elif w_type is space.w_list:
-                return save_list(self, w_obj)
-            elif w_type is space.w_tuple:
-                return save_tuple(self, w_obj)
-            elif w_type is space.w_bytearray:
-                return save_bytearray(self, w_obj)
-            elif isinstance(w_obj, W_PickleBuffer):
-                return save_picklebuffer(self, w_obj)
+        if w_type is space.w_bytes:
+            return save_bytes(self, w_obj)
+        elif w_type is space.w_text:
+            return save_str(self, w_obj)
+
+        # XXX check recursive call
+        if w_type is space.w_dict:
+            return save_dict(self, w_obj)
+        elif w_type is space.w_set:
+            return save_set(self, w_obj)
+        elif w_type is space.w_frozenset and self.proto >= 4:
+            return save_frozenset(self, w_obj)
+        elif w_type is space.w_list:
+            return save_list(self, w_obj)
+        elif w_type is space.w_tuple:
+            return save_tuple(self, w_obj)
+        elif w_type is space.w_bytearray:
+            return save_bytearray(self, w_obj)
+        elif isinstance(w_obj, W_PickleBuffer):
+            return save_picklebuffer(self, w_obj)
+
+        # reducer_override is consulted here, in the same place as CPython's
+        # save(): after the memo check and the built-in types.  Asking it
+        # first instead would re-reduce an object that is already in the memo,
+        # so a reduce tuple whose state refers back to the object being
+        # reduced (what cloudpickle builds for a function, for instance)
+        # recursed until the C stack ran out.
+        if self.w_reducer_override:
+            w_reduce = self.w_reducer_override
+            w_rv = space.call_function(w_reduce, w_obj)
 
         if w_rv is space.w_NotImplemented:
             # Check private dispatch table if any, or else
@@ -851,7 +856,7 @@ class W_Pickler(W_Root):
                     break
                 jitdriver_appends.jit_merge_point(typ=type(w_item), greenkey=greenkey)
                 w_item = spacenext(space, w_it)
-                if not w_item:
+                if w_item is None:
                     break
             self.write(op.APPENDS)
 
@@ -879,7 +884,7 @@ class W_Pickler(W_Root):
                 save(w_v)
                 write(op.SETITEM)
                 w_item = spacenext(space, w_it)
-                if not w_item:
+                if w_item is None:
                     break
             return
 
@@ -905,7 +910,7 @@ class W_Pickler(W_Root):
                     break
                 jitdriver_setitems.jit_merge_point(typ=type(w_k), greenkey=greenkey)
                 w_item = spacenext(space, w_it)
-                if not w_item:
+                if w_item is None:
                     break
             self.write(op.SETITEMS)
 
@@ -1863,24 +1868,9 @@ def decode_long(space, data):
             signed=True)
 
 
-@unwrap_spec(fix_imports=int, w_file=WrappedDefault(None))
-def descr__new__(space, w_subtype, w_file=None, w_protocol=None, fix_imports=1, w_buffer_callback=None):
+def descr__new__(space, w_subtype, __args__):
     w_self = space.allocate_instance(W_Pickler, w_subtype)
-    if w_file is None or space.is_none(w_file):
-        # Subclass calling __new__ without args - leave uninitialized
-        W_Pickler.__init__(w_self, space, None, HIGHEST_PROTOCOL, fix_imports, None)
-        return w_self
-    if space.is_none(w_protocol):
-        protocol = HIGHEST_PROTOCOL
-    else:
-        protocol = space.int_w(w_protocol)
-    if protocol < 0:
-        protocol = HIGHEST_PROTOCOL
-    elif not 0 <= protocol <= HIGHEST_PROTOCOL:
-        raise oefmt(space.w_ValueError, "pickle protocol must be <= %d", HIGHEST_PROTOCOL)
-    if not space.is_none(w_buffer_callback) and protocol < 5:
-        raise oefmt(space.w_ValueError, "buffer_callback needs protocol >= 5")
-    W_Pickler.__init__(w_self, space, w_file, protocol, fix_imports, w_buffer_callback)
+    W_Pickler.__init__(w_self, space, None, HIGHEST_PROTOCOL, 1, None)
     return w_self
 
 @unwrap_spec(fix_imports=int, w_file=WrappedDefault(None))
@@ -1889,7 +1879,7 @@ def descr__init__(space, w_self, w_file=None, w_protocol=None, fix_imports=1, w_
     if w_file is None or space.is_none(w_file):
         return
     if space.is_none(w_protocol):
-        protocol = HIGHEST_PROTOCOL
+        protocol = DEFAULT_PROTOCOL
     else:
         protocol = space.int_w(w_protocol)
     if protocol < 0:
@@ -2258,8 +2248,9 @@ class W_Unpickler(W_Root):
             data = data[:-1]
         if data and data[-1] == 'L':
             data = data[:-1]
+        lgt = check_utf8_or_raise(self.space, data)
         self.append(self.space.call_function(
-            self.space.w_int, self.space.newtext(data)))
+            self.space.w_int, self.space.newtext(data, lgt)))
     dispatch[ord(op.LONG[0])] = load_long
 
     def load_long1(self):
@@ -2554,8 +2545,8 @@ class W_Unpickler(W_Root):
 
     def load_inst(self):
         space = self.space
-        w_module = space.newtext(self.readline())
-        w_name = space.newtext(self.readline())
+        w_module = self._readline_ascii()
+        w_name = self._readline_ascii()
         w_klass = self.call_find_class(w_module, w_name)
         w_args = space.newlist(self.pop_mark())
         self._instantiate(w_klass, w_args)
@@ -2763,46 +2754,46 @@ class W_Unpickler(W_Root):
         self.append(w_val)
     dispatch[ord(op.DUP[0])] = load_dup
 
-    def load_get(self):
+    def _memo_get(self, i):
+        if 0 <= i < len(self.memo):
+            w_val = self.memo[i]
+            if w_val is not None:
+                return w_val
+        raise oefmt(unpickling_error(self.space),
+            'Memo value not found at index %d', i)
+
+    def _readline_int(self):
+        space = self.space
+        w_line = self._readline_text()
+        return space.int_w(space.call_function(space.w_int, w_line))
+
+    def _readline_text(self):
         data = self.readline()
-        try:
-            i = int(data)
-        except ValueError:
-            raise oefmt(self.space.w_ValueError, "invalid int literal %s", data)
-        try:
-            self.append(self.memo[i])
-        except IndexError:
-            raise oefmt(unpickling_error(self.space),
-                'Memo value not found at index %d', i)
+        lgt = check_utf8_or_raise(self.space, data)
+        return self.space.newtext(data, lgt)
+
+    def _readline_ascii(self):
+        w_line = self.space.newbytes(self.readline())
+        return self.space.call_method(w_line, 'decode',
+                                      self.space.newtext('ascii'))
+
+    def load_get(self):
+        i = self._readline_int()
+        self.append(self._memo_get(i))
     dispatch[ord(op.GET[0])] = load_get
 
     def load_binget(self):
         i = ord(self.read1())
-        try:
-            self.append(self.memo[i])
-        except IndexError as exc:
-            raise oefmt(unpickling_error(self.space),
-                'Memo value not found at index %d', i)
+        self.append(self._memo_get(i))
     dispatch[ord(op.BINGET[0])] = load_binget
 
     def load_long_binget(self):
         i = self.read_unpackI()
-        if i < 0:
-            raise oefmt(unpickling_error(self.space),
-                'Memo value not found at index %d', i)
-        try:
-            self.append(self.memo[i])
-        except IndexError as exc:
-            raise oefmt(unpickling_error(self.space),
-                'Memo value not found at index %d', i)
+        self.append(self._memo_get(i))
     dispatch[ord(op.LONG_BINGET[0])] = load_long_binget
 
     def load_put(self):
-        data = self.readline()
-        try:
-            i = int(data)
-        except ValueError:
-            raise oefmt(self.space.w_ValueError, "invalid int literal %s", data)
+        i = self._readline_int()
         if i < 0:
             raise oefmt(self.space.w_ValueError, "negative PUT argument")
         w_val = self._stack_top("PUT")

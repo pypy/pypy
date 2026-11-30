@@ -403,6 +403,22 @@ if WIN32:
         finally:
             lltype.free(buf, flavor='raw')
 
+    _GetModuleFileNameW = winexternal('GetModuleFileNameW',
+                                      [HMODULE, rffi.CWCHARP, DWORD],
+                                      DWORD)
+
+    def GetModuleFileNameW(module):
+        """The module's path as utf8, '' on error."""
+        size = MAX_PATH
+        buf = lltype.malloc(rffi.CWCHARP.TO, size, flavor='raw')
+        try:
+            res = _GetModuleFileNameW(module, buf, size)
+            if not res:
+                return ''
+            return rffi.wcharpsize2utf8(buf, intmask(res))
+        finally:
+            lltype.free(buf, flavor='raw')
+
     _GetVersionEx = winexternal('GetVersionExA',
                                 [lltype.Ptr(OSVERSIONINFOEX)],
                                 DWORD,
@@ -524,7 +540,8 @@ if WIN32:
     def GetConsoleOutputCP():
         return rffi.cast(lltype.Signed, _GetConsoleOutputCP())
 
-    _wenviron_items, _wgetenv, _wputenv = make_env_impls(win32=True)
+    (_wenviron_items, _wgetenv, _wputenv,
+     _wunsetenv) = make_env_impls(win32=True)
 
 
     _GetStdHandle = winexternal(
@@ -571,14 +588,24 @@ if WIN32:
 
     _GetFileType = winexternal('GetFileType', [HANDLE], DWORD)
 
+    def _clear_inheritable(fd, ftype):
+        # SetHandleInformation() can fail on a console handle, which is why
+        # this used to skip every character device.  NUL is one too, and
+        # os.dup() of it has to come back non-inheritable
+        try:
+            set_inheritable(fd, False)
+        except OSError:
+            if ftype != FILE_TYPE_CHAR:
+                raise
+
     def c_dup_noninheritable(fd1):
         from rpython.rlib.rposix import c_dup
 
         ftype = _GetFileType(get_osfhandle(fd1))
         fd2 = c_dup(fd1)     # the inheritable version
-        if fd2 >= 0 and ftype != FILE_TYPE_CHAR:
+        if fd2 >= 0:
             try:
-                set_inheritable(fd2, False)
+                _clear_inheritable(fd2, ftype)
             except:
                 os.close(fd2)
                 raise
@@ -589,9 +616,9 @@ if WIN32:
 
         ftype = _GetFileType(get_osfhandle(fd1))
         res = c_dup2(fd1, fd2)     # the inheritable version
-        if res >= 0 and ftype != FILE_TYPE_CHAR:
+        if res >= 0:
             try:
-                set_inheritable(fd2, False)
+                _clear_inheritable(fd2, ftype)
             except:
                 os.close(fd2)
                 raise

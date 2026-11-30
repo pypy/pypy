@@ -13,6 +13,40 @@ translation toolchain has to keep working during bootstrapping.
 import sys
 
 if sys.version_info[0] == 2:
+    import __builtin__ as builtins
+else:
+    import builtins
+
+try:
+    # a str buffer on either version: a byte string on Python 2, text on 3
+    from cStringIO import StringIO
+except ImportError:
+    from io import StringIO
+
+try:
+    from collections.abc import MutableMapping
+except ImportError:
+    from collections import MutableMapping
+
+try:
+    import thread
+except ImportError:
+    try:
+        import _thread as thread
+    except ImportError:
+        import dummy_thread as thread
+
+try:
+    from itertools import zip_longest
+except ImportError:
+    from itertools import izip_longest as zip_longest
+
+try:
+    intern = sys.intern
+except AttributeError:
+    intern = builtins.intern
+
+if sys.version_info[0] == 2:
     # 'raise tp, value, tb' is a syntax error on Python 3 and there is no way
     # to write the three-argument form so that both parsers accept it, so it
     # has to be hidden behind exec.

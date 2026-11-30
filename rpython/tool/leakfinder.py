@@ -1,10 +1,5 @@
 import sys, gc
-try:
-    import cStringIO
-except ImportError as e:
-    if sys.version_info.major > 2:
-        raise RuntimeError('use python 2 to run tests')
-    raise
+from rpython.tool.twothree import StringIO
 import traceback
 
 # Track allocations to detect memory leaks.
@@ -26,8 +21,8 @@ class MallocMismatch(Exception):
         dict2 = {}
         for obj, traceback in dict.values():
             traceback = traceback.splitlines()
-            if len(traceback) > 8:
-                traceback = ['    ...'] + traceback[-6:]
+            if len(traceback) > 12:
+                traceback = ['    ...'] + traceback[-10:]
             traceback = '\n'.join(traceback)
             dict2.setdefault(traceback, [])
             dict2[traceback].append(obj)
@@ -71,7 +66,7 @@ def stop_tracking_allocations(check, prev=None, do_collection=gc.collect):
 def remember_malloc(obj, framedepth=1):
     if TRACK_ALLOCATIONS:
         frame = sys._getframe(framedepth)
-        sio = cStringIO.StringIO()
+        sio = StringIO()
         traceback.print_stack(frame, limit=10, file=sio)
         tb = sio.getvalue()
         ALLOCATED[id(obj)] = (obj, tb)

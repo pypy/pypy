@@ -149,7 +149,7 @@ def enforceargs(*types_, **kwds):
             if isinstance(arg, list):
                 return [get_type_descr_of_argument(arg[0])]
             elif isinstance(arg, dict):
-                key, value = next(arg.iteritems())
+                key, value = next(iter(arg.items()))
                 return {get_type_descr_of_argument(key): get_type_descr_of_argument(value)}
             else:
                 return type(arg)
@@ -269,6 +269,7 @@ class Symbolic(object):
 
     def __nonzero__(self):
         raise TypeError("Symbolics are not comparable! %r" % (self,))
+    __bool__ = __nonzero__
 
 class ComputedIntSymbolic(Symbolic):
 
@@ -766,7 +767,7 @@ class UnboxedValue(object):
     def __init__(self, value):
         # this funtion is annotated but not included in the translated program
         int_as_pointer = value * 2 + 1   # XXX for now
-        if -sys.maxint-1 <= int_as_pointer <= sys.maxint:
+        if -sys.maxsize-1 <= int_as_pointer <= sys.maxsize:
             if isinstance(self.__class__.__slots__, str):
                 setattr(self, self.__class__.__slots__, value)
             else:
@@ -886,7 +887,7 @@ class r_dict(object):
     iterkeys = __iter__
 
     def itervalues(self):
-        return self._dict.itervalues()
+        return iter(self._dict.values())
 
     def iteritems(self):
         for dk, value in self._dict.items():
@@ -964,7 +965,7 @@ def iterkeys_with_hash(d):
     return d.iterkeys_with_hash()
 
 def _iteritems_with_hash_untranslated(d):
-    for k, v in d.iteritems():
+    for k, v in d.items():
         yield (k, v, _expected_hash(d, k))
 
 @specialize.call_location()

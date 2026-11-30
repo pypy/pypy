@@ -192,6 +192,11 @@ corresponding Unix manual entries for more information on calls."""
                 '_getfileinformation': 'interp_posix._getfileinformation',
                 '_getfinalpathname': 'interp_posix._getfinalpathname',
                 '_getdiskusage': 'interp_posix._getdiskusage',
+                '_getvolumepathname': 'interp_posix._getvolumepathname',
+                '_path_isdevdrive': 'interp_posix._path_isdevdrive',
+                'listdrives': 'interp_posix.listdrives',
+                'listmounts': 'interp_posix.listmounts',
+                'listvolumes': 'interp_posix.listvolumes',
                 'get_handle_inheritable': 'interp_posix.get_handle_inheritable',
                 'set_handle_inheritable': 'interp_posix.set_handle_inheritable',
                 '_path_splitroot': 'interp_posix._path_splitroot',
@@ -278,6 +283,9 @@ corresponding Unix manual entries for more information on calls."""
 
     if hasattr(rposix, 'sched_yield'):
         interpleveldefs['sched_yield'] = 'interp_posix.sched_yield'
+
+    if hasattr(rposix, 'fcopyfile'):
+        interpleveldefs['_fcopyfile'] = 'interp_posix._fcopyfile'
 
     for _name in ["O_CLOEXEC"]:
         if getattr(rposix, _name) is not None:

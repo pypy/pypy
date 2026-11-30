@@ -205,6 +205,47 @@ class TestUnicodeObject:
         w_l = w_s.descr_split(self.space) # no crash
         assert self.space.len_w(w_l) == 3
 
+    def test_ascii_islinebreak(self):
+        from pypy.objspace.std.unicodeobject import _ascii_islinebreak
+        from pypy.module.unicodedata.interp_ucd import unicodedb
+        for i in range(0x80):
+            ch = chr(i)
+            assert _ascii_islinebreak(ch) == unicodedb.islinebreak(i)
+
+
+class TestDecodeEmptyDevMode:
+    def setup_method(self, method):
+        space = self.space
+        self._w_flags = space.sys.get('flags')
+        # imitate -X dev
+        space.appexec([], """():
+            import sys
+            flags = list(sys.flags)
+            flags[13] = True
+            sys.flags = type(sys.flags)(flags)
+            """)
+
+    def teardown_method(self, method):
+        space = self.space
+        space.setitem(space.sys.w_dict, space.newtext('flags'), self._w_flags)
+
+    def test_decode_empty_checks_encoding(self):
+        space = self.space
+        w_res = space.appexec([], """():
+            import sys
+            assert sys.flags.dev_mode
+            res = []
+            for f in (lambda: str(b'', 'x'), lambda: b''.decode('x')):
+                try:
+                    f()
+                except LookupError:
+                    res.append(True)
+                else:
+                    res.append(False)
+            return res
+        """)
+        assert space.unwrap(w_res) == [True, True]
+
 
 class AppTestUnicodeStringStdOnly:
     def test_compares(self):
@@ -223,6 +264,14 @@ class AppTestUnicodeString:
     with open(os.path.join(os.path.dirname(__file__), 'startswith.py')) as f:
         exec 'def test_startswith_endswith_external(self): """%s"""\n' % (
         f.read(),)
+
+    def test_decode_empty_skips_codec_lookup(self):
+        assert str(b'', 'x') == ''
+        assert str(bytearray(), 'x', 'y') == ''
+        assert str(memoryview(b''), 'x') == ''
+        assert b''.decode('x') == ''
+        raises(LookupError, str, b'a', 'x')
+        raises(TypeError, str, 1, 'x')
 
     def test_codecs_errors(self):
         # Error handling (encoding)
@@ -252,5 +301,36 @@ class AppTestUnicodeString:
         assert not '\U000E0020'.isprintable()
         assert u'\ud800'.capitalize() == u'\ud800'
         assert u'xx\ud800'.capitalize() == u'Xx\ud800'
+
+    def test_splitlines_ascii_and_mixed(self):
+        for sep in ['\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e']:
+            assert ('a' + sep + 'b').splitlines() == ['a', 'b']
+            assert ('a' + sep + 'b').splitlines(True) == ['a' + sep, 'b']
+            assert ('a' + sep).splitlines() == ['a']
+            assert ('a' + sep).splitlines(True) == ['a' + sep]
+            assert (sep + sep).splitlines(True) == [sep, sep]
+        assert 'a\r\nb'.splitlines() == ['a', 'b']
+        assert 'a\r\nb'.splitlines(True) == ['a\r\n', 'b']
+        assert 'a\r\n'.splitlines(True) == ['a\r\n']
+        assert 'a\n\rb'.splitlines(True) == ['a\n', '\r', 'b']
+        assert 'a\r'.splitlines(True) == ['a\r']
+        assert '\r\r\n'.splitlines(True) == ['\r', '\r\n']
+        assert 'a b\x1fc'.splitlines() == ['a b\x1fc']
+        assert 'a b\u0085c\r\nd'.splitlines() == ['a b', 'c', 'd']
+        assert 'a b\u0085c\r\nd'.splitlines(True) == ['a b\u0085', 'c\r\n', 'd']
+        assert '\xe9\nx'.splitlines() == ['\xe9', 'x']
+        assert '\xe9\nx'.splitlines(True) == ['\xe9\n', 'x']
+        assert ' x '.splitlines() == ['', 'x']
+        assert all(len(l) == len(l.encode('utf8').decode('utf8'))
+                   for l in '\xe9\nx\r\nሴ'.splitlines(True))
+        # multi-byte characters before and after ASCII line breaks
+        assert '\xe9\ncaf\xe9\r\nx'.splitlines() == ['\xe9', 'caf\xe9', 'x']
+        assert ('\xe9\ncaf\xe9\r\nx'.splitlines(True) ==
+                ['\xe9\n', 'caf\xe9\r\n', 'x'])
+        assert 'ሴሴ\nሴ'.splitlines() == ['ሴሴ', 'ሴ']
+        assert 'abሴ\r'.splitlines(True) == ['abሴ\r']
+        assert 'abሴ\x1ccd'.splitlines() == ['abሴ', 'cd']
+        for l in '\xe9a\nbሴc\r\nd\U00010000e\x0bf'.splitlines(True):
+            assert len(l) == len(l.encode('utf8').decode('utf8'))
 
 

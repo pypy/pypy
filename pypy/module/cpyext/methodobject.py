@@ -33,6 +33,15 @@ PyCFunctionObject = cts.gettype('PyCFunctionObject*')
 PyCMethodObject = cts.gettype('PyCMethodObject*')
 VectorcallFunc = cts.gettype('vectorcallfunc')
 
+@jit.dont_look_inside
+def check_c_stack_headroom(space):
+    # Refuse to enter C with less than 1/16 of the stack left, so the C code
+    # above us can still call the C-API to clean up after a RecursionError.
+    from rpython.rlib.rstack import stack_almost_full
+    if stack_almost_full():
+        raise oefmt(space.w_RecursionError,
+                    "maximum recursion depth exceeded")
+
 def get_vectorcall_func(py_callable):
     """Return the per-instance vectorcallfunc for py_callable if its type
     supports vectorcall (Py_TPFLAGS_HAVE_VECTORCALL set, tp_vectorcall_offset
@@ -73,6 +82,53 @@ def cfunction_attach(space, py_obj, w_obj, w_userdata=None):
 def cfunction_dealloc(space, py_obj):
     py_func = rffi.cast(PyCFunctionObject, py_obj)
     decref(space, py_func.c_m_self)
+    decref(space, py_func.c_m_module)
+    from pypy.module.cpyext.object import _dealloc
+    _dealloc(space, py_obj)
+
+@bootstrap_function
+def init_builtinfunction(space):
+    # Interp-level builtins (getattr, len, ...) pass PyCFunction_Check(), so
+    # extensions use the PyCFunction_GET_* macros on them, which read the
+    # struct directly. Give them a PyCFunctionObject layout with a valid m_ml.
+    from pypy.interpreter.function import BuiltinFunction
+    make_typedescr(BuiltinFunction.typedef,
+                   basestruct=PyCFunctionObject.TO,
+                   attach=builtinfunction_attach,
+                   dealloc=builtinfunction_dealloc)
+
+@slot_function([PyObject, PyObject], PyObject)
+def builtinfunction_trampoline(space, w_self, w_args):
+    # METH_VARARGS ml_meth of an interp-level builtin: m_self is the function
+    return space.call(w_self, w_args)
+
+def builtinfunction_attach(space, py_obj, w_obj, w_userdata=None):
+    from pypy.interpreter.function import BuiltinFunction
+    from pypy.module.cpyext.slotdefs import llslot
+    assert isinstance(w_obj, BuiltinFunction)
+    py_func = rffi.cast(PyCFunctionObject, py_obj)
+    ml = lltype.malloc(PyMethodDef, flavor='raw', zero=True)
+    name = w_obj.name
+    if name is None:
+        name = '?'
+    ml.c_ml_name = rffi.cast(rffi.CONST_CCHARP, rffi.str2charp(name))
+    rffi.setintfield(ml, 'c_ml_flags', METH_VARARGS)
+    ml.c_ml_meth = llslot(space, builtinfunction_trampoline)
+    py_func.c_m_ml = ml
+    # borrowed self-pointer, so ml_meth(m_self, args, kw) calls this function
+    py_func.c_m_self = py_obj
+    py_func.c_m_module = make_ref(space, w_obj.w_module)
+
+@slot_function([PyObject], lltype.Void)
+def builtinfunction_dealloc(space, py_obj):
+    py_func = rffi.cast(PyCFunctionObject, py_obj)
+    ml = py_func.c_m_ml
+    if ml:
+        py_func.c_m_ml = lltype.nullptr(PyMethodDef)
+        rffi.free_charp(rffi.cast(rffi.CCHARP, ml.c_ml_name))
+        lltype.free(ml, flavor='raw')
+    # m_self is a borrowed pointer to py_obj itself, nothing to release
+    py_func.c_m_self = lltype.nullptr(PyObject.TO)
     decref(space, py_func.c_m_module)
     from pypy.module.cpyext.object import _dealloc
     _dealloc(space, py_obj)
@@ -142,6 +198,7 @@ class W_PyCFunctionObject(W_Root):
         return self.call(space, self.w_self, __args__)
 
     def call(self, space, w_self, __args__):
+        check_c_stack_headroom(space)
         try:
             return self._call(space, w_self, __args__)
         except CFunctionResultError as e:
@@ -303,6 +360,9 @@ class W_PyCMethodObject(W_PyCFunctionObject):
         self.space = space
         self.w_objclass = w_type
 
+    def is_cpyext_descr(self):
+        return True
+
     def __repr__(self):
         return self.space.unwrap(self.descr_method_repr())
 
@@ -394,7 +454,11 @@ class W_PyCWrapperObject(W_Root):
         self.w_objclass = w_type
         self.qualname = type_name + "." + method_name
 
+    def is_cpyext_descr(self):
+        return True
+
     def descr_call(self, space, w_self, __args__):
+        check_c_stack_headroom(space)
         return self.call(space, w_self, __args__)
 
     def call(self, space, w_self, __args__):
@@ -697,6 +761,7 @@ def PyObject_Vectorcall(space, w_func, py_args, n, w_argnames):
             py_argnames = lltype.nullptr(PyObject.TO)
         else:
             py_argnames = as_pyobj(space, w_argnames)
+        check_c_stack_headroom(space)
         try:
             result = generic_cpy_call(space, func, py_func, py_args, nargsf,
                                       py_argnames)
