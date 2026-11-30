@@ -61,6 +61,7 @@ def machine_code_dump(data, originaddr, backend_name, label_list=None):
         'arm': 'arm',
         'arm_32': 'arm',
         'aarch64': 'aarch64',
+        'powerpc64le': 'powerpc:common64',
         'ppc' : 'powerpc:common64',
         'ppc-64' : 'powerpc:common64',
         'riscv64': 'riscv:rv64',
@@ -68,6 +69,7 @@ def machine_code_dump(data, originaddr, backend_name, label_list=None):
     }
     machine_endianness = {
         # default value: 'little'
+        'powerpc64le': sys.byteorder,  # i.e. same as the running machine...
         'ppc' : sys.byteorder,     # i.e. same as the running machine...
         'ppc-64' : sys.byteorder,     # i.e. same as the running machine...
         's390x' : sys.byteorder,     # i.e. same as the running machine...
@@ -264,7 +266,7 @@ class World(object):
                     continue     # empty line
                 baseaddr = long(pieces[1][1:], 16)
                 if baseaddr < 0:
-                    baseaddr += (2 * sys.maxint + 2)
+                    baseaddr += (2 * sys.maxsize + 2)
                 offset = int(pieces[2][1:])
                 addr = baseaddr + offset
                 data = pieces[3].replace(':', '').decode('hex')
@@ -284,7 +286,7 @@ class World(object):
                 assert pieces[2].startswith('+')
                 baseaddr = long(pieces[1][1:], 16)
                 if baseaddr < 0:
-                    baseaddr += (2 * sys.maxint + 2)
+                    baseaddr += (2 * sys.maxsize + 2)
                 offset = int(pieces[2][1:])
                 addr = baseaddr + offset
                 self.logentries[addr] = pieces[3]
@@ -472,11 +474,11 @@ if __name__ == '__main__':
         print(__doc__, file=sys.stderr)
         sys.exit(2)
     #
-    import cStringIO
+    from rpython.tool.twothree import StringIO
     from rpython.tool import logparser
     log1 = logparser.parse_log_file(sys.argv[1])
     text1 = logparser.extract_category(log1, catprefix='jit-backend-dump')
-    f = cStringIO.StringIO()
+    f = StringIO()
     f.writelines(text1)
     f.seek(0)
     del log1, text1

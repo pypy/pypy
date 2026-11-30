@@ -577,7 +577,7 @@ class BaseTestRffi:
             with scoped_alloc_unicodebuffer(len(d)) as s:
                 for i in range(len(d)):
                     s.raw[i] = d[i]
-                return s.str(len(d)-1).encode('ascii')
+                return wcharpsize2utf8(s.raw, len(d)-1)
         assert f() == d[:-1]
         fn = self.compile(f, [], gcpolicy='ref')
         assert fn() == d[:-1]
@@ -806,7 +806,7 @@ class TestRffiInternals:
             lltype.UniChar:  ctypes.c_wchar,
             lltype.Char:     ctypes.c_ubyte,
         }
-        if sys.platform == 'win32' and sys.maxint > 2**32:
+        if sys.platform == 'win32' and sys.maxsize > 2**32:
             cache[lltype.Signed] = ctypes.c_longlong
             cache[lltype.Unsigned] = ctypes.c_ulonglong
         cache2 = {

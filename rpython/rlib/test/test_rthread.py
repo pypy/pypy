@@ -1,3 +1,5 @@
+from __future__ import print_function
+
 import gc, time
 from rpython.rlib.rthread import *
 from rpython.rlib.rarithmetic import r_longlong
@@ -34,7 +36,7 @@ def test_thread_error():
         py.test.fail("Did not raise")
 
 def test_tlref_untranslated():
-    import thread
+    from rpython.tool.twothree import thread
     class FooBar(object):
         pass
     t = ThreadLocalReference(FooBar)
@@ -52,7 +54,7 @@ def test_tlref_untranslated():
     assert results == [True] * 15
 
 def test_get_ident():
-    import thread
+    from rpython.tool.twothree import thread
     assert get_ident() == thread.get_ident()
 
 
@@ -163,7 +165,7 @@ class AbstractThreadTests(AbstractGCTestClass):
                 willing_to_wait_more -= 1
                 done = len(state.answers) == expected
 
-                print "waitting %d more iterations" % willing_to_wait_more
+                print("waitting %d more iterations" % willing_to_wait_more)
                 time.sleep(0.01)
 
             time.sleep(0.1)

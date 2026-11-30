@@ -17,7 +17,7 @@ MODEL_X86_NO_SSE2 = 'x86-without-sse2'
 MODEL_X86_64      = 'x86-64'
 MODEL_ARM         = 'arm'
 MODEL_ARM64       = 'aarch64'
-MODEL_PPC_64      = 'ppc-64'
+MODEL_PPC_64      = 'powerpc64le'
 MODEL_S390_64     = 's390x'
 MODEL_RISCV_64    = 'riscv64'
 # don't use '_' in the model strings; they are replaced by '-'
@@ -34,7 +34,7 @@ def detect_model_from_c_compiler():
         MODEL_PPC_64: ['__powerpc64__'],
         MODEL_S390_64:['__s390x__'],
     }
-    for k, v in mapping.iteritems():
+    for k, v in mapping.items():
         for macro in v:
             if not getdefined(macro, ''):
                 continue
@@ -89,10 +89,10 @@ def detect_model_from_host_platform():
     #
     if result.startswith('x86'):
         from rpython.jit.backend.x86 import detect_feature as feature
-        if sys.maxint == 2**63-1:
+        if sys.maxsize == 2**63-1:
             result = MODEL_X86_64
         else:
-            assert sys.maxint == 2**31-1
+            assert sys.maxsize == 2**31-1
             if feature.detect_sse2():
                 result = MODEL_X86
             else:

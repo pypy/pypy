@@ -1,5 +1,4 @@
 import sys
-from itertools import izip
 from collections import OrderedDict
 
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
@@ -157,7 +156,7 @@ class CTypeSpace(object):
                 if hdr not in all_headers:
                     all_headers.append(hdr)
         if sys.platform == 'win32':
-            if sys.maxint > 2**32:
+            if sys.maxsize > 2**32:
                 compile_extra = ['-Dssize_t=__int64']
             else:
                 compile_extra = ['-Dssize_t=long']
@@ -169,7 +168,7 @@ class CTypeSpace(object):
             include_dirs=self.include_dirs)
 
     def configure_types(self):
-        for name, (obj, quals) in self.ctx._declarations.iteritems():
+        for name, (obj, quals) in self.ctx._declarations.items():
             if obj in self.ctx._included_declarations:
                 continue
             if name in self._handled:
@@ -197,7 +196,7 @@ class CTypeSpace(object):
                 raise ValueError("configure_types() cannot make progress. "
                                  "Maybe the cdef is invalid?")
             result = rffi_platform.configure_entries(configure_now, eci)
-            for entry, TYPE in izip(configure_now, result):
+            for entry, TYPE in zip(configure_now, result):
                 # hack: prevent the source from being pasted into common_header.h
                 del TYPE._hints['eci']
                 self._config_entries[entry].become(TYPE)

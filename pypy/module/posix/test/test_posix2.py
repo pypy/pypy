@@ -774,8 +774,25 @@ class AppTestPosix:
             assert os.minor(12345) == self.expected_minor_12345
             assert os.makedev(self.expected_major_12345,
                               self.expected_minor_12345) == 12345
-            with raises((ValueError, OverflowError)):
+            # like CPython, makedev() takes signed ints
+            assert os.makedev(-1, -1) == -1
+            with raises(OverflowError):
                 os.major(-1)
+            with raises(OverflowError):
+                os.minor(-1)
+            for x in 2**64, -2**63-1:
+                with raises(OverflowError):
+                    os.major(x)
+
+        # dev_t is not 64 bits wide on all platforms, e.g. it is 32 on macOS
+        @pytest.mark.skipif("not sys.platform.startswith('linux')")
+        def test_major_minor_big_dev(self):
+            os = self.posix
+            # a device number is an unsigned dev_t, 64 bits wide
+            big = os.makedev(2**13, 1)
+            assert big > 2**32
+            assert os.major(big) == 2**13
+            assert os.minor(big) == 1
 
     if hasattr(os, 'fsync'):
         def test_fsync(self):
@@ -1306,6 +1323,41 @@ class AppTestUnicodeFilename:
         finally:
             self.posix.close(fd)
         assert content == b"test"
+
+
+class TestPathW:
+    """_path_w is what hands rposix a path, so rposix never sees anything
+    but a string.  The win32 branch is unreachable on posix, hence the
+    monkeypatching."""
+    spaceconfig = dict(usemodules=['posix'])
+
+    def test_bytes(self):
+        from pypy.module.posix.interp_posix import _path_w
+        space = self.space
+        assert _path_w(space, space.newbytes('abc')) == 'abc'
+        space.raises_w(space.w_TypeError, _path_w, space,
+                       space.newbytes('a\x00b'))
+
+    def test_unicode_posix(self, monkeypatch):
+        from pypy.module.posix import interp_posix
+        space = self.space
+        monkeypatch.setattr(interp_posix, '_WIN32', False)
+        monkeypatch.setattr(space.sys, 'filesystemencoding', 'utf-8')
+        assert interp_posix._path_w(space, space.newutf8('caf\xc3\xa9', 4)) \
+            == 'caf\xc3\xa9'
+
+    def test_unicode_win32(self, monkeypatch):
+        from pypy.module.posix import interp_posix
+        space = self.space
+        monkeypatch.setattr(interp_posix, '_WIN32', True)
+        assert interp_posix._path_w(space, space.newutf8('caf\xc3\xa9', 4)) \
+            == 'caf\xc3\xa9'
+        # no codec in the way, so a lone surrogate survives, as it does on
+        # CPython where the str goes straight to the wide API
+        w_surrogate = space.newutf8('\xed\xa0\x80', 1)
+        assert interp_posix._path_w(space, w_surrogate) == '\xed\xa0\x80'
+        space.raises_w(space.w_TypeError, interp_posix._path_w, space,
+                       space.newutf8('a\x00b', 3))
 
 
 from pypy import pypydir

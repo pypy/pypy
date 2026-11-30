@@ -405,7 +405,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
         self.end_block("class")
 
     def emit_regex_code(self):
-        for regex, matcher in self.matchers.iteritems():
+        for regex, matcher in self.matchers.items():
             with  self.block(
                     "def _regex%s(self):" % (abs(hash(regex)), )):
                 c = self.choice_point()
@@ -431,7 +431,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
                 self.emit("self.last_matched_state = -1")
                 self.emit("self.last_matched_index = -1")
                 self.emit("self.state = -1")
-            for regex, matcher in self.matchers.iteritems():
+            for regex, matcher in self.matchers.items():
                 matcher = str(matcher).replace(
                     "def recognize(runner, i)",
                     "def recognize_%s(runner, i)" % (abs(hash(regex)), ))
@@ -661,7 +661,7 @@ class MetaPackratParser(type):
         if 'Status' not in frame.f_globals:
             raise Exception("must import Status")
         result = type.__new__(cls, name_, bases, dct)
-        for key, value in pcls.__dict__.iteritems():
+        for key, value in pcls.__dict__.items():
             if isinstance(value, type):
                 value.__module__ = result.__module__ #XXX help the annotator
             if isinstance(value, type(lambda: None)):
@@ -739,10 +739,10 @@ class PyPackratSyntaxParser(PackratParser):
 forbidden = dict.fromkeys(("__weakref__ __doc__ "
                            "__dict__ __module__").split())
 initthere = "__init__" in PyPackratSyntaxParser.__dict__
-for key, value in Parser.__dict__.iteritems():
+for key, value in Parser.__dict__.items():
     if key not in PyPackratSyntaxParser.__dict__ and key not in forbidden:
         setattr(PyPackratSyntaxParser, key, value)
-PyPackratSyntaxParser.init_parser = Parser.__init__.im_func
+PyPackratSyntaxParser.init_parser = Parser.__dict__['__init__']
 """ % (code, )
     print(content)
     f.write(content)

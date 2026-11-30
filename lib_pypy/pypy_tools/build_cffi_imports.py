@@ -1,5 +1,5 @@
 from __future__ import print_function
-import sys, shutil, os, tempfile, hashlib
+import sys, shutil, os, platform, tempfile, hashlib
 import sysconfig
 from os.path import join
 
@@ -55,7 +55,7 @@ cffi_dependencies = {
               [
                ['./config', '--prefix=/usr', 'no-shared', 'no-tests', 'enable-fips'],
                ['make', '-s', '-j', str(multiprocessing.cpu_count())],
-               ['make', 'install', 'DESTDIR={}/'.format(deps_destdir)],
+               ['make', 'install_sw', 'DESTDIR={}/'.format(deps_destdir)],
               ]),
 
     'gdbm': (
@@ -87,6 +87,26 @@ def _sha256(filename):
     with open(filename, 'rb') as fp:
         dgst.update(fp.read())
     return dgst.hexdigest()
+
+
+def _report(label, data):
+    """Print captured subprocess output, which is bytes and not always ascii.
+
+    Compiler messages contain non-ascii bytes (U+2018 quotes, say) and
+    sys.stderr may well be a pipe with no encoding, so decoding first turns the
+    error we are trying to report into a UnicodeEncodeError.  Write the bytes
+    through instead.
+    """
+    if not isinstance(data, bytes):
+        data = (data or '').encode('utf-8', 'replace')
+    sys.stderr.flush()          # keep our order with the print()s around us
+    out = getattr(sys.stderr, 'buffer', sys.stderr)     # py3 needs the raw fd
+    out.write(label.encode('utf-8') + b':\n')
+    if data:
+        out.write(data)
+        if not data.endswith(b'\n'):
+            out.write(b'\n')
+    out.flush()
 
 
 def _build_dependency(name, patches=[]):
@@ -150,15 +170,21 @@ def _build_dependency(name, patches=[]):
 
             if status != 0:
                 return status, stdout, stderr
-    env = os.environ
+    env = os.environ.copy()
     if sys.platform == 'darwin':
+        # The support library must target the same macOS version and
+        # architecture as the interpreter.  configure and make know nothing of
+        # sysconfig or ARCHFLAGS, so the arch goes in CC, which also links.
         target = sysconfig.get_config_var('MACOSX_DEPLOYMENT_TARGET')
         if target:
-            # override the value for building support libraries
-            env = os.environ.copy()
             env['MACOSX_DEPLOYMENT_TARGET'] = target
             print('setting MACOSX_DEPLOYMENT_TARGET to "{}"'.format(target))
-        
+        cc = env.get('CC', 'cc')
+        if '-arch' not in cc:
+            cc = '{} -arch {}'.format(cc, platform.machine())
+            env['CC'] = cc
+            print('setting CC to "{}"'.format(cc))
+
     for args in build_cmds:
         print('running', ' '.join(args), 'in', sources, file=sys.stderr)
         status, stdout, stderr = run_subprocess(args[0], args[1:],
@@ -221,10 +247,8 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
             status, stdout, stderr = _build_dependency(key)
             if status != 0:
                 failures.append((key, module))
-                print("stdout:")
-                print(stdout.decode('utf-8'))
-                print("stderr:")
-                print(stderr.decode('utf-8'))
+                _report("stdout", stdout)
+                _report("stderr", stderr)
                 continue
 
             env['CPPFLAGS'] = '-I{}/usr/include {}'.format(
@@ -236,16 +260,12 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
             status, bld_stdout, bld_stderr = run_subprocess(str(pypy_c), args,
                                                     cwd=cwd, env=env)
             if status != 0:
-                print("stdout:")
-                print(bld_stdout, file=sys.stderr)
-                print("stderr:")
-                print(bld_stderr, file=sys.stderr)
+                _report("stdout", bld_stdout)
+                _report("stderr", bld_stderr)
                 raise RuntimeError('building {} failed'.format(key))
             elif key in ("_ssl",):
-                print("stdout:")
-                print(bld_stdout, file=sys.stderr)
-                print("stderr:")
-                print(bld_stderr, file=sys.stderr)
+                _report("stdout", bld_stdout)
+                _report("stderr", bld_stderr)
         except:
             import traceback;traceback.print_exc()
             failures.append((key, module))
@@ -256,14 +276,10 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
                          env=env)
             if status != 0:
                 failures.append((key, module))
-                print("build stdout:")
-                print(bld_stdout, file=sys.stderr)
-                print("build stderr:")
-                print(bld_stderr, file=sys.stderr)
-                print("test stdout:")
-                print(stdout, file=sys.stderr)
-                print("test stderr:")
-                print(stderr, file=sys.stderr)
+                _report("build stdout", bld_stdout)
+                _report("build stderr", bld_stderr)
+                _report("test stdout", stdout)
+                _report("test stderr", stderr)
         if os.path.exists(deps_destdir):
             shutil.rmtree(deps_destdir, ignore_errors=True)
     return failures
@@ -311,6 +327,12 @@ if __name__ == '__main__':
                                             embed_dependencies=args.embed_dependencies,
                                             rebuild=args.rebuild)
     if len(failures) > 0:
+        for key, module in failures:
+            print("""!!!!!!!!!!\nBuilding {0} bindings failed.
+                You can either install development headers package,
+                add the --without-{0} option to skip packaging this
+                binary CFFI extension, or say --without-cffi.""".format(key),
+                file=sys.stderr)
         print('*** failed to build the CFFI modules %r' % (
             [f[1] for f in failures],), file=sys.stderr)
         print('''

@@ -86,13 +86,13 @@ class TestPosixFunction:
 
     @win_only
     def test__getfullpathname_long(self):
-        ustuff = u"C:" + u"\\abcd" * 100
-        res = rposix.getfullpathname(ustuff)
-        assert res == ustuff
+        stuff = "C:" + "\\abcd" * 100
+        res = rposix.getfullpathname(stuff)
+        assert res == stuff
 
     @win_only
     def test__getfullpathname_unicode(self):
-        res = rposix.getfullpathname(u"foo\xf2\xf2")
+        res = rposix.getfullpathname("foo\xc3\xb2\xc3\xb2")   # utf8
         assert res
 
     def test_getcwd(self):
@@ -587,7 +587,6 @@ class TestRegisteredFunctions:
     def test_open(self):
         def f():
             os.open('/tmp/t', 0, 0)
-            os.open(u'/tmp/t', 0, 0)
         compile(f, ())
 
 
@@ -820,7 +819,7 @@ def test_pwrite():
 
 @rposix_requires('posix_fadvise')
 def test_posix_fadvise():
-    if sys.maxint <= 2**32:
+    if sys.maxsize <= 2**32:
         py.test.skip("ll2ctypes run of posix_fadvise() on 32-bit "
                      "gets confused by the size of OFF_T")
     fname = str(udir.join('test_os_posix_fadvise'))
@@ -839,13 +838,13 @@ def test_posix_fadvise():
 
 @rposix_requires('posix_fallocate')
 def test_posix_fallocate():
-    if sys.maxint <= 2**32:
+    if sys.maxsize <= 2**32:
         py.test.skip("ll2ctypes run of posix_fallocate() on 32-bit "
                      "gets confused by the size of OFF_T")
     fname = str(udir.join('os_test.txt'))
     fd = os.open(fname, os.O_WRONLY | os.O_CREAT, 0o777)
     try:
-        assert rposix.posix_fallocate(fd, 0, 10) == 0
+        assert rposix.posix_fallocate(fd, 0, 10) is None
     except OSError as inst:
         """ ZFS seems not to support fallocate.
         so skipping solaris-based since it is likely to come with ZFS
@@ -854,6 +853,24 @@ def test_posix_fallocate():
             raise
     finally:
         os.close(fd)
+
+@rposix_requires('fcopyfile')
+def test_fcopyfile(tmpdir):
+    src = str(tmpdir / 'src')
+    dst = str(tmpdir / 'dst')
+    with open(src, 'wb') as f:
+        f.write(b'hello fcopyfile')
+    in_fd = os.open(src, os.O_RDONLY)
+    out_fd = os.open(dst, os.O_WRONLY | os.O_CREAT, 0o666)
+    try:
+        rposix.fcopyfile(in_fd, out_fd, rposix.COPYFILE_DATA)
+    finally:
+        os.close(in_fd)
+        os.close(out_fd)
+    with open(dst, 'rb') as f:
+        assert f.read() == b'hello fcopyfile'
+    with pytest.raises(OSError):
+        rposix.fcopyfile(-1, -1, rposix.COPYFILE_DATA)
 
 @rposix_requires('sched_get_priority_max')
 def test_sched_get_priority_max():
@@ -1056,7 +1073,7 @@ def test_get_and_set_scheduler_and_param():
         rposix.sched_setscheduler(-1, mine, param)
 
     large = 214748364700
-    if large < sys.maxint:
+    if large < sys.maxsize:
         param = large # rposix.sched_param(large)
         with pytest.raises(OSError):
             rposix.sched_setparam(0, param)

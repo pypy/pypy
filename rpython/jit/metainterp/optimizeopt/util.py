@@ -1,9 +1,8 @@
 from __future__ import print_function
 
-import itertools
-
 import py
-from rpython.rlib.objectmodel import r_dict, compute_identity_hash, specialize
+from rpython.tool.twothree import zip_longest
+from rpython.rlib.objectmodel import r_dict, compute_identity_hash, specialize, dont_inline
 from rpython.rlib.rarithmetic import intmask
 from rpython.rlib.unroll import unrolling_iterable
 from rpython.rlib.objectmodel import we_are_translated
@@ -56,6 +55,7 @@ def have_dispatcher_method(Class, name_prefix, op_prefix=None, default=None):
         def check(self, opnum):
             return True
     else:
+        @specialize.arg_or_var(1)
         def check(self, opnum):
             if we_are_translated():
                 for value, cls, func in ops:
@@ -94,6 +94,12 @@ def get_box_replacement(op):
     if op is None:
         return op
     return op.get_box_replacement()
+
+
+@dont_inline
+def get_box_replacement_for_ruleopt(op):
+    """Share forwarding-chain traversal across generated matching code."""
+    return get_box_replacement(op)
 
 # ____________________________________________________________
 
@@ -141,7 +147,7 @@ def equaloplists(oplist1, oplist2, strict_fail_args=True, remap={},
     text_right = text_right or 'expected'
     memo = {}
     print('%s| %s' % ('optimized'.center(width), text_right.center(width)))
-    for op1, op2 in itertools.izip_longest(oplist1, oplist2, fillvalue=''):
+    for op1, op2 in zip_longest(oplist1, oplist2, fillvalue=''):
         if op1:
             txt1 = op1.repr(memo)
         else:

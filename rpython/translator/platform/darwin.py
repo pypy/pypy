@@ -39,8 +39,22 @@ class Darwin(posix.BasePosix):
               # __builtin_available check; libffi is always present as a system
               # library and pthread_jit_write_protect_np only runs on arm64
               # (always macOS 11+), so silence -Wunguarded-availability-new.
+              # Note this blanket suppression is *not* wanted when probing for
+              # the existence of a function, see availability_error_flags.
               '-Wno-unguarded-availability-new',
               DARWIN_VERSION_MIN,)
+
+    # The macOS SDK is routinely much newer than our deployment target, and it
+    # declares functions that do not exist on the systems we target.  clang
+    # turns a reference to such a function into a *weak import*: it compiles
+    # and links on the build machine, and binds to NULL when the binary runs on
+    # an older macOS, so the first call jumps to address 0.  A plain "does this
+    # compile and link?" feature probe therefore answers "yes" for functions
+    # that are not callable at run time.  Making unguarded-availability an
+    # error puts the probe back in sync with the deployment target.
+    # This bit us with pipe2()/dup3(), which appeared in the macOS 27 SDK and
+    # silently broke every nightly on macOS 26 and older.
+    availability_error_flags = ('-Werror=unguarded-availability-new',)
 
     so_ext = 'dylib'
     DEFAULT_CC = 'clang'
@@ -48,6 +62,22 @@ class Darwin(posix.BasePosix):
 
     def get_multiarch(self):
         return 'darwin'
+
+    # The externals repo (fetched by get_externals.py, which the buildbot runs
+    # before building) ships prebuilt dependencies in <externals>/include and
+    # <externals>/lib.  Put them first so they shadow the SDK and any
+    # homebrew-installed copies, like patch_os_env() does on windows.
+    def _preprocess_include_dirs(self, include_dirs):
+        externals_include = os.path.join(self.externals, 'include')
+        if os.path.isdir(externals_include):
+            return [externals_include] + list(include_dirs)
+        return include_dirs
+
+    def _preprocess_library_dirs(self, library_dirs):
+        externals_lib = os.path.join(self.externals, 'lib')
+        if os.path.isdir(externals_lib):
+            return [externals_lib] + list(library_dirs)
+        return library_dirs
 
     def get_rpath_flags(self, rel_libdirs):
         # needed for cross compiling on ARM, needs fixing if relevant for darwin
@@ -138,10 +168,12 @@ class Darwin_i386(Darwin):
 
 class Darwin_x86_64(Darwin):
     name = "darwin_x86_64"
+    externals_branch = 'macos-x86-64'
     link_flags = Darwin.link_flags + ('-arch', 'x86_64')
     cflags = Darwin.cflags + ('-arch', 'x86_64')
 
 class Darwin_arm64(Darwin):
     name = 'darwin_arm64'
+    externals_branch = 'macos-arm64'
     link_flags = Darwin.link_flags + ('-arch', 'arm64')
     cflags = Darwin.cflags + ('-arch', 'arm64')
