@@ -159,11 +159,17 @@ def PyNumber_Power(space, w_o1, w_o2, w_o3):
 def PyNumber_InPlacePower(space, w_o1, w_o2, w_o3):
     if space.is_w(w_o3, space.w_None):
         return space.inplace_pow(w_o1, w_o2)
-    # CPython's nb_inplace_power slot calls __ipow__(self, other),
-    # dropping the modulus; without __ipow__ it is a plain ternary pow
     w_impl = space.lookup(w_o1, '__ipow__')
     if w_impl is not None:
-        w_res = space.get_and_call_function(w_impl, w_o1, w_o2)
+        if w_impl.is_cpyext_descr():
+            # a C nb_inplace_power slot takes the modulus as its third
+            # argument, like any other ternaryfunc
+            w_res = space.get_and_call_function(w_impl, w_o1, w_o2, w_o3)
+        else:
+            # CPython's slot_nb_inplace_power bridges the slot to an applevel
+            # __ipow__(self, other) and drops the modulus it was handed
+            w_res = space.get_and_call_function(w_impl, w_o1, w_o2)
         if not space.is_w(w_res, space.w_NotImplemented):
             return w_res
+    # without __ipow__ at all it is a plain ternary pow
     return space.pow(w_o1, w_o2, w_o3)

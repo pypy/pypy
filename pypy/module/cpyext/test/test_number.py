@@ -75,6 +75,52 @@ class TestIterator(BaseApiTest):
 
 
 class AppTestCNumber(AppTestCpythonExtensionBase):
+    def test_inplace_power_modulus(self):
+        # CPython passes the modulus straight to a C nb_inplace_power slot.
+        # It is only dropped for an applevel __ipow__, which goes through
+        # slot_nb_inplace_power (see test_number_protocol above).
+        module = self.import_extension('foo_ipow', [
+            ("get_type", "METH_NOARGS",
+             '''
+                Py_INCREF(&Pow_Type);
+                return (PyObject *)&Pow_Type;
+             '''),
+            ("call_ipow", "METH_VARARGS",
+             '''
+                PyObject *a, *b, *c;
+                if (!PyArg_ParseTuple(args, "OOO", &a, &b, &c))
+                    return NULL;
+                return PyNumber_InPlacePower(a, b, c);
+             '''),
+            ], prologue='''
+            static PyObject *
+            Pow_ipow(PyObject *self, PyObject *other, PyObject *modulus)
+            {
+                return Py_BuildValue("OO", other, modulus);
+            }
+            static PyNumberMethods Pow_as_number;
+            static PyTypeObject Pow_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_ipow.Pow",
+                sizeof(PyObject),
+                0,
+            };
+            ''', more_init='''
+            Pow_as_number.nb_inplace_power = Pow_ipow;
+            Pow_Type.tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE;
+            Pow_Type.tp_as_number = &Pow_as_number;
+            Pow_Type.tp_new = PyType_GenericNew;
+            if (PyType_Ready(&Pow_Type) < 0) INITERROR;
+        ''')
+        Pow = module.get_type()
+        # the modulus reaches the slot instead of being dropped
+        assert module.call_ipow(Pow(), 'x', 'y') == ('x', 'y')
+        assert module.call_ipow(Pow(), 'x', None) == ('x', None)
+        # the binary form passes None, as `**=` has no ternary spelling
+        a = Pow()
+        a **= 'x'
+        assert a == ('x', None)
+
     def test_Check(self):
         import sys
         mod = self.import_extension('foo', [
