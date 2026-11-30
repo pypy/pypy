@@ -393,7 +393,7 @@ Other bugfixes including missing compatibility
   exit (:issue:`5801`, :issue:`5815`)
 - Lessen chances for a GIL <-> lock race when building rlib cache entries
 - Sync ``builtins.__debug__`` with ``-O`` on the command line
-- Do not allow instatiating ``dict.keys``, ``values``, ``items`` except as
+- Do not allow instantiating ``dict.keys``, ``values``, ``items`` except as
   subclasses
 
 Speedups
