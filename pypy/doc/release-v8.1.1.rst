@@ -92,24 +92,9 @@ conda, OpenBSD, FreeBSD, Gentoo, and more.
 Changelog
 =========
 
-RPython3
---------
-
-- Refactor backticks, has_key, ``ur""``, and bare tuples in comprehensions
-  (:issue:`5740`)
-- ``print()`` instead of the ``print`` statement (:issue:`5741`, :issue:`5744`)
-- extregistry: build FlexibleWeakDict on object instead of DictMixin (:issue:`5749`)
-- alias ``__bool__`` and ``__next__`` to the Python 2 names (:issue:`5747`)
-- ``sorted()`` and Python 3 style iteration in host code (:issue:`5745`)
-- flow space looks up host built-ins through ``twothree.builtins`` (:issue:`5751`)
-- ``sys.maxsize`` instead of ``sys.maxint`` (:issue:`5746`)
-- rename stdlib modules, via Python 2.7 spellings or twothree (:issue:`5753`)
-- flowspace: decode bytecode into an instruction list before flowing (:issue:`5763`)
-- Some missed 2to3 fixes (:issue:`5817`)
-
 
 For all python versions
-----------------
+-------------------------
 
 - Lazily import rpython.conftest (and hence pytest) during translation
   (:issue:`5654`)
@@ -153,7 +138,7 @@ Bugfixes
 Speedups and enhancements
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- rbigint: make shift loops vectorizable, no carry between iterations (:issue:`5707`)
+- rbigint: make shift loops vectorizable, no carry between iterations (:issue:`5708`). Speeds up shifts for big integers in PyPy.
 - rbigint: improve arithmetic, shifts, and float conversion (:issue:`5750`)
 - rbigint: vectorize bitwise operations (and/or/xor) (:issue:`5754`)
 - Make ruleopt generate more compact and faster code (:issue:`5655`)
@@ -286,7 +271,9 @@ Other bugfixes including missing compatibility
 - add a ``ReopeningLookup`` subclass to read the central ``ZipFile`` directory
   once and close the archive, allowing windows to release the file
 - update CFFI's pycparser to 3.12
-- Fix start position in ``CALL_METHOD``
+- Fix the source range highlighted in tracebacks when a method call raises an
+  exception
+  (`6f3bc549eca <https://github.com/pypy/pypy/commit/6f3bc549eca6993bd140a1577b41071db88950fe>`__)
 - Check ``global`` arg to ``warn_explicit``
 - Remove ``f`` -> ``g`` formatting conversion for large floats (:issue:`5706`)
 - Get rid of RPython unicode and use ``surrogatepass`` on windows (:issue:`5709`)
@@ -401,3 +388,23 @@ Speedups
 
 - Use a proxy for unicode dict keys that does not require wrapping them into
   W_Unicode objects
+  (`ebf6514ecd9 <https://github.com/pypy/pypy/commit/ebf6514ecd999cee7bad99426fc90fa7c71edc0d>`__)
+
+RPython3
+--------
+
+We are slowly starting the investigation whether RPython can be ported to be
+based on Python 3. We merged some preliminary PRs in this direction:
+
+- Refactor backticks, ``has_key``, ``ur""``, and bare tuples in comprehensions
+  (:issue:`5740`)
+- ``print()`` instead of the ``print`` statement (:issue:`5741`, :issue:`5744`)
+- extregistry: build FlexibleWeakDict on object instead of DictMixin (:issue:`5749`)
+- alias ``__bool__`` and ``__next__`` to the Python 2 names (:issue:`5747`)
+- ``sorted()`` and Python 3 style iteration in host code (:issue:`5745`)
+- flow space looks up host built-ins through ``twothree.builtins`` (:issue:`5751`)
+- ``sys.maxsize`` instead of ``sys.maxint`` (:issue:`5746`)
+- rename stdlib modules, via Python 2.7 spellings or twothree (:issue:`5753`)
+- flowspace: decode bytecode into an instruction list before flowing (:issue:`5763`)
+- Some missed 2to3 fixes (:issue:`5817`)
+
