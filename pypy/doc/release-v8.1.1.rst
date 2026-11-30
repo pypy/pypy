@@ -3,7 +3,7 @@ PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-XX-XX
 ===============================================================
 
 ..
-  updated to 1efe01a9fd20aaaa283ca2fc8dd0a5268c920973
+  updated to 14f890fb3f7f82b3308174198fcf28844cbe011b
 
 .. note::
    This is a pre-release announcement. When the release actually happens, it
@@ -208,6 +208,16 @@ C API (cpyext)
   (:issue:`5819`)
 - Implement stubbed-out ``PyFrame_GetCode`` and ``PyFrame_GetBack``
   (:issue:`5820`)
+- Only refresh slots that changed in ``PyType_Modified`` to preserve possible
+  attributes
+- Properly export ``PyModuleDef_Type``
+- Only add a ``__getattr__`` wrapper for ``tp_getattr``, not ``tp_getattro``
+- Don't apply the ``_getattr__`` fallback when ``tp_getattro`` owns attribute
+  lookup
+- Improve safety checks for args to ``Base.__new__`` and fix edge cases in
+  ``tp_new``
+- Fix edge case (align with CPython bug?) in ``PyNumber_InPlacePower`` for
+  compatibility
 
 Testing
 ~~~~~~~
@@ -382,6 +392,9 @@ Other bugfixes including missing compatibility
 - Close the exception scopes of ``finally`` and ``with`` blocks on every early
   exit (:issue:`5801`, :issue:`5815`)
 - Lessen chances for a GIL <-> lock race when building rlib cache entries
+- Sync ``builtins.__debug__`` with ``-O`` on the command line
+- Do not allow instatiating ``dict.keys``, ``values``, ``items`` except as
+  subclasses
 
 Speedups
 ~~~~~~~~
