@@ -687,7 +687,7 @@ class AppTestNumArray(BaseNumpyAppTest):
         import numpy as np
         a = np.arange(10)
         exc = raises(ValueError, 'del a[2]')
-        assert exc.value.message == 'cannot delete array elements'
+        assert str(exc.value) == 'cannot delete array elements'
 
     def test_access_swallow_exception(self):
         class ErrorIndex(object):
@@ -704,9 +704,9 @@ class AppTestNumArray(BaseNumpyAppTest):
         from numpy import arange
         a = arange(10)
         exc = raises(IndexError, "a[ErrorIndex()] == 0")
-        assert exc.value.message.startswith('only integers, slices')
+        assert str(exc.value).startswith('only integers, slices')
         exc = raises(IndexError, "a[ErrorInt()] == 0")
-        assert exc.value.message.startswith('only integers, slices')
+        assert str(exc.value).startswith('only integers, slices')
 
     def test_setslice_array(self):
         from numpy import array
@@ -1305,7 +1305,7 @@ class AppTestNumArray(BaseNumpyAppTest):
         assert b.dtype.type is np.uint64
         a = np.array(123, dtype='uint64')
         exc = raises(TypeError, "a >> 1")
-        assert 'not supported for the input types' in exc.value.message
+        assert 'not supported for the input types' in str(exc.value)
 
     def test_rrshift(self):
         from numpy import arange
@@ -2189,12 +2189,12 @@ class AppTestNumArray(BaseNumpyAppTest):
         b = a.squeeze((1, -1))
         assert b.shape == (3, 3)
         exc = raises(ValueError, a.squeeze, 5)
-        assert exc.value.message == "'axis' entry 5 is out of bounds [-4, 4)"
+        assert str(exc.value) == "'axis' entry 5 is out of bounds [-4, 4)"
         exc = raises(ValueError, a.squeeze, 0)
-        assert exc.value.message == "cannot select an axis to squeeze out " \
+        assert str(exc.value) == "cannot select an axis to squeeze out " \
                                     "which has size not equal to one"
         exc = raises(ValueError, a.squeeze, (1, 1))
-        assert exc.value.message == "duplicate value in 'axis'"
+        assert str(exc.value) == "duplicate value in 'axis'"
 
     def test_swapaxes(self):
         from numpy import array
@@ -2203,9 +2203,9 @@ class AppTestNumArray(BaseNumpyAppTest):
         x = array([[1, 2]])
         assert x.swapaxes(0, 0) is not x
         exc = raises(ValueError, x.swapaxes, -3, 0)
-        assert exc.value.message == "bad axis1 argument to swapaxes"
+        assert str(exc.value) == "bad axis1 argument to swapaxes"
         exc = raises(ValueError, x.swapaxes, 0, 3)
-        assert exc.value.message == "bad axis2 argument to swapaxes"
+        assert str(exc.value) == "bad axis2 argument to swapaxes"
         # testcases from numpy docstring
         x = array([[1, 2, 3]])
         assert (x.swapaxes(0, 1) == array([[1], [2], [3]])).all()
@@ -2280,15 +2280,15 @@ class AppTestNumArray(BaseNumpyAppTest):
         assert (a[np.array(0)] == a[0]).all()
         assert (a[np.array(1)] == a[1]).all()
         exc = raises(IndexError, "a[np.array(True)]")
-        assert exc.value.message == 'in the future, 0-d boolean arrays will be interpreted as a valid boolean index'
+        assert str(exc.value) == 'in the future, 0-d boolean arrays will be interpreted as a valid boolean index'
         exc = raises(IndexError, "a[np.array(1.1)]")
-        assert exc.value.message == 'arrays used as indices must be of ' \
+        assert str(exc.value) == 'arrays used as indices must be of ' \
                                     'integer (or boolean) type'
 
         a[np.array(1)] = a[2]
         assert a[1][1] == 8
         exc = raises(IndexError, "a[np.array(1.1)] = a[2]")
-        assert exc.value.message == 'arrays used as indices must be of ' \
+        assert str(exc.value) == 'arrays used as indices must be of ' \
                                     'integer (or boolean) type'
 
     def test_bool_array_index(self):
@@ -2359,7 +2359,7 @@ class AppTestNumArray(BaseNumpyAppTest):
         assert a.astype('i8') == 123
         a = array('abcdefgh')
         exc = raises(ValueError, a.astype, 'i8')
-        assert exc.value.message.startswith('invalid literal for int()')
+        assert str(exc.value).startswith('invalid literal for int()')
 
         a = arange(5, dtype=complex)
         b = a.real
@@ -2368,7 +2368,7 @@ class AppTestNumArray(BaseNumpyAppTest):
         assert c.strides == (8,)
 
         exc = raises(TypeError, a.astype, 'i8', casting='safe')
-        assert exc.value.message.startswith(
+        assert str(exc.value).startswith(
                 "Cannot cast array from dtype('complex128') to dtype('int64')")
         a = arange(6, dtype='f4').reshape(2, 3)
         b = a.astype('f4', copy=False)
@@ -2520,7 +2520,7 @@ class AppTestNumArray(BaseNumpyAppTest):
         for op in ["int", "float", "long"]:
             for a in [array('123'), array(['123'])]:
                 exc = raises(TypeError, "%s(a)" % op)
-                assert exc.value.message == "don't know how to convert " \
+                assert str(exc.value) == "don't know how to convert " \
                                             "scalar number to %s" % op
 
     def test__float__(self):
@@ -3521,7 +3521,7 @@ class AppTestMultiDim(BaseNumpyAppTest):
         assert i == 1
         for a in [np.array('abc'), np.array([1,2]), np.array([True])]:
             exc = raises(TypeError, a.__index__)
-            assert exc.value.message == 'only integer arrays with one element ' \
+            assert str(exc.value) == 'only integer arrays with one element ' \
                                         'can be converted to an index'
 
 
@@ -4029,9 +4029,9 @@ class AppTestRecordDtype(BaseNumpyAppTest):
         arr['x'] = 2
         assert arr['x'] == 2
         exc = raises(IndexError, "arr[3L]")
-        assert exc.value.message == "too many indices for array"
+        assert str(exc.value) == "too many indices for array"
         exc = raises(ValueError, "arr['xx'] = 2")
-        assert exc.value.message == "no field of name xx"
+        assert str(exc.value) == "no field of name xx"
         assert arr['y'].dtype == a
         assert arr['y'].shape == ()
         assert arr['y'][()]['x'] == 0
@@ -4204,12 +4204,12 @@ class AppTestRecordDtype(BaseNumpyAppTest):
             assert (a[1][v] == [5.5, 6.5, 7.5, 8.5, 9.5]).all()
         for v in [-3, 2]:
             exc = raises(IndexError, "a[0][%d]" % v)
-            assert exc.value.message == "invalid index (%d)" % \
+            assert str(exc.value) == "invalid index (%d)" % \
                                         (v + 2 if v < 0 else v)
         exc = raises(ValueError, "a[0]['z']")
-        assert exc.value.message == "no field of name z"
+        assert str(exc.value) == "no field of name z"
         exc = raises(IndexError, "a[0][None]")
-        assert exc.value.message == "invalid index"
+        assert str(exc.value) == "invalid index"
 
         a[0]["x"][0] = 200
         assert a[0]["x"][0] == 200
@@ -4238,7 +4238,7 @@ class AppTestRecordDtype(BaseNumpyAppTest):
         assert (a[0, 0, 0] == 500).all()
         assert a[0, 0, 0].shape == (10,)
         exc = raises(IndexError, "a[0, 0]['z']")
-        assert exc.value.message.startswith('only integers, slices')
+        assert str(exc.value).startswith('only integers, slices')
 
         import sys
         a = array(1.5, dtype=float)

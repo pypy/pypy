@@ -211,7 +211,7 @@ def test_kwargs_nondict_mapping():
     assert res[1] == {'a': 'a', 'b': 'b'}
     with raises(TypeError) as excinfo:
         func(42, **[])
-    assert excinfo.value.message == (
+    assert str(excinfo.value) == (
         'argument after ** must be a mapping, not list')
 
 def test_default_arg():
@@ -307,14 +307,14 @@ def test_call_error_message():
     try:
         len()
     except TypeError as e:
-        assert "len() takes exactly 1 argument (0 given)" in e.message
+        assert "len() takes exactly 1 argument (0 given)" in str(e)
     else:
         assert 0, "did not raise"
 
     try:
         len(1, 2)
     except TypeError as e:
-        assert "len() takes exactly 1 argument (2 given)" in e.message
+        assert "len() takes exactly 1 argument (2 given)" in str(e)
     else:
         assert 0, "did not raise"
 

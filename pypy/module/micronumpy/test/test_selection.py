@@ -221,14 +221,14 @@ class AppTestSorting(BaseNumpyAppTest):
             c = a.copy()
             if '__pypy__' in sys.builtin_module_names:
                 exc = raises(NotImplementedError, "c.sort(kind=kind)")
-                assert 'non-numeric types' in exc.value.message
+                assert 'non-numeric types' in str(exc.value)
             else:
                 c.sort(kind=kind)
                 assert (c == a).all(), msg
             c = b.copy()
             if '__pypy__' in sys.builtin_module_names:
                 exc = raises(NotImplementedError, "c.sort(kind=kind)")
-                assert 'non-numeric types' in exc.value.message
+                assert 'non-numeric types' in str(exc.value)
             else:
                 c.sort(kind=kind)
                 assert (c == a).all(), msg
@@ -343,9 +343,9 @@ class AppTestSorting(BaseNumpyAppTest):
         x = np.fromstring("\x00\x02\x00\x01", dtype="|S2")
         if '__pypy__' in sys.builtin_module_names:
             exc = raises(NotImplementedError, "x.argsort(kind='m')")
-            assert 'non-numeric types' in exc.value.message
+            assert 'non-numeric types' in str(exc.value)
             exc = raises(NotImplementedError, "x.argsort(kind='q')")
-            assert 'non-numeric types' in exc.value.message
+            assert 'non-numeric types' in str(exc.value)
         else:
             assert (x.argsort(kind='m') == np.array([1, 0])).all()
             assert (x.argsort(kind='q') == np.array([1, 0])).all()
@@ -357,7 +357,7 @@ class AppTestSorting(BaseNumpyAppTest):
         y = np.fromstring("\x00\x01\x00\x02", dtype="S2")
         if '__pypy__' in sys.builtin_module_names:
             exc = raises(NotImplementedError, "x.sort(kind='q')")
-            assert 'non-numeric types' in exc.value.message
+            assert 'non-numeric types' in str(exc.value)
         else:
             x.sort(kind='q')
             assert (x == y).all()
@@ -368,7 +368,7 @@ class AppTestSorting(BaseNumpyAppTest):
         x = np.array(['a'] * 32)
         if '__pypy__' in sys.builtin_module_names:
             exc = raises(NotImplementedError, "x.argsort(kind='m')")
-            assert 'non-numeric types' in exc.value.message
+            assert 'non-numeric types' in str(exc.value)
         else:
             assert (x.argsort(kind='m') == np.arange(32)).all()
 

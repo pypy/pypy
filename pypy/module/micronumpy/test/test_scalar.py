@@ -74,7 +74,7 @@ class AppTestScalar(BaseNumpyAppTest):
         import numpy as np
         assert int(np.str_('12')) == 12
         exc = raises(ValueError, "int(np.str_('abc'))")
-        assert exc.value.message.startswith('invalid literal for int()')
+        assert str(exc.value).startswith('invalid literal for int()')
         assert int(np.uint64((2<<63) - 1)) == (2<<63) - 1
         exc = raises(ValueError, "int(np.float64(np.nan))")
         assert str(exc.value) == "cannot convert float NaN to integer"
@@ -102,9 +102,9 @@ class AppTestScalar(BaseNumpyAppTest):
         assert hex(np.complex64(11-12j)) == '0xb'
         assert bin(np.int32(11)) == '0b1011'
         exc = raises(TypeError, "bin(np.float32(11.6))")
-        assert "index" in exc.value.message
+        assert "index" in str(exc.value)
         exc = raises(TypeError, "len(np.int32(11))")
-        assert "has no len" in exc.value.message
+        assert "has no len" in str(exc.value)
         assert len(np.string_('123')) == 3
 
     def test_pickle(self):
@@ -209,7 +209,7 @@ class AppTestScalar(BaseNumpyAppTest):
         assert np.int64(123) << 1 == 246
         assert type(np.int64(123) << 1) is np.int64
         exc = raises(TypeError, "np.uint64(123) >> 1")
-        assert 'not supported for the input types' in exc.value.message
+        assert 'not supported for the input types' in str(exc.value)
 
     def test_attributes(self):
         import numpy as np
