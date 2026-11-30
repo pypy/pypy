@@ -39,7 +39,7 @@ class Cache(object):
 
     def getorbuild(self, key):
         # lock-free hit: the lock is held across _build(), which may
-        # release the GIL, so blocking here while holding it can deadlock
+        # release the GIL, so blocking here while holding it can deadlock.
         # Entries are only published once _ready() has finished.
         try:
             return self.content[key]
