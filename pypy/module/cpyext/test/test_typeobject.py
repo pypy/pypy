@@ -347,6 +347,39 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         assert hash(foo.UnicodeSubtype3(u'xyz')) == hash(u'xyz')
         assert foo.UnicodeSubtype3.__hash__ is str.__hash__
 
+    def test_unbound_getset_descriptor_to_c(self):
+        # A GetSetProperty only becomes a PyGetSetDescrObject once it is bound
+        # to a class, and the class is passed in as w_userdata when a type's
+        # tp_dict is built (see dict_attach in cpyext/dictobject.py).  That
+        # step is deliberately skipped for the type dict of GetSetProperty
+        # itself, because it would recurse -- so the getset descriptors of
+        # `getset_descriptor` never get a bound pair.  Handing one of them to
+        # C then reaches getsetdescr_attach() in cpyext/typeobject.py with
+        # w_userdata still None, which hits
+        #     assert space.isinstance_w(w_userdata, space.w_type)
+        # untranslated, and segfaults translated.
+        #
+        # Nothing exotic is needed to reach them: gc.get_objects() contains
+        # them, so any extension that walks the heap trips over this.  Cython
+        # does, in tests/memoryview/memoryview_in_subclasses.pyx, whose
+        # count_memoryviews() does
+        #     [... for o in gc.get_objects()]
+        # and segfaults before reaching any memoryview.
+        mod = self.import_extension('foo', [
+            ('type_name', 'METH_O',
+             '''
+             return PyUnicode_FromString(Py_TYPE(args)->tp_name);
+             '''
+             ),
+            ])
+        # an ordinary getset descriptor, bound to int: this already works
+        assert type(int.real).__name__ == 'getset_descriptor'
+        assert mod.type_name(int.real) == 'getset_descriptor'
+        # a getset descriptor of the getset_descriptor type itself
+        unbound = type(int.real).__dict__['__name__']
+        assert type(unbound).__name__ == 'getset_descriptor'
+        assert mod.type_name(unbound) == 'getset_descriptor'
+
     def test_descriptor(self):
         module = self.import_module("foo")
         prop = module.Property()
@@ -586,6 +619,141 @@ class AppTestTypeObject(AppTestCpythonExtensionBase):
         assert repr(obj) == "<hacked repr>"
         assert before != "<hacked repr>"
 
+
+    def test_tp_new_wrapper_safety_checks(self):
+        # C.__new__(D) must make the same checks as CPython's tp_new_wrapper,
+        # so that it cannot build an object whose layout does not match D.
+        module = self.import_extension('foo_tp_new_checks', [
+            ("get_types", "METH_NOARGS",
+             '''
+                return Py_BuildValue("OOOO", (PyObject *)&Base_Type,
+                                             (PyObject *)&Sub_Type,
+                                             (PyObject *)&Other_Type,
+                                             (PyObject *)&Inherit_Type);
+             '''),
+            ("tp_new_is_inherited", "METH_NOARGS",
+             '''
+                return PyBool_FromLong(
+                    Inherit_Type.tp_new == Base_Type.tp_new);
+             '''),
+            ("get_extra_field", "METH_O",
+             '''
+                if (!PyObject_TypeCheck(args, &Sub_Type)) {
+                    PyErr_SetString(PyExc_TypeError, "need a Sub");
+                    return NULL;
+                }
+                return PyLong_FromLong(((SubObject *)args)->extra_field);
+             '''),
+            ], prologue='''
+            typedef struct {
+                PyObject ob_base;
+                int extra_field;
+            } SubObject;
+
+            static PyObject *
+            Base_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                return type->tp_alloc(type, 0);
+            }
+            static PyObject *
+            Sub_new(PyTypeObject *type, PyObject *args, PyObject *kwds) {
+                SubObject *obj = (SubObject *)type->tp_alloc(type, 0);
+                if (obj != NULL)
+                    obj->extra_field = 42;
+                return (PyObject *)obj;
+            }
+            static PyTypeObject Base_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Base", /* tp_name */
+                sizeof(PyObject),         /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            /* Sub has a bigger layout and its own tp_new, as a Cython
+               subclass of a Cython cdef class does. */
+            static PyTypeObject Sub_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Sub",  /* tp_name */
+                sizeof(SubObject),        /* tp_basicsize */
+                0,                        /* tp_itemsize */
+                0,                        /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            static PyTypeObject Other_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Other", /* tp_name */
+                sizeof(PyObject),          /* tp_basicsize */
+                0,                         /* tp_itemsize */
+                0,                         /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            /* Inherit leaves tp_new at 0: PyType_Ready() must fill it in from
+               Base, as CPython's inherit_slots() does. */
+            static PyTypeObject Inherit_Type = {
+                PyVarObject_HEAD_INIT(NULL, 0)
+                "foo_tp_new_checks.Inherit", /* tp_name */
+                sizeof(PyObject),            /* tp_basicsize */
+                0,                           /* tp_itemsize */
+                0,                           /* tp_dealloc */
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE,
+            };
+            ''', more_init='''
+            Base_Type.tp_new = Base_new;
+            if (PyType_Ready(&Base_Type) < 0) INITERROR;
+            Sub_Type.tp_base = &Base_Type;
+            Sub_Type.tp_new = Sub_new;
+            if (PyType_Ready(&Sub_Type) < 0) INITERROR;
+            Other_Type.tp_new = Base_new;
+            if (PyType_Ready(&Other_Type) < 0) INITERROR;
+            Inherit_Type.tp_base = &Base_Type;
+            if (PyType_Ready(&Inherit_Type) < 0) INITERROR;
+            ''')
+        Base, Sub, Other, Inherit = module.get_types()
+        assert module.tp_new_is_inherited()
+
+        def outcome(*args):
+            try:
+                Base.__new__(*args)
+            except Exception as e:
+                return "%s: %s" % (type(e).__name__, e)
+            return "no error"
+
+        # reported together so one run shows every check at once.  CPython
+        # additionally refuses Base.__new__(Sub), because Sub has a tp_new of
+        # its own; see the comment in tp_new_wrapper for why that one is not
+        # checked here.
+        assert [outcome(), outcome(None), outcome(Other)] == [
+            "TypeError: foo_tp_new_checks.Base.__new__(): "
+                "not enough arguments",
+            "TypeError: foo_tp_new_checks.Base.__new__(X): "
+                "X is not a type object (NoneType)",
+            "TypeError: foo_tp_new_checks.Base.__new__(foo_tp_new_checks."
+                "Other): foo_tp_new_checks.Other is not a subtype of "
+                "foo_tp_new_checks.Base",
+            ]
+        # the legitimate calls still work
+        assert type(Base.__new__(Base)) is Base
+        assert type(Sub.__new__(Sub)) is Sub
+        assert type(Base.__new__(Inherit)) is Inherit
+
+        # likewise a Python subclass, whose tp_new is a PyPy-side thunk
+        class PySub(Base):
+            pass
+        assert type(Base.__new__(PySub)) is PySub
+
+        import sys
+        if hasattr(sys, 'pypy_version_info'):
+            # Base.__new__(Sub) is the case CPython rejects as "not safe".
+            # Allowing it is bounded: the subtype check above means Sub's
+            # layout extends Base's, so Base_new's tp_alloc(Sub) allocates
+            # Sub's size and zeroes it.  Sub_new's initialiser is skipped,
+            # so extra_field reads 0 rather than garbage.
+            assert module.get_extra_field(Sub.__new__(Sub)) == 42
+            assert module.get_extra_field(Base.__new__(Sub)) == 0
 
     def test_metaclass_leaf_tp_new_mutation_excess_args(self):
         # Mimics numpy's exact DTypeMeta pattern (numpy gh _rational_tests.c):
@@ -2385,6 +2553,24 @@ class AppTestSlots(AppTestCpythonExtensionBase):
         # doesn't call tp_getattr at all, also on CPython
         raises(AttributeError, type(module.gettype1).__getattribute__,
                                module.gettype1, 'dcBA')
+        # tp_getattro shows up as __getattribute__ only.  CPython's slotdef
+        # for __getattr__/tp_getattro has a NULL wrapper, so no descriptor is
+        # added, and a failed lookup calls tp_getattro exactly once instead of
+        # calling it again through a __getattr__ fallback.
+        assert '__getattribute__' in type(module.gettype2).__dict__
+        assert '__getattr__' not in type(module.gettype2).__dict__
+        before = module.gettype2_getattro_calls()
+        raises(AttributeError, getattr, module.gettype2, 'missing')
+        assert module.gettype2_getattro_calls() - before == 1
+        # GetType3 also exposes its __getattr__ as a tp_methods entry, the way
+        # Cython does, so the descriptor is there and carries the docstring.
+        # tp_getattro still owns the protocol: it calls __getattr__ itself, and
+        # the interpreter must not call it a second time.
+        assert (type(module.gettype3).__dict__['__getattr__'].__doc__
+                == "GetType3.__getattr__ docstring")
+        before = module.gettype3_getattr_calls()
+        raises(AttributeError, getattr, module.gettype3, 'missing')
+        assert module.gettype3_getattr_calls() - before == 1
 
     def test_multiple_inheritance_tp_basicsize(self):
         module = self.import_module(name='issue2482')

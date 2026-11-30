@@ -253,6 +253,11 @@ class W_Root(object):
     def immutable_unique_id(self, space):
         return None
 
+    def is_cpyext_descr(self):
+        """True for a descriptor backed by a C function from an extension
+        module.  Overridden in pypy.module.cpyext."""
+        return False
+
     def buffer_w(self, space, flags):
         return self._buffer_w_dunder(space, flags)
 

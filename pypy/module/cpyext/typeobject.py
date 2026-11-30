@@ -219,6 +219,16 @@ def getsetdescr_attach(space, py_obj, w_obj, w_userdata=None):
     if not isinstance(w_obj, W_GetSetPropertyEx):
         assert isinstance(w_obj, GetSetProperty)
         py_getsetdef = make_GetSet(space, w_obj)
+        if w_userdata is None:
+            # Not reached via a type's tp_dict (see dict_attach), e.g. the
+            # getset descriptors of getset_descriptor itself, or one found
+            # through gc.get_objects(). Fall back to the owning class.
+            if w_obj.w_objclass is not None:
+                w_userdata = w_obj.w_objclass
+            elif w_obj.reqcls is not None:
+                w_userdata = space.gettypeobject(w_obj.reqcls.typedef)
+            else:
+                w_userdata = space.w_object
         assert space.isinstance_w(w_userdata, space.w_type)
         w_obj = W_GetSetPropertyEx(py_getsetdef, w_userdata)
         # now w_obj.getset is py_getsetdef, which was freshly allocated
@@ -433,21 +443,65 @@ def _add_operators(space, w_type, dict_w, pto, type_name):
         w_obj = wrapper_class(space, w_type, method_name, doc, func_voidp, type_name)
         dict_w[method_name] = w_obj
 
+def _tp_name(pto):
+    # CPython spells these messages with tp_name, which is dotted for a C type
+    # and bare for a Python class; make_ref() fills c_tp_name either way.
+    if pto.c_tp_name:
+        return rffi.constcharp2str(pto.c_tp_name)
+    return "?"
+
+def _fnaddr(fn):
+    # compare slots by address: reading the same C function pointer field
+    # twice does not give the same object untranslated
+    return rffi.cast(lltype.Signed, fn)
+
+def _is_c_tp_new(space, pto):
+    """True if pto's tp_new comes from C rather than from applevel code."""
+    if not pto.c_tp_new:
+        return False
+    w_type = from_ref(space, rffi.cast(PyObject, pto))
+    return isinstance(w_type, W_TypeObject) and w_type.is_cpytype()
+
 @slot_function([PyObject, PyObject, PyObject], PyObject)
 def tp_new_wrapper(space, self, w_args, w_kwds):
     self_pytype = rffi.cast(PyTypeObjectPtr, self)
     tp_new = self_pytype.c_tp_new
-
-    # Check that the user doesn't do something silly and unsafe like
-    # object.__new__(dict).  To do this, we check that the most
-    # derived base that's not a heap type is this type.
-    # XXX do it
+    type_name = _tp_name(self_pytype)
+    w_self_type = from_ref(space, self)
+    assert isinstance(w_self_type, W_TypeObject)
 
     args_w = space.fixedview(w_args)
+    if len(args_w) < 1:
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(): not enough arguments", type_name)
     w_subtype = args_w[0]
+    if not isinstance(w_subtype, W_TypeObject):
+        # without this, the cast below hands the C tp_new something that is
+        # not a type at all and it dereferences it as one
+        raise oefmt(space.w_TypeError,
+                    "%s.__new__(X): X is not a type object (%T)",
+                    type_name, w_subtype)
     w_args = space.newtuple(args_w[1:])
     subtype = rffi.cast(PyTypeObjectPtr, make_ref(space, w_subtype))
     try:
+        subtype_name = _tp_name(subtype)
+        if not w_subtype.issubtype(w_self_type):
+            raise oefmt(space.w_TypeError,
+                        "%s.__new__(%s): %s is not a subtype of %s",
+                        type_name, subtype_name, subtype_name, type_name)
+        # Check that the user doesn't do something silly and unsafe like
+        # object.__new__(dict).  To do this, we check that the most
+        # derived base that's not a heap type is this type.  CPython skips
+        # the types whose tp_new is slot_tp_new; here that means the ones
+        # defined at applevel, whose tp_new is a thunk generated per typedef.
+        # CPython also refuses C.__new__(D) when D's tp_new is a different C
+        # function ("is not safe, use D.__new__()").  Not implemented here:
+        # CPython finds the most derived base whose tp_new is a real C
+        # function by comparing against slot_tp_new, and an applevel class's
+        # tp_new is a thunk generated per typedef, so there is no single
+        # pointer to compare against.  Comparing layouts instead does not
+        # work either: cpyext shares one layout typedef between C types of
+        # different tp_basicsize.
         w_obj = generic_cpy_call(space, tp_new, subtype, w_args, w_kwds)
     finally:
         decref(space, subtype)
@@ -1112,6 +1166,8 @@ def inherit_slots(space, pto, w_base):
             pto.c_tp_init = base.c_tp_init
         if not pto.c_tp_alloc:
             pto.c_tp_alloc = base.c_tp_alloc
+        if not pto.c_tp_new:
+            pto.c_tp_new = base.c_tp_new
         # Py_TPFLAGS_HAVE_GC is inherited together with tp_traverse and
         # tp_clear, only if the subtype defines neither of them.
         if (not widen(pto.c_tp_flags) & Py_TPFLAGS_HAVE_GC and
@@ -1775,6 +1831,16 @@ def resync_slot_wrappers(space, w_type, pto):
         if inherited_unchanged:
             continue
         func_voidp = rffi.cast(rffi.VOIDP, func)
+        w_existing = w_type.dict_w.get(method_name, None)
+        if isinstance(w_existing, W_PyCWrapperObject):
+            if (w_existing.w_objclass is w_type and
+                    w_existing.get_func_to_call() == func_voidp):
+                # An extension may have attached state, so keep exactly that
+                # wrapper
+                continue
+        elif w_existing is not None:
+            # Not a slot wrapper
+            continue
         w_type.dict_w[method_name] = wrapper_class(
             space, w_type, method_name, doc, func_voidp, type_name)
 

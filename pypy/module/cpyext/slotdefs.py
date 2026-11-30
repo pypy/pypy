@@ -158,14 +158,6 @@ class wrap_getattr(W_PyCWrapperObject):
         finally:
             rffi.free_charp(name_ptr)
 
-class wrap_getattro(W_PyCWrapperObject):
-    def call(self, space, w_self, __args__):
-        self.check_args(__args__, 1)
-        func = self.get_func_to_call()
-        func_target = rffi.cast(getattrofunc, func)
-        w_name = __args__.arguments_w[0]
-        return generic_cpy_call(space, func_target, w_self, w_name)
-
 class wrap_setattr(W_PyCWrapperObject):
     def call(self, space, w_self, __args__):
         self.check_args(__args__, 2)
@@ -1039,14 +1031,15 @@ def FLSLOT(NAME, SLOT, FUNCTION, WRAPPER, DOC, FLAGS):
     else:
         wrapper = globals()[WRAPPER]
 
-    # irregular interface, because of tp_getattr/tp_getattro confusion
+    # irregular interface: tp_getattr has no __getattribute__ wrapper to go
+    # through, so expose it as __getattr__ to make attribute lookup work at
+    # all.  tp_getattro keeps CPython's NULL wrapper -- it is already exposed
+    # as __getattribute__, and adding __getattr__ as well would call the slot
+    # a second time whenever the first call raises AttributeError.
     if NAME == "__getattr__":
-        if SLOT == "tp_getattro":
-            wrapper = wrap_getattro
-        elif SLOT == "tp_getattr":
+        assert SLOT in ("tp_getattr", "tp_getattro")
+        if SLOT == "tp_getattr":
             wrapper = wrap_getattr
-        else:
-            assert False
 
     function = getattr(userslot, FUNCTION or '!missing', None)
     assert FLAGS == 0 or FLAGS == PyWrapperFlag_KEYWORDS
