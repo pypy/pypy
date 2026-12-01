@@ -229,6 +229,8 @@ def test_center():
     assert u'abc'.center(5, u'*') == u'*abc*'    # Python 2.4
     assert u'abc'.center(5, '*') == u'*abc*'     # Python 2.4
     raises(TypeError, u'abc'.center, 4, u'cba')
+    assert u'x'.center(2, u'\U0010FFFF') == u'x\U0010FFFF'
+    assert u'ab'.center(6, u'\xe9') == u'\xe9\xe9ab\xe9\xe9'
 
 def test_title():
     assert u"brown fox".title() == u"Brown Fox"
