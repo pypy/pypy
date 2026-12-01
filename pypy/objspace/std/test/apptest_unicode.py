@@ -478,6 +478,14 @@ def test_startswith_more():
     assert u'ab'.startswith(u'b', 1) is True
     assert u'abc'.startswith(u'bc', 1, 2) is False
     assert u'abc'.startswith(u'c', -1, 4) is True
+    try:
+        u'hello'.startswith([u'o'])
+    except TypeError as e:
+        msg = str(e)
+        assert 'str' in msg
+        assert 'tuple' in msg
+    else:
+        assert False, 'Expected TypeError'
 
 def test_startswith_too_large():
     assert u'ab'.startswith(u'b', 1) is True
@@ -524,6 +532,14 @@ def test_endswith_more():
     assert u'abc'.endswith(u'bc', 1) is True
     assert u'abc'.endswith(u'bc', 2) is False
     assert u'abc'.endswith(u'b', -3, -1) is True
+    try:
+        u'hello'.endswith([u'o'])
+    except TypeError as e:
+        msg = str(e)
+        assert 'str' in msg
+        assert 'tuple' in msg
+    else:
+        assert False, 'Expected TypeError'
 
 def test_endswith_tuple():
     assert not u'hello'.endswith((u'he', u'ha'))
