@@ -21,9 +21,19 @@ def test_join():
     check(', '.join([u'a']), u'a')
     check(', '.join(['a', u'b']), u'a, b')
     check(u', '.join(['a', 'b']), u'a, b')
+    check(u','.join(iter([])), u'')
     with raises(TypeError) as exc:
         u''.join([u'a', 2, 3])
     assert 'sequence item 1' in str(exc.value)
+    # unicode lists
+    check(u''.join([u'\u1234']), u'\u1234')
+    check(u''.join([u'\u1234', u'\u2345']), u'\u1234\u2345')
+    check(u'\u1234'.join([u'\u2345', u'\u3456']), u'\u2345\u1234\u3456')
+    check(u'x\u1234y'.join([u'a', u'b', u'c']), u'ax\u1234ybx\u1234yc')
+    # also checking passing a single unicode instead of a list
+    check(u''.join(u'\u1234'), u'\u1234')
+    check(u''.join(u'\u1234\u2345'), u'\u1234\u2345')
+    check(u'\u1234'.join(u'\u2345\u3456'), u'\u2345\u1234\u3456')
 
 def test_contains_ex():
     assert u'' in 'abc'
@@ -127,6 +137,26 @@ def test_split():
     raises(ValueError, u'abc'.split, u'')
     raises(ValueError, 'abc'.split, u'')
     assert u'   a b c d'.split(None, 0) == [u'a b c d']
+    assert u'a\nb\u1680c'.split() == [u'a', u'b', u'c']
+
+def test_split_nonascii():
+    assert u"\u2029".split() == []
+    assert u"ä".split() == [u'ä']
+    assert u"ä".split(u"ä", 1) == [u'', u'']
+    assert u"\u2029".split(u"\u2029", 1) == [u'', u'']
+    assert u"ää".split(u"ä", 2) == [u'', u'', u'']
+    assert u"\u2029äöú\u2029".split() == [u'äöú']
+    assert u"a b c".split() == [u'a',u'b',u'c']
+    assert u'thús ús the splút fúnction'.split() == [u'thús', u'ús', u'the', u'splút', u'fúnction']
+    assert u'äö|ö|ß|ë'.split(u'|') == [u'äö', u'ö', u'ß', u'ë']
+    assert u'äö|ö|ß|ë'.split(u'|', 2) == [u'äö', u'ö', u'ß|ë']
+    assert u'a\u2029b\u2029c\u2029d'.split(None, 1) == [u'a', u'b\u2029c\u2029d']
+    assert u'a\u2029b\u2029c\u2029d'.split(None, 2) == [u'a', u'b', u'c\u2029d']
+    assert u'a\u2029b\u2029c\u2029d'.split(None, 3) == [u'a', u'b', u'c', u'd']
+    assert u'a\u2029b\u2029c\u2029d'.split(None, 4) == [u'a', u'b', u'c', u'd']
+    assert u'a\u2029b\u2029c\u2029d'.split(None, 0) == [u'a\u2029b\u2029c\u2029d']
+    assert u'a\u2029 b \u2029c \u2029d'.split(None, 2) == [u'a', u'b', u'c \u2029d']
+    assert u'   ä ú c d'.split(None, 0) == [u'ä ú c d']
     assert u'a\nb\u1680c'.split() == [u'a', u'b', u'c']
 
 def test_rsplit():
@@ -353,6 +383,7 @@ def test_strip():
     assert str(exc.value) == 'rstrip arg must be None, unicode or str'
     exc = raises(TypeError, s.lstrip, buffer(' '))
     assert str(exc.value) == 'lstrip arg must be None, unicode or str'
+    raises(TypeError, s.strip, bytearray('a'))
 
 def test_strip_nonascii():
     s = u" ä b "
@@ -438,6 +469,7 @@ def test_startswith():
     assert u'\u1234\u5678\u4321'.startswith(u'\u1234') is True
     assert u'\u1234\u5678\u4321'.startswith(u'\u1234\u4321') is False
     assert u'\u1234'.startswith(u'', 1, 0) is True
+    assert u'\u1234'.startswith(u'') is True
 
 def test_startswith_more():
     assert u'ab'.startswith(u'a', 0) is True
@@ -624,6 +656,16 @@ def test_codecs_utf8():
     assert unicode('\xf0\xa3\x91\x96', 'utf-8') == u'\U00023456' 
     assert unicode('\xf0\x90\x80\x82', 'utf-8') == u'\U00010002' 
     assert unicode('\xe2\x82\xac', 'utf-8') == u'\u20ac' 
+    # Invalid Continuation Bytes, EOF
+    raises(UnicodeDecodeError, '\xc4\x00'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xe2\x82'.decode, 'utf-8')
+    # Non-Canonical Forms
+    raises(UnicodeDecodeError, '\xc0\x80'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xc1\xbf'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xe0\x9f\xbf'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xf0\x8f\x8f\x84'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xf5\x80\x81\x82'.decode, 'utf-8')
+    raises(UnicodeDecodeError, '\xf4\x90\x80\x80'.decode, 'utf-8')
 
 def test_repr_bug():
     assert (repr(u'\U00090418\u027d\U000582b9\u54c3\U000fcb6e') == 
@@ -682,6 +724,34 @@ def test_mul():
             assert u[j+1] == u'2'
             assert u[j+2] == u'3'
         assert u'123' * i == i * u'123'
+
+def test_unicode_of_subclass_overriding_len():
+    # unicode() of a subtype copies the characters it holds; __len__ must not be
+    # consulted, or the result's length disagrees with its own data
+    class Ten(unicode):
+        def __len__(self):
+            return 10
+
+    class Two(unicode):
+        def __len__(self):
+            return 2
+
+    assert len(Ten(u'abcdef')) == 10
+    assert unicode.__len__(Ten(u'abcdef')) == 6
+
+    assert len(unicode(Ten(u'abcedf'))) == 6
+    assert len(unicode(Two(u'abcedf'))) == 6
+
+def test_unicode_of_subclass_does_not_call_len():
+    # untranslated, newtext() recomputes the length, hiding a wrong value;
+    # the call to __len__ itself is what is observable
+    class S(unicode):
+        def __len__(self):
+            raise ValueError('__len__ must not be consulted')
+
+    s = unicode(S(u'abcdef'))
+    assert type(s) is unicode
+    assert s == u'abcdef'
 
 def test_index():
     assert u"rrarrrrrrrrra".index(u'a', 4, None) == 12
@@ -978,6 +1048,17 @@ def test_format_repeat():
     # raises UnicodeEncodeError, like CPython does
     raises(UnicodeEncodeError, format, 123, u"\u2007<5")
 
+def test_formatting_not_tuple():
+    class mydict(dict):
+        pass
+    assert u'xxx' % mydict() == u'xxx'
+    assert u'xxx' % bytearray() == u'xxx'   # considered as a mapping(!)
+    assert u'xxx' % [] == u'xxx'       # [] considered as a mapping(!)
+    with raises(TypeError):
+        u'xxx' % u'foo'
+    with raises(TypeError):
+        u'xxx' % 53
+
 def test_formatting_char():
     for num in range(0x80,0x100):
         uchar = unichr(num)
@@ -1042,6 +1123,9 @@ def test_unicode_subclass():
 
     assert u'%s' % S(u'mar\xe7') == u'mar\xe7'
 
+def test_format_new():
+    assert u'0{0}1{b}2'.format(u'A', b=u'B') == u'0A1B2'
+
 def test_isdecimal():
     assert u'0'.isdecimal()
     assert not u''.isdecimal()
@@ -1081,6 +1165,9 @@ def test_encoding_and_errors_cant_be_none():
         unicode('', encoding=None)
     with raises(TypeError):
         u"".encode("utf-8", None)
+
+def test_encode_wrong_errors():
+    assert u''.encode(errors='some_wrong_name') == ''
 
 def test_unicode_constructor_misc():
     x = u'foo'
