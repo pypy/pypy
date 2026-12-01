@@ -47,7 +47,7 @@ like that.
 
 import sys
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT, maxint, is_valid_int, r_uint, intmask
-from rpython.rlib.objectmodel import we_are_translated, always_inline
+from rpython.rlib.objectmodel import we_are_translated, always_inline, specialize
 from rpython.rtyper.lltypesystem import lltype
 from rpython.rtyper.lltypesystem.lloperation import llop
 from rpython.jit.metainterp.resoperation import rop, ResOperation
@@ -800,14 +800,7 @@ class IntBound(AbstractInfo):
 
     @always_inline
     def _tnum_intersect(self, other_tvalue, other_tmask):
-        union_val = self.tvalue | other_tvalue
-        either_known = self.tmask & other_tmask
-        both_known = self.tmask | other_tmask
-        unmasked_self = unmask_zero(self.tvalue, both_known)
-        unmasked_other = unmask_zero(other_tvalue, both_known)
-        tvalue = unmask_zero(union_val, either_known)
-        valid = unmasked_self == unmasked_other
-        return tvalue, either_known, valid
+        return tnum_intersect(self.tvalue, self.tmask, other_tvalue, other_tmask)
 
     def intersect_const(self, lower, upper, do_shrinking=True):
         """
@@ -855,13 +848,7 @@ class IntBound(AbstractInfo):
 
     @always_inline
     def _tnum_add(self, other):
-        sum_values = self.tvalue + other.tvalue
-        sum_masks = self.tmask + other.tmask
-        all_carries = sum_values + sum_masks
-        val_carries = all_carries ^ sum_values
-        tmask = self.tmask | other.tmask | val_carries
-        tvalue = unmask_zero(sum_values, tmask)
-        return tvalue, tmask
+        return tnum_add(self.tvalue, self.tmask, other.tvalue, other.tmask)
 
     def add_bound_cannot_overflow(self, other):
         """ returns True if self + other can never overflow """
@@ -940,15 +927,45 @@ class IntBound(AbstractInfo):
         result.
         (Does not mutate `self`.)
         """
+        tvalue, tmask = self._tnum_mul(other)
         try:
             vals = (ovfcheck(self.upper * other.upper),
                     ovfcheck(self.upper * other.lower),
                     ovfcheck(self.lower * other.upper),
                     ovfcheck(self.lower * other.lower))
-            return IntBound(min4(vals), max4(vals))
         except OverflowError:
-            return IntBound.unbounded()
+            return IntBound.from_knownbits(tvalue, tmask)
+        return IntBound(min4(vals), max4(vals), tvalue, tmask)
     mul_bound_no_overflow = mul_bound # can be improved
+
+    def _tnum_mul(self, other):
+        av, am = self.tvalue, self.tmask
+        bv, bm = other.tvalue, other.tmask
+        if am == 0:
+            if bm == 0:
+                return av * bv, r_uint(0)
+            # Shift the constant so each partial addend has exact bits.
+            av, am, bv, bm = bv, bm, av, am
+        if am == r_uint(-1) and bm == 0 and bv & 1:
+            # Multiplication by an odd constant permutes all machine words, so
+            # if we don't know anything about the bits of a, we can't learn
+            # anything either.
+            return TNUM_UNKNOWN
+        value = mask = r_uint(0)
+        while (av or am) and (bv or bm):
+            if av & 1:
+                value, mask = tnum_add(value, mask, bv, bm)
+            elif am & 1:
+                # Either skip this addend or add it to the current sum.
+                added_value, added_mask = tnum_add(value, mask, bv, bm)
+                value, mask = tnum_join(value, mask, added_value, added_mask)
+            if mask == r_uint(-1):
+                break
+            av >>= 1
+            am >>= 1
+            bv <<= 1
+            bm <<= 1
+        return value, mask
 
     def mul_bound_cannot_overflow(self, other):
         try:
@@ -960,17 +977,36 @@ class IntBound(AbstractInfo):
             return False
         return True
 
+    def _tnum_square(self):
+        value, mask = self._tnum_mul(self)
+        p = lowest_set_bit_only(self.tvalue | self.tmask)
+        # Write x = p*u. Bit 1 of u*u is zero, and for odd u bit 2
+        # is also zero. Multiplying the masks by p*p shifts those facts
+        # to their positions in x*x, discarding bits beyond the word.
+        square_bit = p * p
+        zeros = square_bit << 1
+        if self.tvalue & p:
+            zeros |= square_bit << 2
+        value, mask, valid = tnum_intersect(value, mask, r_uint(0), ~zeros)
+        assert valid
+        return value, mask
+
     def square_bound_no_overflow(self):
-        """
-        returns the bound of self**2, if no overflow occurred.
-        """
+        """Return the bound of self**2 if no overflow occurred."""
+        tvalue, tmask = self._tnum_square()
         val0 = saturating_mul(self.lower, self.lower) # self.lower**2, or MAXINT
         val1 = saturating_mul(self.upper, self.upper) # self.upper**2, or MAXINT
         lower = min(val0, val1)
         upper = max(val0, val1)
         if not same_sign(self.upper, self.lower): # 0 is contained in the range
             lower = 0
-        return IntBound(lower, upper)
+        try:
+            return IntBound(lower, upper, tvalue, tmask)
+        except InvalidLoop:
+            # Every possible square overflowed. INT_MUL_OVF may be followed
+            # by GUARD_OVERFLOW, in which case the result box is unused.
+            assert upper == MAXINT
+            return IntBound(lower, upper)
 
     def py_div_bound(self, other):
         """
@@ -997,6 +1033,11 @@ class IntBound(AbstractInfo):
                 pass
         return IntBound.unbounded()
 
+    def mod_is_dividend(self, other):
+        # In either range the Python floor quotient is zero.
+        return ((self.known_nonnegative() and self.known_lt(other)) or
+                (self.known_le_const(0) and self.known_gt(other)))
+
     def mod_bound(self, other):
         """
         Calculates the mod of this abstract
@@ -1004,9 +1045,10 @@ class IntBound(AbstractInfo):
         integer and returns the result.
         (Does not mutate `self`.)
         """
-        r = IntBound.unbounded()
         if other.is_constant() and other.get_constant_int() == 0:
             return IntBound.unbounded()
+        if self.mod_is_dividend(other):
+            return self.clone()
         # with Python's modulo:  0 <= (x % pos) < pos
         #                        neg < (x % neg) <= 0
         # see test_prove_mod_bound_logic
@@ -1018,7 +1060,44 @@ class IntBound(AbstractInfo):
             lower = other.lower + 1
         else:
             lower = 0
-        return IntBound(lower, upper)
+        # For x >= 0, a positive divisor gives x % y <= x and a negative
+        # divisor gives x % y <= 0. Symmetrically, x <= 0 gives x % y >= x.
+        if self.known_nonnegative():
+            upper = min(upper, self.upper)
+        if self.known_le_const(0):
+            lower = max(lower, self.lower)
+        tvalue, tmask = self._tnum_mod(other)
+        return IntBound(lower, upper, tvalue, tmask)
+
+    def _tnum_mod(self, other):
+        # x % y = x - (x // y) * y, so each guaranteed trailing zero
+        # of y leaves the corresponding low bit of x unchanged.
+        lowbits = lowest_set_bit_only(other.tvalue | other.tmask) - 1
+        return self.tvalue & lowbits, self.tmask | ~lowbits
+
+    @specialize.arg(2)
+    def _tnum_variable_shift(self, other, shift):
+        if other.lower < 0:
+            return TNUM_UNKNOWN
+
+        # Seed with the largest feasible count. All oversized counts give
+        # the same result, so LONG_BIT represents them all.
+        stop = LONG_BIT
+        if other.upper < LONG_BIT:
+            stop = other._get_maximum_signed_by_knownbits_atmost(other.upper)
+            value, mask = getattr(self, shift)(stop)
+        elif shift == '_tnum_rshift':
+            value, mask = self._tnum_rshift(LONG_BIT - 1)
+        else:
+            value, mask = TNUM_KNOWN_ZERO
+
+        for count in range(other.lower, stop):
+            if other.contains(count):
+                shifted_value, shifted_mask = getattr(self, shift)(count)
+                value, mask = tnum_join(value, mask, shifted_value, shifted_mask)
+                if mask == r_uint(-1):
+                    break
+        return value, mask
 
     def lshift_bound(self, other):
         """
@@ -1032,10 +1111,12 @@ class IntBound(AbstractInfo):
         if other.is_constant():
             c_other = other.get_constant_int()
             if c_other >= LONG_BIT:
-                 tvalue, tmask = TNUM_KNOWN_ZERO
+                tvalue, tmask = TNUM_KNOWN_ZERO
             elif 0 <= c_other < LONG_BIT:
                 tvalue, tmask = self._tnum_lshift(c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_lshift')
 
         if other.known_nonnegative() and other.known_lt_const(LONG_BIT):
             try:
@@ -1079,6 +1160,8 @@ class IntBound(AbstractInfo):
             elif c_other >= 0:
                 tvalue, tmask = self._tnum_rshift(c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_rshift')
 
         lower = MININT
         upper = MAXINT
@@ -1134,6 +1217,8 @@ class IntBound(AbstractInfo):
                     upper = intmask(r_uint(self.upper) >> c_other)
                     lower = intmask(r_uint(self.lower) >> c_other)
             # else: bits are unknown because arguments invalid
+        else:
+            tvalue, tmask = self._tnum_variable_shift(other, '_tnum_urshift')
         return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline
@@ -1199,6 +1284,13 @@ class IntBound(AbstractInfo):
         xor_vals = self.tvalue ^ other.tvalue
         union_masks = self.tmask | other.tmask
         return unmask_zero(xor_vals, union_masks), union_masks
+
+    def force_ge_zero_bound(self):
+        """Return a bound for max(self, 0)."""
+        if self.known_nonnegative():
+            return self.clone()
+        tvalue, tmask = tnum_join(self.tvalue, self.tmask, r_uint(0), r_uint(0))
+        return IntBound(0, max(0, self.upper), tvalue, tmask)
 
     def neg_bound(self):
         """
@@ -1621,6 +1713,42 @@ class IntBound(AbstractInfo):
         results.reverse()
         return "".join(results)
 
+
+def inverse_odd_word(c):
+    """Return the signed word d such that c*d == 1 modulo 2**LONG_BIT."""
+    a = r_uint(c)
+    assert a & 1
+    # Newton's method for the reciprocal, starting with the inverse modulo 2.
+    # See Dumas, section 3.2, equation (3): https://arxiv.org/pdf/1209.6626#page=3
+    inv = r_uint(1)
+    bits = 1
+    while bits < LONG_BIT:
+        # This squares the error 1 - a*inv, doubling the correct low bits.
+        inv *= 2 - a * inv
+        bits *= 2
+    return intmask(inv)
+
+
+@always_inline
+def tnum_add(value1, mask1, value2, mask2):
+    sum_values = value1 + value2
+    sum_masks = mask1 + mask2
+    all_carries = sum_values + sum_masks
+    val_carries = all_carries ^ sum_values
+    mask = mask1 | mask2 | val_carries
+    return unmask_zero(sum_values, mask), mask
+
+@always_inline
+def tnum_join(value1, mask1, value2, mask2):
+    return value1 & value2, mask1 | mask2 | (value1 ^ value2)
+
+@always_inline
+def tnum_intersect(value1, mask1, value2, mask2):
+    both_unknown = mask1 & mask2
+    either_unknown = mask1 | mask2
+    value = unmask_zero(value1 | value2, both_unknown)
+    valid = unmask_zero(value1, either_unknown) == unmask_zero(value2, either_unknown)
+    return value, both_unknown, valid
 
 def flip_msb(val_uint):
     return val_uint ^ r_uint(MININT)
