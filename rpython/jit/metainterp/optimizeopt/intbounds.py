@@ -1,6 +1,6 @@
 from rpython.jit.metainterp.history import ConstInt
 from rpython.jit.metainterp.optimize import InvalidLoop
-from rpython.jit.metainterp.optimizeopt.intutils import IntBound
+from rpython.jit.metainterp.optimizeopt.intutils import IntBound, inverse_odd_word
 from rpython.jit.metainterp.optimizeopt.optimizer import (Optimization, CONST_1,
     CONST_0, PASS_OP_ON, OptimizationResult)
 from rpython.jit.metainterp.optimizeopt.util import (
@@ -308,12 +308,17 @@ class OptIntBounds(Optimization):
         r.intersect(resbound)
 
     def optimize_INT_MUL_OVF(self, op):
-        b0 = self.getintbound(op.getarg(0))
-        b1 = self.getintbound(op.getarg(1))
+        arg0 = get_box_replacement(op.getarg(0))
+        arg1 = get_box_replacement(op.getarg(1))
+        b0 = self.getintbound(arg0)
+        b1 = self.getintbound(arg1)
         if b0.mul_bound_cannot_overflow(b1):
             # this case also takes care of multiplication with 0 and 1
             op = self.replace_op_with(op, rop.INT_MUL)
-            return self.optimizer.send_extra_operation(op)
+            self.optimizer.send_extra_operation(op)
+            if arg0 is arg1:
+                self.getintbound(op).intersect(b0.square_bound_no_overflow())
+            return
         return self.emit(op)
 
     def postprocess_INT_MUL_OVF(self, op):
@@ -382,11 +387,8 @@ class OptIntBounds(Optimization):
         bres.intersect_const(start, stop - 1)
 
     def postprocess_INT_FORCE_GE_ZERO(self, op):
-        b = self.getintbound(op)
-        b.make_ge_const(0)
         b1 = self.getintbound(op.getarg(0))
-        if b1.upper >= 0:
-            b.make_le(b1)
+        self.getintbound(op).intersect(b1.force_ge_zero_bound())
 
     def postprocess_INT_INVERT(self, op):
         b = self.getintbound(op.getarg(0))
@@ -639,25 +641,35 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(op.getarg(1))
 
     def propagate_bounds_INT_MUL(self, op):
-        b1 = self.getintbound(op.getarg(0))
-        b2 = self.getintbound(op.getarg(1))
-        if op.opnum != rop.INT_MUL_OVF and not b1.mul_bound_cannot_overflow(b2):
-            # we can only do divide if the operation didn't overflow
-            return
+        arg1, arg2 = op.getarg(0), op.getarg(1)
+        b1, b2 = self.getintbound(arg1), self.getintbound(arg2)
+        if b1.is_constant() and not b2.is_constant():
+            arg1, arg2 = arg2, arg1
+            b1, b2 = b2, b1
         r = self.getintbound(op)
-        b = r.py_div_bound(b2)
-        if b1.intersect(b):
-            self.propagate_bounds_backward(op.getarg(0))
-        b = r.py_div_bound(b1)
-        if b2.intersect(b):
-            self.propagate_bounds_backward(op.getarg(1))
+        b1_changed = False
+        if b2.is_constant() and not r.is_unbounded():
+            c = b2.get_constant_int()
+            if c & 1:
+                inverse = IntBound.from_constant(inverse_odd_word(c))
+                # For every concrete product p = c*x, inverse_odd_word(c)*p == x
+                # in word arithmetic (see test_prove_inverse_odd_word_logic).
+                # Since r contains p, soundness of mul_bound ensures that
+                # r.mul_bound(inverse) contains x.
+                b1_changed = b1.intersect(r.mul_bound(inverse))
+        can_divide = op.opnum == rop.INT_MUL_OVF or b1.mul_bound_cannot_overflow(b2)
+        if can_divide:
+            b1_changed |= b1.intersect(r.py_div_bound(b2))
+        if b1_changed:
+            self.propagate_bounds_backward(arg1)
+        if can_divide and b2.intersect(r.py_div_bound(b1)):
+            self.propagate_bounds_backward(arg2)
 
     def propagate_bounds_INT_LSHIFT(self, op):
         b1 = self.getintbound(op.getarg(0))
         b2 = self.getintbound(op.getarg(1))
-        if not b1.lshift_bound_cannot_overflow(b2):
-            return
         r = self.getintbound(op)
+        # The backward transfer leaves shifted-out input bits unknown.
         b = r.lshift_bound_backwards(b2)
         if b1.intersect(b):
             self.propagate_bounds_backward(op.getarg(0))
