@@ -478,7 +478,7 @@ def make_formatter_subclass(do_unicode):
                 if not do_unicode:
                     raise NeedUnicodeFormattingError
                 ustr = space.utf8_w(w_value)
-                if space.len_w(w_value) != 1:
+                if rutf8.codepoints_in_utf8(ustr) != 1:
                     raise oefmt(space.w_TypeError, "%c requires int or unichar")
                 self.std_wp(ustr, False)
             else:

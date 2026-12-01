@@ -746,6 +746,18 @@ def test_unicode_of_subclass_overriding_len():
     assert len(unicode(Ten(u'abcedf'))) == 6
     assert len(unicode(Two(u'abcedf'))) == 6
 
+def test_subclass_overriding_len_as_argument():
+    # these all check the length of a unicode argument; a __len__ override
+    # must not be what they measure
+    class S(unicode):
+        def __len__(self):
+            return 10
+
+    assert u'ab'.center(6, S(u'x')) == u'xxabxx'
+    assert u'ab'.ljust(6, S(u'x')) == u'abxxxx'
+    assert u'ab'.rjust(6, S(u'x')) == u'xxxxab'
+    assert u'%c' % S(u'a') == u'a'
+
 def test_unicode_of_subclass_does_not_call_len():
     # untranslated, newtext() recomputes the length, hiding a wrong value;
     # the call to __len__ itself is what is observable
