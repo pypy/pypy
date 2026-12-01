@@ -980,6 +980,9 @@ def test_unicode_conversion_with__str__():
     assert s == u'\u1234'
 
 def test_formatting_unicode__str__():
+    assert u'%.2s' % u"a\xe9\u20ac" == u'a\xe9'
+    assert u'%5s|' % u'\xe9' == u'    \xe9|'
+    assert u'%-6.3s|' % u'\xe9\xe9\xe9\xe9' == u'\xe9\xe9\xe9   |'
     class A:
         def __init__(self, num):
             self.num = num
