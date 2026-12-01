@@ -135,6 +135,8 @@ Bugfixes
   (:issue:`5773`, :issue:`5798`)
 - Windows: speed up GIL handoffs between threads (:issue:`5797`)
 - Mark the blackhole interpreter chain as "stack-critical" code (:issue:`5761`)
+- Fix forked JIT execution on threads on macos-arm64 by making the page counter
+  a thread-local symbol
 
 Speedups and enhancements
 ~~~~~~~~~~~~~~~~~~~~~~~~~
