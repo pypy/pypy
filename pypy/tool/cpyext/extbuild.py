@@ -211,14 +211,7 @@ def _make_capturing_spawn(orig_spawn):
             os.dup2(tmp.fileno(), 1)
             os.dup2(tmp.fileno(), 2)
             try:
-                if sys.platform == 'darwin':
-                    # tell a crash in cc apart from one in the forked host
-                    orig_spawn(['/bin/sh', '-c',
-                        '"$@"; rc=$?; [ $rc -gt 128 ] && '
-                        'echo "sh: cc died, status $rc" >&2; exit $rc',
-                        'sh'] + list(cmd))
-                else:
-                    orig_spawn(cmd)
+                orig_spawn(cmd)
             finally:
                 os.dup2(saved[0], 1)
                 os.dup2(saved[1], 2)
