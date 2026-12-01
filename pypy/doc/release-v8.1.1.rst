@@ -3,7 +3,7 @@ PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-XX-XX
 ===============================================================
 
 ..
-  updated to 14f890fb3f7f82b3308174198fcf28844cbe011b
+  updated to 1ae97a1784f
 
 .. note::
    This is a pre-release announcement. When the release actually happens, it
@@ -20,7 +20,7 @@ vestiges of RPython unicode from the interpreter, allowing us to simplify
 RPython. This becomes important as the long-term effort to make RPython
 compatible with python3 (rpython3_ )has move forward.
 
-The release includes three different interpreters:
+The release includes two different interpreters:
 
 - PyPy2.7, supporting the syntax and the features of
   Python 2.7 including the stdlib for CPython 2.7.18+ (the ``+`` is for
@@ -29,7 +29,7 @@ The release includes three different interpreters:
 - PyPy3.12, supporting the syntax and features of Python 3.12, including the
   stdlib for CPython 3.12.16.
 
-The interpreters are based on much the same codebase, thus the triple
+The interpreters are based on much the same codebase, thus the double
 release.
 
 We recommend updating. You can find links to download the releases here:
@@ -134,6 +134,7 @@ Bugfixes
 - rsre: apply the zero-width protection of MIN_UNTIL to backtracked items
   (:issue:`5773`, :issue:`5798`)
 - Windows: speed up GIL handoffs between threads (:issue:`5797`)
+- Mark the blackhole interpreter chain as "stack-critical" code (:issue:`5761`)
 
 Speedups and enhancements
 ~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -146,6 +147,7 @@ Speedups and enhancements
   overflow checks (:issue:`5633`)
 - ruleopt IntBounds method contracts (:issue:`5732`)
 - port the integer comparison optimizations to the rule DSL (:issue:`5722`)
+- jit: improve intbound arithmetic (:issue:`5832`)
 
 Python 3.12
 -----------
