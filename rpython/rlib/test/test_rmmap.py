@@ -598,3 +598,60 @@ def test_compile_alloc_free():
 
     fn = compile(test_alloc_free, [], gcpolicy='boehm')
     fn()
+
+@pytest.mark.skipif("sys.platform != 'darwin' or __import__('platform').machine() != 'arm64'")
+def test_compile_jit_writing_per_thread():
+    # A enters, B enters, A leaves, B leaves: with a process-wide count
+    # A's leave does not toggle, so A is left unable to execute JIT code
+    from rpython.translator.c.test.test_genc import compile
+    from rpython.translator.tool.cbuild import ExternalCompilationInfo
+    from rpython.rlib import rthread
+    from rpython.rlib.rmmap import (enter_assembler_writing,
+                                    leave_assembler_writing)
+    FUNC = lltype.Ptr(lltype.FuncType([], lltype.Signed))
+    icache_invalidate = rffi.llexternal('sys_icache_invalidate',
+        [rffi.VOIDP, rffi.SIZE_T], lltype.Void, _nowrapper=True,
+        compilation_info=ExternalCompilationInfo(
+            includes=['libkern/OSCacheControl.h']))
+
+    class State:
+        pass
+    state = State()
+
+    def thread_b():
+        state.go_enter.acquire(True)
+        enter_assembler_writing()
+        state.b_entered.release()
+        state.go_leave.acquire(True)
+        leave_assembler_writing()
+        state.b_done.release()
+
+    def f():
+        state.go_enter = rthread.allocate_lock()
+        state.b_entered = rthread.allocate_lock()
+        state.go_leave = rthread.allocate_lock()
+        state.b_done = rthread.allocate_lock()
+        for lock in [state.go_enter, state.b_entered,
+                     state.go_leave, state.b_done]:
+            lock.acquire(True)
+        map_size = 16384
+        data = alloc(map_size)
+        rthread.start_new_thread(thread_b, ())
+
+        enter_assembler_writing()
+        for i, word in enumerate([0xd2800540, 0xd65f03c0]):  # mov x0, #42; ret
+            for b in range(4):
+                data[i * 4 + b] = chr((word >> (8 * b)) & 0xff)
+        state.go_enter.release()
+        state.b_entered.acquire(True)
+        leave_assembler_writing()
+        state.go_leave.release()
+        state.b_done.acquire(True)
+
+        icache_invalidate(rffi.cast(rffi.VOIDP, data), rffi.cast(rffi.SIZE_T, 8))
+        res = rffi.cast(FUNC, data)()
+        free(data, map_size)
+        return res
+
+    fn = compile(f, [], gcpolicy='boehm', thread=True)
+    assert fn() == 42
