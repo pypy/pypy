@@ -1175,6 +1175,21 @@ def test_frame_clear():
     #
     raises(StopIteration, next, gen)
 
+def test_frame_clear_generator_without_handler():
+    def gen():
+        yield 1
+    g = gen()
+    g.gi_frame.clear()
+    assert next(g, "exhausted") == "exhausted"
+    def loop():
+        for i in range(3):
+            yield i
+    h = loop()
+    assert next(h) == 0
+    h.gi_frame.clear()
+    assert next(h, "exhausted") == "exhausted"
+    assert h.gi_frame is None
+
 def test_frame_clear_really():
     import sys
     def f(x):
