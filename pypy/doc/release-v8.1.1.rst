@@ -3,7 +3,7 @@ PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-XX-XX
 ===============================================================
 
 ..
-  updated to 1ae97a1784f
+  updated to 70419549acb
 
 .. note::
    This is a pre-release announcement. When the release actually happens, it
@@ -184,6 +184,7 @@ C API (cpyext)
   ``m_ml``, so the ``PyCFunction_GET_*`` macros work (:issue:`5803`)
 - ``getsetdescr_attach``: fall back to the owning class when unbound (:issue:`5803`)
 - Decrement tick counter on c-extension callbacks to allow GIL release (:issue:`5803`)
+- Route exceptions from the dispatch-entry action tick to the frame's handlers
 - testing: fix emulated GIL and untranslated GIL test in cpyext (:issue:`5803`)
 - make strides, shape on Py_Buffer be pointers to view-owned data for
   compatibility with CPython for ABI3 (:issue:`5802`)
@@ -386,6 +387,9 @@ Other bugfixes including missing compatibility
 - Sync ``builtins.__debug__`` with ``-O`` on the command line
 - Do not allow instantiating ``dict.keys``, ``values``, ``items`` except as
   subclasses
+- Fix ``_cffi_backend._offset_in_bytes`` (:issue:`5840`)
+- Finish the generator in frame.clear() even when it has no handler
+  (:issue:`5801`, :issue:`5837`)
 
 Speedups
 ~~~~~~~~
@@ -393,6 +397,10 @@ Speedups
 - Use a proxy for unicode dict keys that does not require wrapping them into
   W_Unicode objects
   (`ebf6514ecd9 <https://github.com/pypy/pypy/commit/ebf6514ecd999cee7bad99426fc90fa7c71edc0d>`__)
+- Remove old workaround to get ``CFLAGS`` from setuptools. This was causing all
+  the cffi extension modules (like ``blake2``) to compile with ``-O0``, they
+  now use ``-O2`` (:issue:`5838`)
+- Use the CPython version of blake2
 
 RPython3
 --------
