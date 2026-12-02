@@ -214,7 +214,7 @@ def _build_dependency(name, patches=[], env=None):
 
 # cffi module -> Homebrew formula that provides its headers/libraries.  On
 # macOS these are frequently keg-only (deliberately kept off the compiler's
-# default search path), so the formula's prefix is injected into CFLAGS/LDFLAGS
+# default search path), so the formula's prefix is injected into CPPFLAGS/LDFLAGS
 # for that one module's build.  Missing formulae are simply skipped.
 brew_formulae = {
     '_ssl': 'openssl@3',
@@ -288,20 +288,8 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
             env['INCLUDE'] = externals_path + r'\include;' + env.get('INCLUDE', '')
             env['LIB'] = externals_path + r'\lib;' + env.get('LIB', '')
             env['PATH'] = externals_path + r'\bin;' + env.get('PATH', '')
-    else:
-        # normally, this would be correctly added by setuptools/distutils, but
-        # we moved this for python3.8, and the ensurepip setuptools has not
-        # caught up yet. It needs at least setuptools-58.2 in ensurepip
-        status, stdout, stderr = run_subprocess(str(pypy_c), ['-c', 'from sysconfig import get_config_var as gcv; print(gcv("INCLUDEPY"))'])
-        stdout = stdout.decode('utf-8')
-        if status != 0:
-            print("stdout:")
-            print(stdout)
-            print("stderr:")
-            print(stderr.decode('utf-8'))
-            return list(cffi_build_scripts.items())
-        include_path = stdout.strip()
-        env['CFLAGS'] = ' '.join(('-fPIC', '-I' + include_path, env.get('CFLAGS', '')))
+    # Do not set CFLAGS: newer setuptools use $CFLAGS instead of the
+    # sysconfig CFLAGS, dropping -O2 (issue 5838). Use CPPFLAGS/LDFLAGS.
     if sys.platform == 'darwin':
         # reserve extra room in the Mach-O load commands so that
         # make_portable()'s later 'install_name_tool -add_rpath' can grow
@@ -351,7 +339,7 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
         # On macOS, inject the keg-only Homebrew prefix for this module's
         # library (openssl@3 for _ssl, ...) so a plain build finds it.  Applied
         # to this module's compile only, and appended so any explicit
-        # CFLAGS/LDFLAGS still take precedence.  Skipped for
+        # CPPFLAGS/LDFLAGS still take precedence.  Skipped for
         # --embed-dependencies, which links the bundled libraries instead.
         build_env = env
         if (sys.platform == 'darwin' and not embed_dependencies
@@ -359,8 +347,8 @@ def create_cffi_import_libraries(pypy_c, options, basedir, only=None,
             brew_cflags, brew_ldflags = _brew_flags(brew_formulae[key])
             if brew_cflags or brew_ldflags:
                 build_env = env.copy()
-                build_env['CFLAGS'] = ' '.join(
-                    [env.get('CFLAGS', '')] + brew_cflags).strip()
+                build_env['CPPFLAGS'] = ' '.join(
+                    [env.get('CPPFLAGS', '')] + brew_cflags).strip()
                 build_env['LDFLAGS'] = ' '.join(
                     [env.get('LDFLAGS', '')] + brew_ldflags).strip()
                 print('* adding Homebrew {} flags for {}: {}'.format(
