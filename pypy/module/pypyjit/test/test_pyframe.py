@@ -34,3 +34,44 @@ class TestJitTraceInteraction(object):
         print printed
 
         assert l == l1
+
+
+class TestDispatchEntryAction(object):
+    spaceconfig = dict(usemodules=('pypyjit',))
+
+    def test_action_on_generator_resume_is_caught(self):
+        # an action raising when dispatch() is entered must go to the
+        # frame's except handlers (test_generators.SignalAndYieldFromTest)
+        from pypy.interpreter.executioncontext import AsyncAction
+        from pypy.interpreter.error import OperationError
+        import pypy.module.pypyjit.interp_jit    # for PyFrame.dispatch
+        space = self.space
+
+        class RaiseAction(AsyncAction):
+            def perform(self, ec, frame):
+                raise OperationError(space.w_KeyboardInterrupt, space.w_None)
+        action = RaiseAction(space)
+
+        w_gen = space.appexec([], """():
+            def g2():
+                try:
+                    yield
+                except KeyboardInterrupt:
+                    return "PASSED"
+                return "FAILED"
+            def g1():
+                return (yield from g2())
+            g = g1()
+            g.send(None)
+            return g
+        """)
+        action.fire()
+        try:
+            space.call_method(w_gen, 'send', space.w_None)
+        except OperationError as e:
+            assert e.match(space, space.w_StopIteration)
+            w_value = space.getattr(e.get_w_value(space),
+                                    space.newtext('value'))
+            assert space.text_w(w_value) == "PASSED"
+        else:
+            assert False, "expected StopIteration"

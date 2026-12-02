@@ -749,8 +749,15 @@ if _DARWIN and _ARM64:
         def __init__(self):
             self.counter = 0
 
+    # untranslated: mprotect is process-wide, so the count is too
     nester = Nester()
     _untranslated_jit_chunks = []
+
+    # translated: pthread_jit_write_protect_np is per thread, so the
+    # count must be as well
+    from rpython.rlib import rthread
+    _tl_jit_writing = rthread.ThreadLocalField(lltype.Signed,
+                                               'jit_writing_nesting')
 
     def _untranslated_protect_jit_chunks(prot):
         for addr, map_size in _untranslated_jit_chunks:
@@ -759,20 +766,26 @@ if _DARWIN and _ARM64:
             assert rffi.cast(lltype.Signed, res) == 0
 
     def enter_assembler_writing():
-        if nester.counter == 0:
-            if we_are_translated():
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw()
+            if count == 0:
                 c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, 0))
-            else:
+            _tl_jit_writing.setraw(count + 1)
+        else:
+            if nester.counter == 0:
                 _untranslated_protect_jit_chunks(PROT_READ | PROT_WRITE)
-        nester.counter += 1
+            nester.counter += 1
     enter_assembler_writing._gctransformer_hint_cannot_collect_ = True
 
     def leave_assembler_writing():
-        nester.counter -= 1
-        if nester.counter == 0:
-            if we_are_translated():
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw() - 1
+            _tl_jit_writing.setraw(count)
+            if count == 0:
                 c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, 1))
-            else:
+        else:
+            nester.counter -= 1
+            if nester.counter == 0:
                 _untranslated_protect_jit_chunks(PROT_READ | PROT_EXEC)
     leave_assembler_writing._gctransformer_hint_cannot_collect_ = True
 

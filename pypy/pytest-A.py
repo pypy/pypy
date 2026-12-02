@@ -1,4 +1,2 @@
-cherrypick = ['interpreter', 'objspace/test', 'objspace/std', 'module']
+# custom test collection for the app-level testrunner
 
-interp = ['goal/pypy-c']
-test_driver = ['test_all.py', '-A']

@@ -93,7 +93,7 @@ class __extend__(PyFrame):
             # point, and their own loops tick.)
             actionflag = ec.space.actionflag
             if actionflag.decrement_ticker(TICK_COUNTER_STEP) < 0:
-                actionflag.action_dispatcher(ec, self)
+                next_instr = self.fire_actions_on_entry(next_instr, ec)
         is_being_profiled = self.get_is_being_profiled()
         try:
             while True:
@@ -110,6 +110,17 @@ class __extend__(PyFrame):
             return w_result
         except Return:
             return self.popvalue()
+
+    def fire_actions_on_entry(self, next_instr, ec):
+        # like the check in dispatch_bytecode(): an exception raised by
+        # an action (e.g. a signal handler) goes to this frame's handlers
+        self.last_instr = intmask(next_instr)
+        try:
+            ec.space.actionflag.action_dispatcher(ec, self)
+        except OperationError as operr:
+            operr.record_context(self.space, ec)
+            return self.handle_operation_error(ec, operr)
+        return r_uint(self.last_instr)
 
     def jump_absolute(self, jumpto, next_instr, ec):
         jumpto *= 2
