@@ -130,6 +130,10 @@ class AppTestRecompiler:
         cls.w_os_sep = cls.space.wrap(os.sep)
 
     def setup_method(self, meth):
+        if meth.__name__.endswith('_pin_fails'):
+            from rpython.rlib import rgc
+            self._orig_pin = rgc.pin
+            rgc.pin = lambda obj: False
         self._w_modules = self.space.appexec([], """():
             import cpyext      # ignore stuff there in the leakfinder
             import sys
@@ -137,6 +141,10 @@ class AppTestRecompiler:
         """)
 
     def teardown_method(self, meth):
+        if hasattr(self, '_orig_pin'):
+            from rpython.rlib import rgc
+            rgc.pin = self._orig_pin
+            del self._orig_pin
         if hasattr(self.space, '_cleanup_ffi'):
             for ffi in self.space._cleanup_ffi:
                 del ffi.cached_types     # try to prevent cycles
@@ -2226,3 +2234,19 @@ class AppTestRecompiler:
         """)
         assert lib.foo(_offset_in_bytes(b"foo", 0)) == ord(b"f") * 10
         assert lib.foo(_offset_in_bytes(b"foobxo", 4)) == ord(b"x") * 10
+        assert lib.foo(_offset_in_bytes(b"foo", 3)) == 0
+        raises(ValueError, _offset_in_bytes, b"foo", 4)
+        raises(ValueError, _offset_in_bytes, b"foo", -1)
+
+    def test_call_function_offset_in_bytes_pin_fails(self):
+        # the copy made when pinning fails must keep the offset (issue 5840)
+        from _cffi_backend import _offset_in_bytes
+        ffi, lib = self.prepare("""
+        int foo(char* arg);
+        """, "test_call_function_offset_in_bytes_pin_fails", """
+        int foo(char* arg) {
+            return(arg[0] * 10);
+        }
+        """)
+        assert lib.foo(_offset_in_bytes(b"foobxo", 4)) == ord(b"x") * 10
+        assert lib.foo(_offset_in_bytes(b"foo", 0)) == ord(b"f") * 10

@@ -401,7 +401,9 @@ class W_CTypePointer(W_CTypePtrBase):
                 return self.accept_str_from_offset_in_bytes(cdata, lldata,
                                                keepalives, i, w_ob.offset)
         # we failed to pin, need to make a copy
-        value = w_ob.bytes
+        offset = w_ob.offset
+        assert offset >= 0
+        value = w_ob.bytes[offset:]
         return self.accept_movable_str(cdata, value, keepalives, i)
 
 

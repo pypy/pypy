@@ -332,4 +332,7 @@ OffsetInBytes.typedef = TypeDef(
 def offset_in_bytes(space, w_bytes, offset):
     if not space.isinstance_w(w_bytes, space.w_bytes):
         raise oefmt(space.w_TypeError, "must be bytes, not %T", w_bytes)
-    return OffsetInBytes(space.bytes_w(w_bytes), offset)
+    value = space.bytes_w(w_bytes)
+    if not 0 <= offset <= len(value):
+        raise oefmt(space.w_ValueError, "offset out of range")
+    return OffsetInBytes(value, offset)
