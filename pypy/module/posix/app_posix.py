@@ -99,7 +99,7 @@ def fdopen(fd, mode='r', buffering=-1):
     try:
         posix.fstat(fd)
     except OSError as e:
-        raise OSError(e.errno, e.message)
+        raise OSError(e.errno, e.strerror)
     return _fdopen(fd, mode, buffering)
 
 def tmpfile():
