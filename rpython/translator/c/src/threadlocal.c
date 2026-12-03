@@ -225,7 +225,7 @@ void RPython_ThreadLocals_ProgramInit(void)
 
 /* in this situation, we always have one full 'struct pypy_threadlocal_s'
    available, managed by gcc. */
-__thread struct pypy_threadlocal_s pypy_threadlocal;
+RPY_TLS struct pypy_threadlocal_s pypy_threadlocal;
 
 char *_RPython_ThreadLocals_Build(void)
 {
