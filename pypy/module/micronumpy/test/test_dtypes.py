@@ -1183,11 +1183,11 @@ class AppTestRecordDtypes(BaseNumpyAppTest):
             assert e[v] == (dtype('int'), (2,))
         for v in [-3, 2]:
             exc = raises(IndexError, "e[%d]" % v)
-            assert exc.value.message == "Field index %d out of range." % v
+            assert str(exc.value) == "Field index %d out of range." % v
         exc = raises(KeyError, "e['z']")
-        assert exc.value.message == "Field named 'z' not found."
+        assert exc.value.args[0] == "Field named 'z' not found."
         exc = raises(ValueError, "e[None]")
-        assert exc.value.message == 'Field key must be an integer, string, or unicode.'
+        assert str(exc.value) == 'Field key must be an integer, string, or unicode.'
 
         dt = dtype((float, 10))
         assert dt.shape == (10,)

@@ -429,7 +429,7 @@ class AppTestAFewExtra:
                     f.close()
                 yield str(i)
         exc = raises(ValueError, f.writelines, nasty())
-        assert exc.value.message == "I/O operation on closed file"
+        assert str(exc.value) == "I/O operation on closed file"
         f.close()
 
     def test_rw_bin(self):

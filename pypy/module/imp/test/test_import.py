@@ -256,7 +256,7 @@ class AppTestImport:
         filename = pkg.a.__file__
         assert filename.endswith('.py')
         exc = raises(ImportError, __import__, filename[:-3])
-        assert exc.value.message == "Import by filename is not supported."
+        assert str(exc.value) == "Import by filename is not supported."
 
     def test_import_badcase(self):
         def missing(name):
@@ -372,10 +372,10 @@ class AppTestImport:
         ver = sys.version_info
         exc = raises(TypeError, __import__, 'encodings', None, None, [u'xxx'])
         if ver > (2, 7, 12):
-            assert 'must be str' in exc.value.message
+            assert 'must be str' in str(exc.value)
         exc = raises(TypeError, __import__, 'encodings', None, None, [123])
         if ver > (2, 7, 12):
-            assert 'must be str' in exc.value.message
+            assert 'must be str' in str(exc.value)
         # issue 2524
         raises(ImportError, __import__, 'xxxbadmodule', fromlist=[u'xx'])
         mod = __import__('collections', fromlist=[u'defaultdict'])
@@ -456,13 +456,13 @@ class AppTestImport:
         def imp():
             from pkg import relative_f
         exc = raises(ImportError, imp)
-        assert exc.value.message == "No module named pkg.imp"
+        assert str(exc.value) == "No module named pkg.imp"
 
     def test_no_relative_import_bug(self):
         def imp():
             from pkg import relative_g
         exc = raises(ImportError, imp)
-        assert exc.value.message == "No module named pkg.imp"
+        assert str(exc.value) == "No module named pkg.imp"
 
     def test_future_relative_import_level_1(self):
         from pkg import relative_c
