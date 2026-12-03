@@ -139,6 +139,7 @@ class HASH(object, metaclass=Immutable):
         self.ctx = ffi.NULL
         self.ctx = ffi.NULL
         self.name = str(name).lower()
+        self._usedforsecurity = usedforsecurity
         digest_type = py_digest_by_name(self.name,
                          Py_ht_evp if usedforsecurity else Py_ht_evp_nosecurity)
         self.digest_size = lib.EVP_MD_size(digest_type)
@@ -207,7 +208,8 @@ class HASH(object, metaclass=Immutable):
     def copy(self):
         """Return a copy of the hash object."""
         with self.lock:
-            return type(self)(self.name, copy_from=self.ctx)
+            return type(self)(self.name, copy_from=self.ctx,
+                              usedforsecurity=self._usedforsecurity)
 
     def digest(self):
         """Return the digest value as a string of binary data."""
@@ -304,7 +306,8 @@ class HMAC(HASH):
     def copy(self):
         """Return a copy of the hash object."""
         with self.lock:
-            return type(self)(self._name, copy_from=self.ctx)
+            return type(self)(self._name, copy_from=self.ctx,
+                              usedforsecurity=self._usedforsecurity)
 
 
 _algorithms = ('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512',
@@ -382,7 +385,7 @@ del _fetch_names
 # shortcut functions
 def make_new_hash(name, funcname):
     def new_hash(string=b'', usedforsecurity=True):
-        return new(name, string, usedforsecurity=True)
+        return new(name, string, usedforsecurity=usedforsecurity)
     new_hash.__name__ = funcname
     return builtinify(new_hash)
 
