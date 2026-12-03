@@ -56,7 +56,9 @@ when we do a merge::
 
 Then, we need to do the same for the ``release-pypy3*`` branch(es)
 
-To change the version, you need to edit some files:
+To change the version, you need to edit some files.  Bumping the major/minor
+version numbers has implications for packages, so make sure you mean it if you
+increment those:
 
   - ``module/sys/version.py``: the ``PYPY_VERSION`` should be something like
     ``(7, 3, 10, "final", 0)`` or ``(7, 3, 9, "candidate", 2)`` for rc2.
@@ -82,11 +84,6 @@ Other steps
 -----------
 
 * Make sure the RPython builds on the buildbot pass with no failures
-
-* Maybe bump the SOABI number in module/imp/importing. This has many
-  implications, so make sure the PyPy community agrees to the change.
-  Wheels will use the major.minor release numbers in the name, so bump
-  them if there is an incompatible change to cpyext.
 
 * Make sure the binary-testing_ CI is clean, or that the failures are understood.
 
@@ -150,9 +147,8 @@ Other steps
 
   * add a tag on the codespeed web site that corresponds to pypy release
   * revise versioning at https://readthedocs.org/projects/pypy
-  * suggest updates to multibuild_ and cibuildwheel_
+  * suggest updates to cibuildwheel_
 
-.. _multibuild: https://github.com/matthew-brett/multibuild
 .. _cibuildwheel: https://github.com/joerick/cibuildwheel
 .. _binary-testing: https://github.com/pypy/binary-testing/actions
 .. _pypy.org: https://github.com/pypy/pypy.org
