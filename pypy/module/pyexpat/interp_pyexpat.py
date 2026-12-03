@@ -893,19 +893,18 @@ information passed to the ExternalEntityRefHandler."""
         w_colno = newint64(space, XML_GetCurrentColumnNumber64(self.itself))
         msg = "%s: line %s, column %s" % (err, space.text_w(space.str(w_lineno)),
                                           space.text_w(space.str(w_colno)))
+        return self.set_error_msg(space, msg, code, w_lineno, w_colno)
+
+    def set_error_msg(self, space, msg, code=0, w_lineno=None, w_colno=None):
+        if w_lineno is None:
+            w_lineno = space.newint(0)
+        if w_colno is None:
+            w_colno = space.newint(0)
         w_errorcls = space.fromcache(Cache).w_error
         w_error = space.call_function(w_errorcls, space.newtext(msg))
         space.setattr(w_error, space.newtext("code"), space.newint(code))
         space.setattr(w_error, space.newtext("offset"), w_colno)
         space.setattr(w_error, space.newtext("lineno"), w_lineno)
-        return OperationError(w_errorcls, w_error)
-
-    def set_error_msg(self, space, msg):
-        w_errorcls = space.fromcache(Cache).w_error
-        w_error = space.call_function(w_errorcls, space.newtext(msg))
-        space.setattr(w_error, space.newtext("code"), space.newint(0))
-        space.setattr(w_error, space.newtext("offset"), space.newint(0))
-        space.setattr(w_error, space.newtext("lineno"), space.newint(0))
         return OperationError(w_errorcls, w_error)
 
     def descr_ErrorCode(self, space):
