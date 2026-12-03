@@ -306,13 +306,14 @@ class PyFrame(W_Root):
         w_yf = self.w_yielding_from
         if w_yf is not None:
             self.w_yielding_from = None
+            from pypy.interpreter.pyopcode import EXIT_YIELD
             try:
-                self.next_yield_from(w_yf, w_arg_or_err)
+                if self.next_yield_from(w_yf, w_arg_or_err):
+                    return EXIT_YIELD
             except OperationError as operr:
                 operr.record_context(space, space.getexecutioncontext())
                 return self.handle_generator_error(operr)
-            # Normal case: the call above raises Yield.
-            # We reach this point if the iterable is exhausted.
+            # the iterable is exhausted
             last_instr = jit.promote(self.last_instr)
             assert last_instr & 1 == 0
             assert last_instr >= 0
@@ -392,13 +393,12 @@ class PyFrame(W_Root):
             # last_instr is -1.  After a generator suspends it points to
             # the YIELD_VALUE/YIELD_FROM instruction.
             try:
-                try:
-                    if w_arg_or_err is None:
-                        assert self.last_instr == -1
-                        next_instr = r_uint(0)
-                    else:
-                        next_instr = self.resume_execute_frame(w_arg_or_err)
-                except pyopcode.Yield:
+                if w_arg_or_err is None:
+                    assert self.last_instr == -1
+                    next_instr = r_uint(0)
+                else:
+                    next_instr = self.resume_execute_frame(w_arg_or_err)
+                if next_instr == pyopcode.EXIT_YIELD:
                     w_exitvalue = self.popvalue()
                 else:
                     w_exitvalue = self.dispatch(self.pycode, next_instr,
