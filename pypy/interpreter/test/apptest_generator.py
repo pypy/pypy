@@ -782,6 +782,22 @@ def test_delegating_throw_to_non_generator():
         "Finishing g",
     ]
 
+def test_delegating_throw_to_non_generator_args():
+    class It:
+        def __iter__(self):
+            return self
+        def __next__(self):
+            return 1
+        def throw(self, *args):
+            return args
+    def g():
+        yield from It()
+    gi = g()
+    next(gi)
+    exc = ValueError()
+    # call one-arg it.throw(exc), not the deprecated 3-arg form (#5850)
+    assert gi.throw(exc) == (exc,)
+
 def test_broken_getattr_handling():
     """
     Test subiterator with a broken getattr implementation
