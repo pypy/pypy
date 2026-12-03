@@ -1542,6 +1542,7 @@ class __extend__(pyframe.PyFrame):
         w_function = self.peekvalue(nargs)
         w_result = self.space.call_valuestack(w_function, nargs, self, dropvalues=nargs+1)
         self.pushvalue(w_result)
+    CALL_FUNCTION._always_inline_ = True
 
     @jit.unroll_safe
     def CALL_FUNCTION_KW(self, n_arguments, next_instr):

@@ -211,8 +211,16 @@ class PyFrame(W_Root):
         else:
             return self.space.builtin
 
-    @jit.unroll_safe
     def initialize_frame_scopes(self, outer_func, code):
+        # inlined fast path: no locals dict and no cells
+        if (code.co_flags & pycode.CO_OPTIMIZED and not code.co_cellvars
+                and not code.co_freevars):
+            return
+        self._initialize_frame_scopes(outer_func, code)
+    initialize_frame_scopes._always_inline_ = True
+
+    @jit.unroll_safe
+    def _initialize_frame_scopes(self, outer_func, code):
         # regular functions always have CO_OPTIMIZED and CO_NEWLOCALS.
         # class bodies only have CO_NEWLOCALS.
         # CO_NEWLOCALS: make a locals dict unless optimized is also set

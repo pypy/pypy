@@ -828,6 +828,7 @@ class ObjSpace(object):
     def createframe(self, code, w_globals, outer_func=None):
         "Create an empty PyFrame suitable for this code object."
         return self.FrameClass(self, code, w_globals, outer_func)
+    createframe._always_inline_ = True
 
     def allocate_lock(self):
         """Return an interp-level Lock object if threads are enabled,
@@ -1309,6 +1310,7 @@ class ObjSpace(object):
         args = frame.make_arguments(nargs, w_function=w_func)
         frame.dropvalues(dropvalues)
         return self.call_args(w_func, args)
+    call_valuestack._always_inline_ = True
 
     def call_args_and_c_profile(self, frame, w_func, args):
         from pypy.interpreter.pymonitoring import should_fire_local, dispatch_code_event, w_missing, C_RETURN, C_RAISE

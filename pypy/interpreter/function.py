@@ -202,6 +202,7 @@ class Function(W_Root):
         args = frame.make_arguments(nargs, methodcall=methodcall, w_function=self)
         frame.dropvalues(dropvalues)
         return self.call_args(args)
+    funccall_valuestack._always_inline_ = True
 
     @jit.unroll_safe
     def _flat_pycall(self, code, nargs, frame, dropvalues):
@@ -213,6 +214,7 @@ class Function(W_Root):
 
         frame.dropvalues(dropvalues)
         return new_frame.run(self.name, self.qualname)
+    _flat_pycall._always_inline_ = True
 
     @jit.unroll_safe
     def _flat_pycall_defaults(self, code, nargs, frame, defs_to_load, dropvalues):
@@ -230,6 +232,7 @@ class Function(W_Root):
             i += 1
         frame.dropvalues(dropvalues)
         return new_frame.run(self.name, self.qualname)
+    _flat_pycall_defaults._always_inline_ = True
 
     def getdict(self, space):
         if self.w_func_dict is None:
