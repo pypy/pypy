@@ -770,8 +770,6 @@ information passed to the ExternalEntityRefHandler."""
         space.setattr(w_error, space.newtext("code"), space.newint(code))
         space.setattr(w_error, space.newtext("offset"), w_colno)
         space.setattr(w_error, space.newtext("lineno"), w_lineno)
-
-        self.w_error = w_error
         return OperationError(w_errorcls, w_error)
 
     def descr_ErrorCode(self, space):
