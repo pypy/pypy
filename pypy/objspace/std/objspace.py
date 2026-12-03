@@ -658,9 +658,16 @@ class StdObjSpace(ObjSpace):
     _DescrOperation_is_true = is_true
 
     def is_true(self, w_obj):
-        # a shortcut for performance
-        if type(w_obj) is W_BoolObject:
-            return bool(w_obj.intval)
+        # shortcuts for performance, like CPython's TO_BOOL specializations
+        cls = type(w_obj)
+        if cls is W_BoolObject or cls is W_IntObject:
+            return w_obj.intval != 0
+        if w_obj is self.w_None:
+            return False
+        if cls is W_ListObject:
+            return w_obj.length() != 0
+        if cls is W_UnicodeObject:
+            return w_obj._len() != 0
         return self._DescrOperation_is_true(w_obj)
 
     def getattr(self, w_obj, w_name):
@@ -785,6 +792,13 @@ class StdObjSpace(ObjSpace):
             w_obj.setitem_str(key, w_value)
         else:
             self.setitem(w_obj, self.newtext(key), w_value)
+
+    _DescrOperation_index = index
+
+    def index(self, w_obj):
+        if type(w_obj) is W_IntObject:
+            return w_obj
+        return self._DescrOperation_index(w_obj)
 
     def getindex_w(self, w_obj, w_exception, objdescr=None):
         if type(w_obj) is W_IntObject:

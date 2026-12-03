@@ -712,6 +712,10 @@ def test_len_overflow():
             return sys.maxsize + 1
     raises(OverflowError, len, X())
     raises(OverflowError, bool, X())
+    class Y(object):
+        def __len__(self):
+            return sys.maxsize
+    assert len(Y()) == sys.maxsize
 
 def test_len_underflow():
     class X(object):
@@ -719,6 +723,34 @@ def test_len_underflow():
             return -1
     raises(ValueError, len, X())
     raises(ValueError, bool, X())
+    class Y(object):
+        def __len__(self):
+            return -sys.maxsize - 10
+    raises(ValueError, len, Y())
+    raises(ValueError, bool, Y())
+
+def test_truth_fast_paths():
+    for x in 0, None, [], '', False:
+        assert not x
+    for x in 1, -1, [0], 'a', True:
+        assert x
+    class I(int):
+        def __bool__(self):
+            return False
+    assert not I(5)
+    class L(list):
+        def __len__(self):
+            return 0
+    assert not L([1])
+
+def test_ordering_same_type_reflected():
+    # same builtin type: a NotImplemented from the left method still
+    # tries the reflected one
+    assert (1 < 2, 2 <= 2, 3 > 2, 2 >= 3) == (True, True, True, False)
+    assert ('a' < 'b', [1] < [2], (1,) > ())
+    raises(TypeError, "{} < {}")
+    raises(TypeError, "object() < object()")
+    raises(TypeError, "None < None")
 
 def test_len_custom__int__():
     class X(object):
