@@ -7,7 +7,7 @@ from rpython.rlib.debug import make_sure_not_resized, check_nonneg
 from rpython.rlib.debug import ll_assert_not_none
 from rpython.rlib.jit import hint
 from rpython.rlib.objectmodel import instantiate, specialize, we_are_translated
-from rpython.rlib.objectmodel import not_rpython
+from rpython.rlib.objectmodel import not_rpython, always_inline
 from rpython.rlib.rarithmetic import intmask, r_uint, LONG_BIT
 from rpython.tool.pairtype import extendabletype
 
@@ -211,13 +211,13 @@ class PyFrame(W_Root):
         else:
             return self.space.builtin
 
+    @always_inline
     def initialize_frame_scopes(self, outer_func, code):
         # inlined fast path: no locals dict and no cells
         if (code.co_flags & pycode.CO_OPTIMIZED and not code.co_cellvars
                 and not code.co_freevars):
             return
         self._initialize_frame_scopes(outer_func, code)
-    initialize_frame_scopes._always_inline_ = True
 
     @jit.unroll_safe
     def _initialize_frame_scopes(self, outer_func, code):

@@ -6,7 +6,7 @@ from rpython.tool.uid import HUGEVAL_BYTES
 from rpython.rlib import jit, types, rutf8, rstring
 from rpython.rlib.debug import make_sure_not_resized, check_not_access_directly
 from rpython.rlib.objectmodel import (we_are_translated, newlist_hint,
-     compute_unique_id, specialize, not_rpython)
+     compute_unique_id, specialize, not_rpython, always_inline)
 from rpython.rlib.signature import signature
 from rpython.rlib.rarithmetic import r_uint, SHRT_MIN, SHRT_MAX, \
     INT_MIN, INT_MAX, UINT_MAX, USHRT_MAX
@@ -829,10 +829,10 @@ class ObjSpace(object):
             self.default_newcompiler = compiler
             return compiler
 
+    @always_inline
     def createframe(self, code, w_globals, outer_func=None):
         "Create an empty PyFrame suitable for this code object."
         return self.FrameClass(self, code, w_globals, outer_func)
-    createframe._always_inline_ = True
 
     def allocate_lock(self):
         """Return an interp-level Lock object if threads are enabled,
@@ -1274,6 +1274,7 @@ class ObjSpace(object):
         args = Arguments(self, list(args_w))
         return self.call_args(w_func, args)
 
+    @always_inline
     def call_valuestack(self, w_func, nargs, frame, dropvalues, methodcall=False):
         # methodcall is only used for better error messages in argument.py
         from pypy.interpreter.function import (
@@ -1314,7 +1315,6 @@ class ObjSpace(object):
         args = frame.make_arguments(nargs, w_function=w_func)
         frame.dropvalues(dropvalues)
         return self.call_args(w_func, args)
-    call_valuestack._always_inline_ = True
 
     def call_args_and_c_profile(self, frame, w_func, args):
         from pypy.interpreter.pymonitoring import should_fire_local, dispatch_code_event, w_missing, C_RETURN, C_RAISE

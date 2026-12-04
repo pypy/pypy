@@ -78,6 +78,8 @@ class __extend__(pyframe.PyFrame):
             if next_instr & 1:
                 return self.popvalue()
 
+    # inlined into the portal; its call there is not exception-guarded
+    @always_inline
     def handle_bytecode(self, co_code, next_instr, ec):
         try:
             next_instr = self.dispatch_bytecode(co_code, next_instr, ec)
@@ -115,8 +117,6 @@ class __extend__(pyframe.PyFrame):
                 self.space.w_RecursionError,
                 self.space.newtext("maximum recursion depth exceeded"))
         return next_instr
-    # inlined into the portal; its call there is not exception-guarded
-    handle_bytecode._always_inline_ = True
 
     def handle_asynchronous_error(self, ec, w_type, w_value=None):
         # catch asynchronous exceptions and turn them
@@ -1541,13 +1541,13 @@ class __extend__(pyframe.PyFrame):
         # 'except OperationError' branch in handle_bytecode.
         raise RaiseWithExplicitTraceback(operr, reraise_lasti)
 
+    @always_inline
     def CALL_FUNCTION(self, oparg, next_instr):
         # Only positional arguments
         nargs = oparg & 0xff
         w_function = self.peekvalue(nargs)
         w_result = self.space.call_valuestack(w_function, nargs, self, dropvalues=nargs+1)
         self.pushvalue(w_result)
-    CALL_FUNCTION._always_inline_ = True
 
     @jit.unroll_safe
     def CALL_FUNCTION_KW(self, n_arguments, next_instr):
