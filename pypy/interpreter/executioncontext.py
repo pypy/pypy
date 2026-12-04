@@ -367,6 +367,11 @@ class ExecutionContext(object):
         while frame:
             if is_being_profiled:
                 frame.getorcreatedebug().is_being_profiled = True
+            if frame.last_instr < 0:
+                # not started yet (e.g. inside its PY_START callback):
+                # nothing in progress, its first line must still fire
+                frame = self.getnextframe_nohidden(frame)
+                continue
             if seed_monitor_line:
                 lineno = frame.getcode()._get_lineno_for_pc_tracing(frame.last_instr)
                 if lineno != -1:
