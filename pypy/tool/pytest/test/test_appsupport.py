@@ -107,6 +107,35 @@ def test_apptest_raise(testdir):
         "*E*application-level*KeyError*42*",
     ])
 
+def test_internal_error_traceback_not_pruned(testdir):
+    setpypyconftest(testdir)
+    p = testdir.makepyfile("""
+        from pypy.interpreter.gateway import interp2app
+
+        def inner(space):
+            raise NotImplementedError("unique_marker")
+
+        def outer(space, w_f):
+            return space.call_function(w_f)
+
+        class AppTestInternalError:
+            def setup_class(cls):
+                space = cls.space
+                cls.w_inner = space.wrap(interp2app(inner))
+                cls.w_outer = space.wrap(interp2app(outer))
+
+            def test_fail(self):
+                self.outer(self.inner)
+
+            def test_other(self):
+                pass
+    """)
+    result = testdir.runpytest(p)
+    assert result.ret == 1
+    result.stdout.fnmatch_lines([
+        ">*raise NotImplementedError(*unique_marker*",
+    ])
+
 def test_apptest_fail_plain(testdir):
     setpypyconftest(testdir)
     p = testdir.makepyfile(apptest_fail="""

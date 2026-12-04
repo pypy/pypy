@@ -29,7 +29,12 @@ class AppTestMethod(py.test.collect.Function):
         # itself is the only thing selected to run.
         if len(self.session.items) > 1:
             traceback = excinfo.traceback
-            recursionindex = traceback.recursionindex()
+            # recursionindex() also matches repeated frames that are not
+            # recursion, e.g. get_converted_unexpected_exception()
+            recursionindex = None
+            if (excinfo.errisinstance(RuntimeError) and
+                    'recursion' in str(excinfo.value)):
+                recursionindex = traceback.recursionindex()
             if recursionindex is not None:
                 # list.__getslice__ (py2) would silently downgrade this to
                 # a plain list, breaking traceback.recursionindex() calls
