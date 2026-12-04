@@ -335,7 +335,7 @@ elif "openbsd" in sys.platform:
     else:
         host_factory = OpenBSD_64
 elif sys.platform.startswith('gnu'):
-    from rpython.translator.platform.hurd import Hurd
+    from rpython.translator.platform.hurd import Hurd, Hurd_64
     import platform
     if platform.architecture()[0] == '32bit':
         host_factory = Hurd
