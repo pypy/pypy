@@ -805,6 +805,33 @@ class StdObjSpace(ObjSpace):
             return w_obj.intval
         return ObjSpace.getindex_w(self, w_obj, w_exception, objdescr)
 
+    def _fast_len(self, w_obj):
+        # length of an exact builtin container without __len__, or -1
+        cls = type(w_obj)
+        if cls is W_ListObject:
+            return w_obj.length()
+        if cls is W_UnicodeObject or cls is W_BytesObject:
+            return w_obj._len()
+        if cls is W_DictObject:
+            return w_obj.length()
+        if cls is W_SetObject or cls is W_FrozensetObject:
+            return w_obj.length()
+        if (isinstance(w_obj, W_AbstractTupleObject) and
+                not w_obj.user_overridden_class):
+            return w_obj.length()
+        return -1
+
+    def _check_len_result(self, w_int):
+        # no 'result == maxint' check for ints: the JIT cannot carry that
+        # bound into loops and re-checks it on every iteration
+        if type(w_int) is W_IntObject:
+            result = w_int.intval
+            if result < 0:
+                raise oefmt(self.w_ValueError,
+                            "__len__() should return >= 0")
+            return result
+        return self._check_len_result_slow(w_int)
+
     def unicode_from_object(self, w_obj):
         from pypy.objspace.std.unicodeobject import unicode_from_object
         return unicode_from_object(self, w_obj)

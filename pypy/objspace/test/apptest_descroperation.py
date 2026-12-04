@@ -743,6 +743,17 @@ def test_truth_fast_paths():
             return 0
     assert not L([1])
 
+def test_len_fast_paths():
+    for x in [1, 2], (1, 2), 'ab', b'ab', {1: 2, 3: 4}, {1, 2}, frozenset([1, 2]):
+        assert len(x) == 2
+        class S(type(x)):
+            def __len__(self):
+                return 7
+        assert len(S(x)) == 7
+    class T(tuple):
+        pass
+    assert len(T((1, 2, 3))) == 3
+
 def test_ordering_same_type_reflected():
     # same builtin type: a NotImplemented from the left method still
     # tries the reflected one

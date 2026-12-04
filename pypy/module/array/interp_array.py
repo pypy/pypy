@@ -629,6 +629,9 @@ class W_ArrayBase(W_BufferExporter):
     def descr_len(self, space):
         return space.newint(self.len)
 
+    def length_for_index(self, space):
+        return self.len
+
     def descr_eq(self, space, w_arr2):
         "x.__eq__(y) <==> x==y"
         return compare_arrays(space, self, w_arr2, EQ)

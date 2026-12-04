@@ -172,6 +172,10 @@ class W_MMap(W_BufferExporter):
         self.check_valid()
         return self.space.newint(self.mmap.size)
 
+    def length_for_index(self, space):
+        self.check_valid()
+        return self.mmap.size
+
     def closed_get(self, space):
         try:
             self.mmap.check_valid()

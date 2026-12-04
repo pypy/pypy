@@ -315,16 +315,25 @@ class DescrOperation(object):
         return space.get_and_call_function(w_descr, w_obj)
 
     def len_w(space, w_obj):
+        res = space._fast_len(w_obj)
+        if res >= 0:
+            return res
         w_res = space._len(w_obj)
         return space._check_len_result(space.index(w_res))
 
     def len(space, w_obj):
+        res = space._fast_len(w_obj)
+        if res >= 0:
+            return space.newint(res)
         w_res = space.index(space._len(w_obj))
         # check for error or overflow
         space._check_len_result(w_res)
         return w_res
 
     def _check_len_result(space, w_int):
+        return space._check_len_result_slow(w_int)
+
+    def _check_len_result_slow(space, w_int):
         # Will complain if result is too big.
         assert space.isinstance_w(w_int, space.w_int)
         result = space.getindex_w(w_int, None)    # clamps on overflow
