@@ -107,7 +107,7 @@ def test_apptest_raise(testdir):
         "*E*application-level*KeyError*42*",
     ])
 
-def test_internal_error_traceback_not_pruned(testdir):
+def test_internal_error_traceback(testdir):
     setpypyconftest(testdir)
     p = testdir.makepyfile("""
         from pypy.interpreter.gateway import interp2app
@@ -133,7 +133,83 @@ def test_internal_error_traceback_not_pruned(testdir):
     result = testdir.runpytest(p)
     assert result.ret == 1
     result.stdout.fnmatch_lines([
+        "*pypy/interpreter/gateway.py:*: in fastcall_0",
+        "    self.handle_exception(space, e)",
+        "*pypy/interpreter/gateway.py:*: in handle_exception",
         ">*raise NotImplementedError(*unique_marker*",
+    ])
+    assert "_pytest" not in result.stdout.str()
+
+def test_internal_error_traceback_apptest(testdir):
+    setpypyconftest(testdir)
+    testdir.makepyfile(fixtures="""
+        from pypy.interpreter.gateway import interp2app
+
+        def _inner(space):
+            raise NotImplementedError("unique_marker")
+
+        def _outer(space, w_f):
+            return space.call_function(w_f)
+
+        def inner(space, config):
+            return space.wrap(interp2app(_inner))
+
+        def outer(space, config):
+            return space.wrap(interp2app(_outer))
+    """)
+    p = testdir.makepyfile(apptest_internal="""
+        def test_fail(outer, inner):
+            outer(inner)
+    """)
+    result = testdir.runpytest(p)
+    assert result.ret == 1
+    result.stdout.fnmatch_lines([
+        "*pypy/interpreter/gateway.py:*: in fastcall_0",
+        "    self.handle_exception(space, e)",
+        "*pypy/interpreter/gateway.py:*: in handle_exception",
+        ">*raise NotImplementedError(*unique_marker*",
+    ])
+    assert "_pytest" not in result.stdout.str()
+
+def test_raise_operr_traceback(testdir):
+    setpypyconftest(testdir)
+    p = testdir.makepyfile("""
+        class AppTestOperr:
+            def test_fail(self):
+                int('x')
+    """)
+    result = testdir.runpytest(p, "--raise-operr")
+    assert result.ret == 1
+    result.stdout.fnmatch_lines([
+        "*pypy/interpreter/pyopcode.py:*: in *",
+        "*def descr_new*",
+        "*OpErrFmt*invalid literal for int()*",
+    ])
+    assert "_pytest" not in result.stdout.str()
+
+def test_error_in_interpreter_traceback(testdir):
+    setpypyconftest(testdir)
+    p = testdir.makepyfile("""
+        from pypy.interpreter.gateway import interp2app
+
+        def bad(space, w_f):
+            return space.call_args(w_f, 42)
+
+        class AppTestInterpreterError:
+            def setup_class(cls):
+                cls.w_bad = cls.space.wrap(interp2app(bad))
+
+            def test_fail(self):
+                self.bad(len)
+    """)
+    result = testdir.runpytest(p)
+    assert result.ret == 1
+    result.stdout.fnmatch_lines([
+        "*pypy/interpreter/function.py:*: in call_args",
+        "*args = 42",
+        ">*args.parse_obj(*",
+        "E*AttributeError*parse_obj*",
+        "*pypy/interpreter/gateway.py:*: AttributeError",
     ])
 
 def test_apptest_fail_plain(testdir):

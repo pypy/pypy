@@ -22,6 +22,7 @@ class AppError(Exception):
 
 class AppTestMethod(py.test.collect.Function):
     def _prunetraceback(self, excinfo):
+        appsupport.prune_interp_traceback(excinfo, AppTestMethod.execute_appex)
         # a runaway recursion can produce a traceback with hundreds of
         # repeated frames, which is fine to inspect when running a single
         # test in isolation but floods the log when running a whole suite
