@@ -2,21 +2,14 @@ from __future__ import print_function
 
 import sys
 
-try:
-    import ctypes
-    import ctypes.util
+import ctypes
+import ctypes.util
 
-    if not hasattr(ctypes, 'c_longdouble'):
-        ctypes.c_longdouble = ctypes.c_double
-except ImportError:
-    ctypes = None
+if not hasattr(ctypes, 'c_longdouble'):
+    ctypes.c_longdouble = ctypes.c_double
 
-if sys.version_info >= (2, 6):
-    load_library_kwargs = {'use_errno': True}
-else:
-    load_library_kwargs = {}
-
-import os, platform as host_platform
+import os
+import platform as host_platform
 from rpython.rtyper.lltypesystem import lltype, llmemory
 from rpython.tool.twothree import reraise
 from rpython.rtyper.extfunc import ExtRegistryEntry
@@ -359,12 +352,7 @@ def build_new_ctypes_type(T, delayed_builders):
                 restype = None
             else:
                 restype = get_ctypes_type(T.TO.RESULT)
-            try:
-                kwds = {'use_errno': True}
-                return functype(restype, *argtypes, **kwds)
-            except TypeError:
-                # unexpected 'use_errno' argument, old ctypes version
-                return functype(restype, *argtypes)
+            return functype(restype, *argtypes, use_errno=True)
         elif isinstance(T.TO, lltype.OpaqueType):
             return ctypes.c_void_p
         else:
@@ -1175,9 +1163,9 @@ if ctypes:
     libc_name = get_libc_name()     # Make sure the name is determined during import, not at runtime
     if _FREEBSD:
         RTLD_DEFAULT = -2  # see <dlfcn.h>
-        rtld_default_lib = ctypes.CDLL("ld-elf.so.1", handle=RTLD_DEFAULT, **load_library_kwargs)
+        rtld_default_lib = ctypes.CDLL("ld-elf.so.1", handle=RTLD_DEFAULT, use_errno=True)
     # XXX is this always correct???
-    standard_c_lib = ctypes.CDLL(libc_name, **load_library_kwargs)
+    standard_c_lib = ctypes.CDLL(libc_name, use_errno=True)
 else:
     libc_name = 'no ctypes'
 
@@ -1265,7 +1253,7 @@ def get_ctypes_callable(funcptr, calling_conv, natural_arity):
                 # on ie slackware there was need for RTLD_GLOBAL here.
                 # this breaks a lot of things, since passing RTLD_GLOBAL
                 # creates symbol conflicts on C level.
-                clib = dllclass._dlltype(libpath, **load_library_kwargs)
+                clib = dllclass._dlltype(libpath, use_errno=True)
                 cfunc = get_on_lib(clib, funcname)
                 if cfunc is not None:
                     break
