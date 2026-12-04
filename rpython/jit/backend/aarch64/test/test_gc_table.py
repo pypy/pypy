@@ -46,7 +46,8 @@ def test_near_offset_stays_one_instruction():
 def test_far_offset_reserves_two_instructions():
     index = 3
     asm = FakeAssembler()
-    while index * WORD - asm.mc.get_relative_pos(break_basic_block=False) >= -(1 << 20):
+    pos = asm.mc.get_relative_pos
+    while index * WORD - pos(break_basic_block=False) >= -(1 << 20):
         asm.mc.NOP()
     patch_pos = asm.mc.get_relative_pos(break_basic_block=False)
     load_from_gc_table(asm, r.ip0.value, index)

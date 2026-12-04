@@ -37,7 +37,8 @@ from rpython.rlib import rgc, rmmap
 LITERAL_POOL_FLUSH_DISTANCE = 256 * 1024
 # A guard reaches its recovery stub with B.cond, which has a +/-1MB range
 GUARD_STUB_FLUSH_DISTANCE = 512 * 1024
-MAX_GUARD_STUB_SIZE = 13 * 4  # gc table load (2), STR, gen_load_int (4), STR, BL (5)
+# gc table load (2), STR, gen_load_int (4), STR, BL (5)
+MAX_GUARD_STUB_SIZE = 13 * 4
 
 
 class AssemblerARM64(ResOpAssembler):

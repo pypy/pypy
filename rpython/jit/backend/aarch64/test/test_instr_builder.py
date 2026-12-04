@@ -20,6 +20,18 @@ class CodeBuilder(codebuilder.InstrBuilder):
         return ''.join(self.buffer)
 
 
+def test_branch_range():
+    cb = CodeBuilder()
+    py.test.raises(AssertionError, cb.B_ofs_cond, 1 << 20, 0)
+    py.test.raises(AssertionError, cb.CBZ, 1, 1 << 20)
+    py.test.raises(AssertionError, cb.B_ofs, 1 << 27)
+    py.test.raises(AssertionError, cb.B_ofs, -(1 << 27) - 4)
+    cb.B_ofs_cond((1 << 20) - 4, 0)
+    cb.CBZ(1, -(1 << 20))
+    cb.B_ofs((1 << 27) - 4)
+    cb.B_ofs(-(1 << 27))
+
+
 def test_ADRP():
     # 'as' leaves ADRP to an absolute address as a relocation (imm 0), so
     # these encodings were checked with a disassembler instead

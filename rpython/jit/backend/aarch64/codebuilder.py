@@ -476,7 +476,7 @@ class AbstractAarch64Builder(object):
     def B_ofs(self, ofs):
         base = 0b000101
         assert ofs & 0x3 == 0
-        assert -(1 << (26 + 2)) <= ofs < 1<<(26 + 2)
+        assert -(1 << 27) <= ofs < 1 << 27
         if ofs < 0:
             ofs = (1 << 26) - (-ofs >> 2)
         else:
