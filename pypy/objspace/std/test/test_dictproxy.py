@@ -103,6 +103,16 @@ class AppTestUserObject:
         mapping = dictproxy(dict(a=1, b=2, c=3))
         assert list(reversed(mapping)) == list(reversed(list(mapping)))
 
+    def test_reversed_type_dict(self):
+        class A(object):
+            x = 1
+            y = 2
+        d = A.__dict__
+        assert list(reversed(d)) == list(reversed(list(d)))
+        assert list(reversed(d.keys())) == list(reversed(list(d.keys())))
+        assert list(reversed(d.values())) == list(reversed(list(d.values())))
+        assert list(reversed(d.items())) == list(reversed(list(d.items())))
+
     def test_hash(self):
         dictproxy = type(int.__dict__)
         raises(TypeError, hash, dictproxy({'a': 1}))

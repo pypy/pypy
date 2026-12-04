@@ -158,6 +158,9 @@ class JsonDictStrategy(DictStrategy):
         storage_w = self.unerase(w_dict.dstorage)
         return ZipItemsWithHash(self.jsonmap.get_keys_in_order(), storage_w)
 
+    def getiterreversed(self, w_dict):
+        return reversed(self.jsonmap.get_keys_in_order())
+
 
 class ZipItemsWithHash(object):
     def __init__(self, list1, list2):

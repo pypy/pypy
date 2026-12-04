@@ -78,6 +78,17 @@ class AppTest(object):
         assert list(d.values()) == [1, u"x"]
         assert list(d.items()) == [(u"a", 1), (u"b", u"x")]
 
+    def test_reversed(self):
+        import __pypy__
+        import _pypyjson
+
+        d = _pypyjson.loads('{"a": 1, "b": "x"}')
+        assert list(reversed(d)) == [u"b", u"a"]
+        assert list(reversed(d.keys())) == [u"b", u"a"]
+        assert list(reversed(d.values())) == [u"x", 1]
+        assert list(reversed(d.items())) == [(u"b", u"x"), (u"a", 1)]
+        assert __pypy__.strategy(d) == "JsonDictStrategy"
+
     def test_dict_order_retained_when_switching_strategies(self):
         import _pypyjson
         import __pypy__
