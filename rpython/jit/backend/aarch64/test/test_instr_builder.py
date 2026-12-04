@@ -1,5 +1,5 @@
 
-import sys, py
+import sys, py, struct
 from hypothesis import given, settings, strategies as st, assume
 from rpython.jit.backend.aarch64 import registers as r
 from rpython.jit.backend.aarch64 import codebuilder
@@ -18,6 +18,19 @@ class CodeBuilder(codebuilder.InstrBuilder):
 
     def hexdump(self):
         return ''.join(self.buffer)
+
+
+def test_ADRP():
+    # 'as' leaves ADRP to an absolute address as a relocation (imm 0), so
+    # these encodings were checked with a disassembler instead
+    for rd, pages, word in [(0, 1, 0xb0000000), (0, -1, 0xf0ffffe0),
+                            (16, 3, 0xf0000010),
+                            (30, (1 << 20) - 1, 0xf07ffffe),
+                            (5, -(1 << 20), 0x90800005),
+                            (17, 0x12345, 0xb0091a31)]:
+        cb = CodeBuilder()
+        cb.ADRP_r_imm(rd, pages)
+        assert cb.hexdump() == struct.pack('<I', word)
 
 
 class TestInstrBuilder(object):
@@ -193,11 +206,3 @@ class TestInstrBuilder(object):
         cb = CodeBuilder()
         cb.CBZ(r.x25.value, -888)
         assert cb.hexdump() == assemble("CBZ x25, -888")
-
-    @settings(max_examples=20)
-    @given(r1=st.sampled_from(r.registers),
-           pages=st.integers(min_value=-(1 << 20), max_value=(1 << 20) - 1))
-    def test_ADRP(self, r1, pages):
-        cb = CodeBuilder()
-        cb.ADRP_r_imm(r1.value, pages)
-        assert cb.hexdump() == assemble("ADRP %r, %d" % (r1, pages * 4096))
