@@ -807,6 +807,46 @@ def test_no_spurious_line_for_already_executing_frame():
     assert func1_lines == [first + 1, first + 2, first + 3]
 
 
+def test_line_enabled_from_py_start():
+    # coverage's sysmon core enables LINE from its PY_START callback; the
+    # first line of that same frame must still fire
+    E = sys.monitoring.events
+    events = []
+
+    def f_return():
+        return 1
+
+    def f_two():
+        a = 1
+        return a
+
+    def py_start(code, offset):
+        if code in (f_return.__code__, f_two.__code__):
+            sys.monitoring.set_local_events(3, code, E.LINE)
+        return sys.monitoring.DISABLE
+
+    def line(code, lineno):
+        events.append((code.co_name, lineno - code.co_firstlineno))
+        return sys.monitoring.DISABLE
+
+    sys.monitoring.use_tool_id(3, "test tool")
+    try:
+        sys.monitoring.register_callback(3, E.PY_START, py_start)
+        sys.monitoring.register_callback(3, E.LINE, line)
+        sys.monitoring.set_events(3, E.PY_START)
+        f_return()
+        f_two()
+        sys.monitoring.set_events(3, 0)
+    finally:
+        sys.monitoring.set_events(3, 0)
+        sys.monitoring.set_local_events(3, f_return.__code__, 0)
+        sys.monitoring.set_local_events(3, f_two.__code__, 0)
+        sys.monitoring.register_callback(3, E.PY_START, None)
+        sys.monitoring.register_callback(3, E.LINE, None)
+        sys.monitoring.free_tool_id(3)
+    assert events == [('f_return', 1), ('f_two', 1), ('f_two', 2)]
+
+
 def test_fire_instruction():
     E = sys.monitoring.events
     events = []
