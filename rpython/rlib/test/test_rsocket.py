@@ -772,6 +772,58 @@ def test_socket_init_non_blocking():
     assert s.gettimeout() == 0.0
     assert fcntl.fcntl(s.fd, fcntl.F_GETFL, os.O_NONBLOCK) & os.O_NONBLOCK
 
+@pytest.mark.skipif(fcntl is None, reason="requires fcntl")
+def test_socket_init_fd_keeps_blocking_mode():
+    # Like CPython, wrapping an existing fd doesn't change its blocking mode
+    # when there is no default timeout
+    import fcntl
+    import os
+    s = RSocket(AF_INET, SOCK_STREAM)
+    try:
+        s.setblocking(False)
+        s2 = RSocket(fd=dup(s.fd))
+        try:
+            assert s2.gettimeout() == -1.0
+            flags = fcntl.fcntl(s2.fd, fcntl.F_GETFL)
+            assert flags & os.O_NONBLOCK
+        finally:
+            s2.close()
+    finally:
+        s.close()
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_socket_init_fd_after_wsaeventselect():
+    # pypy/pypy#5863: a socket accepted from a listening socket with a WSAEventSelect() association
+    # inherits it, and can't be put back into blocking mode.  Wrapping it must not try to.
+    from rpython.rlib import _rsocket_rffi as _c
+    sock = RSocket(AF_INET, SOCK_STREAM)
+    sock.bind(INETAddress('127.0.0.1', 0))
+    sock.listen(1)
+    event = _c.WSACreateEvent()
+    try:
+        assert _c.WSAEventSelect(sock.fd, event, _c.FD_ACCEPT) == 0
+        s2 = RSocket(AF_INET, SOCK_STREAM)
+        try:
+            s2.connect(sock.getsockname())
+            while True:
+                try:
+                    fd1, addr = sock.accept()
+                    break
+                except CSocketError as e:
+                    if e.errno != errno.WSAEWOULDBLOCK:
+                        raise
+            s1 = RSocket(fd=fd1)
+            try:
+                assert s1.gettimeout() == -1.0
+            finally:
+                s1.close()
+        finally:
+            s2.close()
+    finally:
+        _c.WSAEventSelect(sock.fd, event, 0)
+        _c.WSACloseEvent(event)
+        sock.close()
+
 # It is a bad idea to change running system's hostname, so do it only
 # if we can reasonably assume the request will be rejected, i.e. we don't
 # have superuser privileges.
