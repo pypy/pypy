@@ -2046,13 +2046,10 @@ def delegate_to_nongen(space, w_yf, w_inputvalue_or_err):
             if not e.match(space, space.w_AttributeError):
                 raise
             raise operr
-        # bah, CPython calls here with the exact same arguments as
-        # originally passed to throw().  In our case it is far removed.
-        # Let's hope nobody will complain...
+        # CPython forwards the arguments originally passed to throw().
+        # We always use the single-arg form, as the others are deprecated.
         w_val = operr.normalize_exception(space)
-        w_exc = operr.w_type
-        w_tb = operr.get_w_traceback(space)
-        return space.call_function(w_meth, w_exc, w_val, w_tb)
+        return space.call_function(w_meth, w_val)
     else:
         return space.call_method(w_yf, "send", w_inputvalue_or_err)
 
