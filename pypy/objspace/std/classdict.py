@@ -1,5 +1,5 @@
 from rpython.rlib import rerased
-from rpython.rlib.objectmodel import iteritems_with_hash
+from rpython.rlib.objectmodel import iteritems_with_hash, reversed_dict
 
 from pypy.interpreter.error import OperationError, oefmt
 from pypy.objspace.std.dictmultiobject import (
@@ -101,6 +101,9 @@ class ClassDictStrategy(DictStrategy):
 
     def getiteritems_with_hash(self, w_dict):
         return iteritems_with_hash(self.unerase(w_dict.dstorage).dict_w)
+
+    def getiterreversed(self, w_dict):
+        return reversed_dict(self.unerase(w_dict.dstorage).dict_w)
 
     def wrapkey(space, key):
         # keys are utf-8 encoded identifiers from type's dict_w
