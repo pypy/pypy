@@ -455,16 +455,37 @@ class Cache:
         self.w_error = space.new_exception_class("pyexpat.ExpatError")
 
 
-class W_XMLParserType(W_Root):
-    id = -1
+class XMLParserHandle(W_Root):
+    """Owns the C parser and the global_storage id of a W_XMLParserType.
 
-    def __init__(self, space, parser, w_intern):
-        self.itself = parser
-        # Strong reference to the parent parser for a sub-parser created by
-        # ExternalEntityParserCreate.  The child's C struct is owned by the
-        # parent's, so the parent must outlive the child (CPython gh-139400).
-        self.parent = None
+    The C parser of a sub-parser made by ExternalEntityParserCreate() uses
+    its parent's, which must be freed last (CPython gh-139400): the handle
+    of a sub-parser keeps its parent's alive. App-level code cannot reach
+    the handles, so they are never in a reference cycle and the GC calls
+    their finalizers in that order.
+    """
+    typedef = None     # internal, never reaches app-level
+
+    def __init__(self, space, itself, id, parent):
+        self.itself = itself
+        self.id = id
+        self.parent = parent
         self.register_finalizer(space)
+
+    def _finalize_(self):
+        if XML_ParserFree: # careful with CPython interpreter shutdown
+            XML_ParserFree(self.itself)
+        if global_storage:
+            try:
+                global_storage.free_nonmoving_id(self.id)
+            except KeyError:
+                pass    # maybe global_storage.clear() was already called
+
+
+class W_XMLParserType(W_Root):
+
+    def __init__(self, space, parser, w_intern, w_parent=None):
+        self.itself = parser
 
         self.w_intern = w_intern
 
@@ -494,20 +515,12 @@ class W_XMLParserType(W_Root):
         # Set user data for callback function
         self.id = global_storage.get_nonmoving_id(
             CallbackData(space, self))
+        if w_parent is None:
+            parent_handle = None
+        else:
+            parent_handle = w_parent.handle
+        self.handle = XMLParserHandle(space, parser, self.id, parent_handle)
         XML_SetUserData(self.itself, rffi.cast(rffi.VOIDP, self.id))
-
-    def _finalize_(self):
-        if XML_ParserFree: # careful with CPython interpreter shutdown
-            if self.itself:
-                XML_ParserFree(self.itself)
-                self.itself = lltype.nullptr(XML_Parser.TO)
-        self.parent = None
-        if global_storage and self.id >= 0:
-            try:
-                global_storage.free_nonmoving_id(self.id)
-            except KeyError:
-                pass    # maybe global_storage.clear() was already called
-            self.id = -1
 
     @unwrap_spec(flag=int)
     def SetParamEntityParsing(self, space, flag):
@@ -852,8 +865,7 @@ information passed to the ExternalEntityRefHandler."""
         if not xmlparser:
             raise MemoryError
 
-        parser = W_XMLParserType(space, xmlparser, self.w_intern)
-        parser.parent = self
+        parser = W_XMLParserType(space, xmlparser, self.w_intern, self)
 
         # copy handlers from self
         for i in range(NB_HANDLERS):
@@ -881,23 +893,18 @@ information passed to the ExternalEntityRefHandler."""
         w_colno = newint64(space, XML_GetCurrentColumnNumber64(self.itself))
         msg = "%s: line %s, column %s" % (err, space.text_w(space.str(w_lineno)),
                                           space.text_w(space.str(w_colno)))
+        return self.set_error_msg(space, msg, code, w_lineno, w_colno)
+
+    def set_error_msg(self, space, msg, code=0, w_lineno=None, w_colno=None):
+        if w_lineno is None:
+            w_lineno = space.newint(0)
+        if w_colno is None:
+            w_colno = space.newint(0)
         w_errorcls = space.fromcache(Cache).w_error
         w_error = space.call_function(w_errorcls, space.newtext(msg))
         space.setattr(w_error, space.newtext("code"), space.newint(code))
         space.setattr(w_error, space.newtext("offset"), w_colno)
         space.setattr(w_error, space.newtext("lineno"), w_lineno)
-
-        self.w_error = w_error
-        return OperationError(w_errorcls, w_error)
-
-    def set_error_msg(self, space, msg):
-        w_errorcls = space.fromcache(Cache).w_error
-        w_error = space.call_function(w_errorcls, space.newtext(msg))
-        space.setattr(w_error, space.newtext("code"), space.newint(0))
-        space.setattr(w_error, space.newtext("offset"), space.newint(0))
-        space.setattr(w_error, space.newtext("lineno"), space.newint(0))
-
-        self.w_error = w_error
         return OperationError(w_errorcls, w_error)
 
     def descr_ErrorCode(self, space):

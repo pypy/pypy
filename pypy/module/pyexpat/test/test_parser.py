@@ -176,6 +176,19 @@ class AppTestPyexpat:
         gc.collect()
         child.Parse(b'<a/>', True)
 
+    def test_external_entity_parser_in_cycle(self):
+        # A parser and its sub-parser in a reference cycle are finalized
+        # in any order, but the parent's C struct must be freed last.
+        import pyexpat, gc
+        def make_cycle():
+            parser = pyexpat.ParserCreate()
+            sub = parser.ExternalEntityParserCreate(None)
+            parser.StartElementHandler = lambda *args: sub
+        for i in range(10):
+            make_cycle()
+            gc.collect()
+            gc.collect()
+
     def test_errors(self):
         import types
         import pyexpat
