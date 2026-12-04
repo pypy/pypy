@@ -486,14 +486,14 @@ class AbstractAarch64Builder(object):
     def B_ofs_cond(self, ofs, cond):
         base = 0b01010100
         assert ofs & 0x3 == 0
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         assert imm > 0 # we seem not to need the - jump
         self.write32((base << 24) | (imm << 5) | cond)
 
     def CBNZ(self, rt, ofs):
         base = 0b10110101
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
@@ -501,14 +501,14 @@ class AbstractAarch64Builder(object):
     def CBNZ_w(self, rt, ofs):
         # checks the 'w' part of the register (32 bits)
         base = 0b00110101
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
 
     def CBZ(self, rt, ofs):
         base = 0b10110100
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
