@@ -31,7 +31,9 @@
 #elif defined(__aarch64__)
   #define PC_FROM_UCONTEXT uc_mcontext.pc
 #elif defined(__powerpc64__)
-  #define PC_FROM_UCONTEXT uc_mcontext.gp_regs[PT_NIP]
+  /* 32 is PT_NIP from <asm/ptrace.h>, which musl does not pull in
+    #define PC_FROM_UCONTEXT uc_mcontext.gp_regs[PY_NTP] */
+  #define PC_FROM_UCONTEXT uc_mcontext.gp_regs[32]
 #elif defined(__riscv)
   #define PC_FROM_UCONTEXT uc_mcontext.__gregs[REG_PC]
 #elif defined(__alpha__)
