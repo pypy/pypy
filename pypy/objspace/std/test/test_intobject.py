@@ -610,3 +610,24 @@ class AppTestIntShortcut(AppTestInt):
         a = 8.5
         a -= .5
         assert a == 8
+
+    def test_compare(self):
+        import sys
+        vals = [-sys.maxsize - 1, -1, 0, 1, sys.maxsize]
+        for i in vals:
+            for j in vals:
+                assert (i < j) is (i - j < 0)
+                assert (i <= j) is (i - j <= 0)
+                assert (i == j) is (i - j == 0)
+                assert (i != j) is (i - j != 0)
+                assert (i > j) is (i - j > 0)
+                assert (i >= j) is (i - j >= 0)
+        assert 1 < 2 ** 100
+        assert 1 == True
+        assert not (1 < 1.0)
+        class I(int):
+            def __lt__(self, other):
+                return "lt"
+        assert (I(5) < 1) == "lt"
+        assert (1 > I(5)) == "lt"
+        raises(TypeError, "1 < 'a'")

@@ -1,4 +1,5 @@
 import operator
+import sys
 from pypy.interpreter.error import OperationError, oefmt, oefmt_attribute_error
 from pypy.interpreter.error import enrich_attribute_error
 from pypy.interpreter.baseobjspace import ObjSpace
@@ -314,22 +315,33 @@ class DescrOperation(object):
         return space.get_and_call_function(w_descr, w_obj)
 
     def len_w(space, w_obj):
+        res = space._fast_len(w_obj)
+        if res >= 0:
+            return res
         w_res = space._len(w_obj)
         return space._check_len_result(space.index(w_res))
 
     def len(space, w_obj):
+        res = space._fast_len(w_obj)
+        if res >= 0:
+            return space.newint(res)
         w_res = space.index(space._len(w_obj))
         # check for error or overflow
         space._check_len_result(w_res)
         return w_res
 
     def _check_len_result(space, w_int):
+        return space._check_len_result_slow(w_int)
+
+    def _check_len_result_slow(space, w_int):
         # Will complain if result is too big.
         assert space.isinstance_w(w_int, space.w_int)
-        if space.is_true(space.lt(w_int, space.newint(0))):
+        result = space.getindex_w(w_int, None)    # clamps on overflow
+        if result < 0:
             raise oefmt(space.w_ValueError, "__len__() should return >= 0")
-        result = space.getindex_w(w_int, space.w_OverflowError)
-        assert result >= 0
+        if result == sys.maxint:
+            # maybe clamped: raise OverflowError if too big
+            result = space.getindex_w(w_int, space.w_OverflowError)
         return result
 
     def is_iterable(space, w_obj):
@@ -764,20 +776,19 @@ def _make_comparison_impl(symbol, specialnames):
 
     @use_special_method_shortcut(left)
     def shortcut_comparison(space, w_obj1, w_obj2):
-        # see shortcut_binop
+        # see shortcut_binop; returns NotImplemented so that the caller
+        # continues with the reflected method
         w_impl = space.lookup(w_obj1, left)
         if w_impl is not None:
-            w_res = space.get_and_call_function(w_impl, w_obj1, w_obj2)
-            if _check_notimplemented(space, w_res):
-                return w_res
-        return _no_special_method_found_cmp(space, w_obj1, w_obj2, w_obj1, w_obj2)
+            return space.get_and_call_function(w_impl, w_obj1, w_obj2)
+        return space.w_NotImplemented
 
 
     def comparison_impl(space, w_obj1, w_obj2):
         w_orig_obj1 = w_obj1
         w_orig_obj2 = w_obj2
         # shortcut, rpython classes are the same
-        if left == right and type(w_obj1) is type(w_obj2) and not w_obj1.user_overridden_class:
+        if type(w_obj1) is type(w_obj2) and not w_obj1.user_overridden_class:
             w_res = shortcut_comparison(space, w_obj1, w_obj2)
             if _check_notimplemented(space, w_res):
                 return w_res

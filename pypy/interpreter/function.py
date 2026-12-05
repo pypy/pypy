@@ -12,6 +12,7 @@ from pypy.interpreter.error import OperationError, oefmt
 from pypy.interpreter.eval import Code
 from pypy.interpreter.argument import Arguments
 from rpython.rlib import jit
+from rpython.rlib.objectmodel import always_inline
 
 from rpython.rlib.rarithmetic import LONG_BIT
 from rpython.rlib.rbigint import rbigint
@@ -137,6 +138,7 @@ class Function(W_Root):
                                               list(args_w[1:])))
         return self.call_args(Arguments(self.space, list(args_w)))
 
+    @always_inline
     def funccall_valuestack(self, nargs, frame, dropvalues, methodcall=False): # speed hack
         # methodcall is only for better error messages
         from pypy.interpreter import gateway
@@ -203,6 +205,7 @@ class Function(W_Root):
         frame.dropvalues(dropvalues)
         return self.call_args(args)
 
+    @always_inline
     @jit.unroll_safe
     def _flat_pycall(self, code, nargs, frame, dropvalues):
         # code is a PyCode
@@ -214,6 +217,7 @@ class Function(W_Root):
         frame.dropvalues(dropvalues)
         return new_frame.run(self.name, self.qualname)
 
+    @always_inline
     @jit.unroll_safe
     def _flat_pycall_defaults(self, code, nargs, frame, defs_to_load, dropvalues):
         # code is a PyCode

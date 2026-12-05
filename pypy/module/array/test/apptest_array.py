@@ -17,6 +17,20 @@ def test_index_start_stop_negative():
         a.index(1, start=1, stop=-1000)
 
 
+def test_index_ignores_overridden_len():
+    class A(array):
+        def __len__(self):
+            return 1
+    a = A('i', [1, 2, 3])
+    assert len(a) == 1
+    assert a[2] == 3
+    assert a[-1] == 3
+    assert a[1:] == array('i', [2, 3])
+    a[2] = 5
+    del a[0]
+    assert a.tolist() == [2, 5]
+
+
 def test_array_is_mutable_sequence():
     from _collections_abc import MutableSequence
     assert isinstance(array("B"), MutableSequence)

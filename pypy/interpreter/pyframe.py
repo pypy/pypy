@@ -7,7 +7,7 @@ from rpython.rlib.debug import make_sure_not_resized, check_nonneg
 from rpython.rlib.debug import ll_assert_not_none
 from rpython.rlib.jit import hint
 from rpython.rlib.objectmodel import instantiate, specialize, we_are_translated
-from rpython.rlib.objectmodel import not_rpython
+from rpython.rlib.objectmodel import not_rpython, always_inline
 from rpython.rlib.rarithmetic import intmask, r_uint, LONG_BIT
 from rpython.tool.pairtype import extendabletype
 
@@ -211,8 +211,16 @@ class PyFrame(W_Root):
         else:
             return self.space.builtin
 
-    @jit.unroll_safe
+    @always_inline
     def initialize_frame_scopes(self, outer_func, code):
+        # inlined fast path: no locals dict and no cells
+        if (code.co_flags & pycode.CO_OPTIMIZED and not code.co_cellvars
+                and not code.co_freevars):
+            return
+        self._initialize_frame_scopes(outer_func, code)
+
+    @jit.unroll_safe
+    def _initialize_frame_scopes(self, outer_func, code):
         # regular functions always have CO_OPTIMIZED and CO_NEWLOCALS.
         # class bodies only have CO_NEWLOCALS.
         # CO_NEWLOCALS: make a locals dict unless optimized is also set
@@ -298,13 +306,14 @@ class PyFrame(W_Root):
         w_yf = self.w_yielding_from
         if w_yf is not None:
             self.w_yielding_from = None
+            from pypy.interpreter.pyopcode import EXIT_YIELD
             try:
-                self.next_yield_from(w_yf, w_arg_or_err)
+                if self.next_yield_from(w_yf, w_arg_or_err):
+                    return EXIT_YIELD
             except OperationError as operr:
                 operr.record_context(space, space.getexecutioncontext())
                 return self.handle_generator_error(operr)
-            # Normal case: the call above raises Yield.
-            # We reach this point if the iterable is exhausted.
+            # the iterable is exhausted
             last_instr = jit.promote(self.last_instr)
             assert last_instr & 1 == 0
             assert last_instr >= 0
@@ -384,13 +393,12 @@ class PyFrame(W_Root):
             # last_instr is -1.  After a generator suspends it points to
             # the YIELD_VALUE/YIELD_FROM instruction.
             try:
-                try:
-                    if w_arg_or_err is None:
-                        assert self.last_instr == -1
-                        next_instr = r_uint(0)
-                    else:
-                        next_instr = self.resume_execute_frame(w_arg_or_err)
-                except pyopcode.Yield:
+                if w_arg_or_err is None:
+                    assert self.last_instr == -1
+                    next_instr = r_uint(0)
+                else:
+                    next_instr = self.resume_execute_frame(w_arg_or_err)
+                if next_instr == pyopcode.EXIT_YIELD:
                     w_exitvalue = self.popvalue()
                 else:
                     w_exitvalue = self.dispatch(self.pycode, next_instr,
