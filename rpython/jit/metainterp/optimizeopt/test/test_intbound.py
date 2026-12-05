@@ -679,6 +679,15 @@ def test_invert_bound():
             if b1.contains(n1):
                 assert b2.contains(~n1)
 
+def test_signext_bound_examples():
+    # Bit 0 is one. Bit 7 is respectively zero, one, or unknown.
+    positive = IntBound.from_knownbits(r_uint(1), ~r_uint(0x81))
+    negative = IntBound.from_knownbits(r_uint(0x81), ~r_uint(0x81))
+    odd = IntBound.from_knownbits(r_uint(1), ~r_uint(1))
+    assert str(positive.signext_bound(1)) == '(1 <= 0b0...0??????1 <= 127)'
+    assert str(negative.signext_bound(1)) == '(-127 <= 0b1...1??????1 <= -1)'
+    assert str(odd.signext_bound(1)) == '(-127 <= 0b?...?1 <= 127)'
+
 def test_force_ge_zero_bound():
     assert str(IntBound(MININT, -1).force_ge_zero_bound()) == '(0)'
     assert str(IntBound(-5, 0).force_ge_zero_bound()) == '(0)'

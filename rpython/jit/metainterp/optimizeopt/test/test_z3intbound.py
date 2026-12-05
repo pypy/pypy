@@ -434,6 +434,15 @@ def test_xor(b1, b2):
     check_implies(formula1, formula2, conclusion=formula3)
 
 @given(bounds)
+def test_signext(b1):
+    x, premise = to_z3(b1)
+    for numbytes in (1, 2, 4):
+        width = numbytes * 8
+        result = z3.SignExt(LONG_BIT - width, z3.Extract(width - 1, 0, x))
+        _, conclusion = to_z3(b1.signext_bound(numbytes), result)
+        check_implies(premise, conclusion=conclusion)
+
+@given(bounds)
 def test_invert(b1):
     b2 = b1.invert_bound()
     var1, formula1 = to_z3(b1)
@@ -605,6 +614,11 @@ class Z3IntBound(IntBound):
         return res
 
     @staticmethod
+    def _signext_uint(x, numbytes):
+        width = numbytes * 8
+        return z3.SignExt(LONG_BIT - width, z3.Extract(width - 1, 0, x))
+
+    @staticmethod
     def intmask(x):
         # casts from unsigned to signed don't actually matter to Z3
         return x
@@ -766,6 +780,16 @@ def make_z3_intbounds_instance(name, concrete_variable=None):
     upper = BitVec(name + "_upper")
     lower = BitVec(name + "_lower")
     return Z3IntBound(lower, upper, tvalue, tmask, variable)
+
+@pytest.mark.parametrize("numbytes", [1, 2, 4] + ([8] if LONG_BIT == 64 else []))
+def test_prove_signext_bound_logic(numbytes):
+    bound = make_z3_intbounds_instance('self')
+    result = bound.signext_bound(numbytes)
+    shift = LONG_BIT - numbytes * 8
+    # Move the source sign bit to the top, then shift back arithmetically.
+    concrete = (bound.concrete_variable << shift) >> shift
+    bound.prove_implies(conclusion=result.z3_formula(concrete))
+
 
 def test_prove_invert():
     bound = make_z3_intbounds_instance('self')

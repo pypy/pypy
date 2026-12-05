@@ -46,6 +46,7 @@ like that.
 """
 
 import sys
+from rpython.jit.metainterp.support import int_signext
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT, maxint, is_valid_int, r_uint, intmask
 from rpython.rlib.objectmodel import we_are_translated, always_inline, specialize
 from rpython.rtyper.lltypesystem import lltype
@@ -1285,6 +1286,20 @@ class IntBound(AbstractInfo):
         union_masks = self.tmask | other.tmask
         return unmask_zero(xor_vals, union_masks), union_masks
 
+    @staticmethod
+    def _signext_uint(word, numbytes):
+        return r_uint(int_signext(intmask(word), numbytes))
+
+    def signext_bound(self, numbytes):
+        numbits = numbytes * 8
+        if numbits == LONG_BIT:
+            return self.clone()
+        signbit = 1 << (numbits - 1)
+        # Each extension bit copies the source sign bit, including its knownness.
+        tvalue = self._signext_uint(self.tvalue, numbytes)
+        tmask = self._signext_uint(self.tmask, numbytes)
+        return self.new(-signbit, signbit - 1, tvalue, tmask)
+
     def force_ge_zero_bound(self):
         """Return a bound for max(self, 0)."""
         if self.known_nonnegative():
@@ -1347,9 +1362,7 @@ class IntBound(AbstractInfo):
         """
         Returns a copy of this abstract integer.
         """
-        res = IntBound(self.lower, self.upper,
-                       self.tvalue, self.tmask)
-        return res
+        return self.new(self.lower, self.upper, self.tvalue, self.tmask)
 
     def make_guards(self, box, guards, optimizer):
         self.make_guards_with_known_upper(box, guards, optimizer, MAXINT)

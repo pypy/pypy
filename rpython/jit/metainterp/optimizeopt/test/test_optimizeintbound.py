@@ -2362,6 +2362,22 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_int_signext_preserves_low_bit(self):
+        ops = """
+        [i0]
+        i1 = int_or(i0, 1)
+        i2 = int_signext(i1, 2)
+        i3 = int_and(i2, 1)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_or(i0, 1)
+        i2 = int_signext(i1, 2)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_int_signext_already_in_bounds(self):
         ops = """
         [i0]
