@@ -369,6 +369,26 @@ class TestMisc(BaseTestPyPyC):
         # to "abort: vable escape"
         assert len(log.loops_by_id("exc_info")) == 1
 
+    def test_int_comparison(self):
+        def main(n):
+            c = 0
+            for i in range(n):
+                if i < n:     # ID: compare
+                    c += 1
+            return c
+
+        log = self.run(main, [3000])
+        assert log.result == 3000
+        loop, = log.loops_by_filename(self.filepath)
+        assert loop.match_by_id("compare", """
+            setfield_gc(p14, i7, descr=<FieldS pypy.module.__builtin__.functional.W_IntRangeIterator.inst_current .*>)
+            i10 = int_lt(i8, i9)
+            guard_true(i10, descr=...)
+        """)
+        # the guard redoes the comparison instead of saving its result
+        _, compare, guard = loop.ops_by_id("compare")
+        assert compare not in guard.failargs
+
     def test_long_comparison(self):
         def main(n):
             while n:

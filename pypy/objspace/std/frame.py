@@ -67,22 +67,23 @@ def int_COMPARE_OP(self, testnum, next_instr):
     if type(w_1) is W_IntObject and type(w_2) is W_IntObject:
         i = w_1.intval
         j = w_2.intval
+        space = self.space
         if testnum == 0:
-            res = i < j
+            w_res = space.newbool(i < j)
         elif testnum == 1:
-            res = i <= j
+            w_res = space.newbool(i <= j)
         elif testnum == 2:
-            res = i == j
+            w_res = space.newbool(i == j)
         elif testnum == 3:
-            res = i != j
+            w_res = space.newbool(i != j)
         elif testnum == 4:
-            res = i > j
+            w_res = space.newbool(i > j)
         elif testnum == 5:
-            res = i >= j
+            w_res = space.newbool(i >= j)
         else:
             raise BytecodeCorruption
         self.dropvalues(2)
-        self.pushvalue(self.space.newbool(res))
+        self.pushvalue(w_res)
     else:
         PyFrame.COMPARE_OP(self, testnum, next_instr)
 
