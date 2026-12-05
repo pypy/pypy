@@ -1308,9 +1308,8 @@ class _SSLContext(object):
         # bpo-37428: newPySSLSocket() sets SSL_VERIFY_POST_HANDSHAKE flag for
         # server sockets and SSL_set_post_handshake_auth() for client.
 
-        # keep current verify cb
-        verify_cb = lib.SSL_CTX_get_verify_callback(self.ctx);
-        lib.SSL_CTX_set_verify(self.ctx, mode, verify_cb);
+        lib.SSL_CTX_set_verify(self.ctx, mode,
+                               ffi.addressof(lib, 'Cryptography_ssl_verify_callback'))
 
     @property
     def verify_mode(self):
