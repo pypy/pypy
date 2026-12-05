@@ -20,6 +20,8 @@
 #   include <sys/thread.h>      /* thread_self() */
 #elif defined(__NetBSD__)
 #   include <lwp.h>             /* _lwp_self() */
+#elif defined(__GNU__)
+#   include <hurd.h>             /* hurd_thread_self() */
 #endif
 
 
@@ -221,6 +223,9 @@ RPyThread_get_thread_native_id(void)
 #elif defined(__NetBSD__)
     lwpid_t native_id;
     native_id = _lwp_self();
+#elif defined(__GNU__)
+    thread_t native_id;
+    native_id = hurd_thread_self();
 #endif
     return (unsigned long) native_id;
 }
