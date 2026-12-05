@@ -1,3 +1,6 @@
+import re
+import traceback
+
 from pyrepl.reader import Reader
 from pyrepl.utils import disp_str, gen_colors
 
@@ -60,3 +63,19 @@ def test_reader_screen_contains_highlighting_but_cursor_uses_source_positions():
     assert "\x1b[" in "".join(screen)
     assert reader.cxy == (17, 1)  # 13 source columns plus the four-column prompt
     assert reader.screeninfo[1][1] == [1] * 13
+
+
+def strip_ansi(s):
+    return re.sub(r"\x1b\[[0-9;]*m|\x1b\]8;;[^\x1b]*\x1b\\", "", s)
+
+
+def test_multiline_expression_keeps_source_when_colorized():
+    # issue 5865: source for "x = next(\n    42\n)"
+    fs = traceback.FrameSummary("t.py", 1, "<module>", lookup_line=False,
+                                line="x = next(", end_lineno=3,
+                                colno=4, end_colno=1)
+    stack = traceback.StackSummary.from_list([fs])
+    plain = stack.format_frame_summary(fs, colorize=False)
+    colored = stack.format_frame_summary(fs, colorize=True)
+    assert "    x = next(\n" in plain
+    assert strip_ansi(colored) == plain
