@@ -248,6 +248,20 @@ def test_mark_stacks_exceptiontable_lasti():
     # PUSH_EXC_INFO at 2: pops EXCEPT (TOS), pushes EXCEPT + OBJECT
     assert stacks[3] == stack(stacks.LASTI, stacks.EXCEPT, stacks.OBJECT)
 
+def test_get_arg_three_extended_arg_prefixes():
+    from pypy.interpreter.pyframe import _get_arg
+
+    EXTENDED_ARG = ops.opmap['EXTENDED_ARG']
+    LOAD_CONST = ops.opmap['LOAD_CONST']
+    bytecode = make_bytecode(
+        (EXTENDED_ARG, 1),
+        (EXTENDED_ARG, 0),
+        (EXTENDED_ARG, 0),
+        (LOAD_CONST, 0),
+    )
+    assert _get_arg(bytecode, 6) == 0x01000000
+
+
 def check_no_w_locals(space, w_frame):
     return space.wrap(w_frame.getorcreatedebug().w_locals is None)
 
