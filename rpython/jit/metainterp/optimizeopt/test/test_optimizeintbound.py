@@ -44,6 +44,48 @@ class TestOptimizeIntBounds(BaseTestBasic):
             else:
                 raise ValueError("no test found for rule %s, opname %s" % (names[index], opname))
 
+    def test_strlen_newstr_preserves_length_bound(self):
+        ops = """
+        [p0]
+        i0 = strlen(p0)
+        i1 = int_add_ovf(9, i0)
+        guard_no_overflow() []
+        p1 = newstr(i1)
+        i2 = strlen(p1)
+        i3 = int_ge(i2, 9)
+        finish(i3)
+        """
+        expected = """
+        [p0]
+        i0 = strlen(p0)
+        i1 = int_add_ovf(9, i0)
+        guard_no_overflow() []
+        p1 = newstr(i1)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_strlen_newstr_combines_length_bounds(self):
+        ops = """
+        [i0]
+        i1 = int_le(i0, 100)
+        guard_true(i1) []
+        p0 = newstr(i0)
+        i2 = strlen(p0)
+        i3 = int_ge(i2, 0)
+        guard_true(i3) []
+        i4 = int_lt(i2, 102)
+        finish(i4)
+        """
+        expected = """
+        [i0]
+        i1 = int_le(i0, 100)
+        guard_true(i1) []
+        p0 = newstr(i0)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_very_simple(self):
         ops = """
         [i]
