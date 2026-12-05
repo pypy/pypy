@@ -564,6 +564,7 @@ class StackSummary(list):
                     # Don't count the newline since the anchors only need to
                     # go up until the last character of the line.
                     end_offset = len(line.rstrip())
+                    code_segment = line[start_offset:end_offset]
 
                 # show indicators if primary char doesn't span the frame line
                 if end_offset - start_offset < len(stripped_line) or (
