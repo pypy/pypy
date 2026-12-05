@@ -1182,21 +1182,23 @@ class __extend__(pyframe.PyFrame):
     def COMPARE_OP(self, testnum, next_instr):
         w_2 = self.popvalue()
         w_1 = self.popvalue()
+        self.pushvalue(self.compare(w_1, w_2, testnum))
+
+    def compare(self, w_1, w_2, testnum):
         if testnum == 0:
-            w_result = self.space.lt(w_1, w_2)
+            return self.space.lt(w_1, w_2)
         elif testnum == 1:
-            w_result = self.space.le(w_1, w_2)
+            return self.space.le(w_1, w_2)
         elif testnum == 2:
-            w_result = self.space.eq(w_1, w_2)
+            return self.space.eq(w_1, w_2)
         elif testnum == 3:
-            w_result = self.space.ne(w_1, w_2)
+            return self.space.ne(w_1, w_2)
         elif testnum == 4:
-            w_result = self.space.gt(w_1, w_2)
+            return self.space.gt(w_1, w_2)
         elif testnum == 5:
-            w_result = self.space.ge(w_1, w_2)
+            return self.space.ge(w_1, w_2)
         else:
             raise BytecodeCorruption
-        self.pushvalue(w_result)
 
     def IS_OP(self, oparg, next_instr):
         space = self.space

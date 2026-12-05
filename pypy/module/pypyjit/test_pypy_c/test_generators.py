@@ -36,6 +36,30 @@ class TestGenerators(BaseTestPyPyC):
             guard_no_overflow(descr=...)
             """)
 
+    def test_int_comparison_in_generator(self):
+        def main(n):
+            def f(t):
+                for x in t:
+                    if x < 5000:    # ID: compare
+                        yield x
+
+            total = 0
+            for x in f(tuple(range(n))):
+                total += x
+            return total
+
+        log = self.run(main, [3000])
+        assert log.result == sum(range(3000))
+        loop, = log.loops_by_filename(self.filepath)
+        # the operands are not stored in the value stack of the frame
+        assert loop.match_by_id("compare", """
+            setfield_gc(p20, ..., descr=<FieldS pypy.interpreter.pyframe.PyFrame.inst_last_instr .*>)
+            setarrayitem_gc(p30, 1, p40, descr=<ArrayP .>)
+            i50 = getfield_gc_i(p40, descr=<FieldS pypy.objspace.std.intobject.W_IntObject.inst_intval .* pure>)
+            i51 = int_lt(i50, 5000)
+            guard_true(i51, descr=...)
+        """)
+
     def test_simple_generator2(self):
         def main(n):
             def f():
