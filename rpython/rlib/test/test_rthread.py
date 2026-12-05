@@ -1,6 +1,6 @@
 from __future__ import print_function
 
-import gc, time
+import gc, sys, time
 from rpython.rlib.rthread import *
 from rpython.rlib.rarithmetic import r_longlong
 from rpython.rlib import objectmodel
@@ -245,6 +245,23 @@ class AbstractThreadTests(AbstractGCTestClass):
         fn = self.getcompiled(f, [])
         res = fn()
         assert res == 42
+
+    def test_tlfield_preserves_lasterror(self):
+        # Reading a thread-local must not reset the Windows last error,
+        # like CPython's PyThread_tss_get() (see pypy/pypy#5862)
+        if sys.platform != 'win32':
+            py.test.skip("Windows-only")
+        from rpython.rlib import rwin32
+        tlfield = ThreadLocalField(lltype.Signed, "rthread_test_lasterror")
+        def f():
+            tlfield.setraw(5)    # make sure the thread-locals are built
+            rwin32._SetLastError(rffi.cast(rwin32.DWORD, 42))
+            x = tlfield.getraw()
+            err = rffi.cast(lltype.Signed, rwin32._GetLastError())
+            return err * 10 + x
+        fn = self.getcompiled(f, [])
+        res = fn()
+        assert res == 425
 
 #class TestRunDirectly(AbstractThreadTests):
 #    def getcompiled(self, f, argtypes):
