@@ -1,7 +1,7 @@
 [
   {
     "pypy_version": "8.1.1",
-    "python_version": "3.12.16",
+    "python_version": "3.12.15",
     "stable": true,
     "latest_pypy": true,
     "date": "2026-12-03",
@@ -93,7 +93,7 @@
     "pypy_version": "8.0.1",
     "python_version": "3.12.15",
     "stable": true,
-    "latest_pypy": true,
+    "latest_pypy": false,
     "date": "2026-10-14",
     "files": [
       {
