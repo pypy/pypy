@@ -2,6 +2,7 @@
 #include "src/debug_traceback.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int pypydtcount = 0;
 struct pypydtentry_s pypy_debug_tracebacks[PYPY_DEBUG_TRACEBACK_DEPTH];
@@ -11,7 +12,8 @@ void pypy_debug_traceback_print(void)
   int i;
   int skipping;
   void *my_etype = RPyFetchExceptionType();
-  struct pypydtpos_s *location;
+  const struct pypydtpos_s *location;
+  const char *filename;
   void *etype;
   int has_loc;
 
@@ -39,8 +41,12 @@ void pypy_debug_traceback_print(void)
       if (!skipping)
         {
           if (has_loc)
-            fprintf(stderr, "  File \"%s\", line %d, in %s\n",
-                    location->filename, location->lineno, location->funcname);
+            {
+              filename = location->names;
+              fprintf(stderr, "  File \"%s\", line %d, in %s\n",
+                      filename, location->lineno,
+                      filename + strlen(filename) + 1);
+            }
           else
             {
               /* line "NULL, &KeyError" or "RERAISE, &KeyError" */
