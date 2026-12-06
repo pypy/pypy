@@ -11,7 +11,8 @@ from rpython.rtyper.lltypesystem.lloperation import llop
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.rtyper.tool import rffi_platform as platform
 from rpython.rlib import rthread, jit
-from rpython.rlib.objectmodel import we_are_translated, always_inline
+from rpython.rlib.objectmodel import (
+    we_are_translated, always_inline, specialize, revdb_enabled)
 from rpython.config.translationoption import get_translation_config
 from rpython.jit.backend import detect_cpu
 
@@ -247,10 +248,38 @@ do_use_eci = rffi.llexternal_use_eci(
                             include_dirs = [SRC]))
 
 @always_inline
-def _pop_freelist_or_malloc():
-    s = vmprof_tl_freelist.get_or_make_raw()
+def _share_tl_addr():
+    # Finding the thread-local block is a function call on platforms without
+    # __thread: do it once for several accesses. Not under revdb, which
+    # would record every raw_load() in its log.
+    return we_are_translated() and not revdb_enabled()
+
+@always_inline
+def _tl_addr():
+    if _share_tl_addr():
+        return llop.threadlocalref_addr(llmemory.Address)
+    return llmemory.NULL
+
+@always_inline
+@specialize.arg(1)
+def _tl_get(tl, field):
+    if _share_tl_addr():
+        return llop.raw_load(field.FIELDTYPE, tl, field.getoffset())
+    return field.get_or_make_raw()
+
+@always_inline
+@specialize.arg(1)
+def _tl_set(tl, field, s):
+    if _share_tl_addr():
+        llop.raw_store(lltype.Void, tl, field.getoffset(), s)
+    else:
+        field.setraw(s)
+
+@always_inline
+def _pop_freelist_or_malloc(tl):
+    s = _tl_get(tl, vmprof_tl_freelist)
     if s:
-        vmprof_tl_freelist.setraw(s.c_next)
+        _tl_set(tl, vmprof_tl_freelist, s.c_next)
         return s
     # immortal per-thread pool nodes
     s = lltype.malloc(VMPROFSTACK, flavor='raw', track_allocation=False)
@@ -259,20 +288,22 @@ def _pop_freelist_or_malloc():
 @jit.dont_look_inside
 def enter_code(unique_id):
     do_use_eci()
-    s = _pop_freelist_or_malloc()
-    s.c_next = vmprof_tl_stack.get_or_make_raw()
+    tl = _tl_addr()
+    s = _pop_freelist_or_malloc(tl)
+    s.c_next = _tl_get(tl, vmprof_tl_stack)
     s.c_value = unique_id
     s.c_kind = VMPROF_CODE_TAG
-    vmprof_tl_stack.setraw(s)
+    _tl_set(tl, vmprof_tl_stack, s)
     return s
 
 @jit.dont_look_inside
 def leave_code(s):
     if not we_are_translated():
         assert vmprof_tl_stack.getraw() == s
-    vmprof_tl_stack.setraw(s.c_next)
-    s.c_next = vmprof_tl_freelist.get_or_make_raw()
-    vmprof_tl_freelist.setraw(s)
+    tl = _tl_addr()
+    _tl_set(tl, vmprof_tl_stack, s.c_next)
+    s.c_next = _tl_get(tl, vmprof_tl_freelist)
+    _tl_set(tl, vmprof_tl_freelist, s)
 
 #
 # JIT notes:
