@@ -3,6 +3,7 @@ import linecache
 
 import py
 import pytest
+from pypy import pypydir
 from pypy.interpreter import gateway, pycode, typedef, baseobjspace
 from pypy.interpreter.error import OperationError, oefmt
 from _pytest.assertion.reinterpret import reinterpret as interpret
@@ -157,6 +158,39 @@ class AppTraceback(py.code.Traceback):
             l.append(self.Entry(space, apptb))
             apptb = space.getattr(apptb, space.wrap('tb_next'))
         list.__init__(self, l)
+
+# shown in short style: they are mostly the machinery between two
+# interesting frames
+_INTERPRETER_FILES = set([
+    py.path.local(pypydir).dirpath().join(name)
+    for name in ['pypy/interpreter/baseobjspace.py',
+                 'pypy/interpreter/error.py',
+                 'pypy/interpreter/executioncontext.py',
+                 'pypy/interpreter/function.py',
+                 'pypy/interpreter/gateway.py',
+                 'pypy/interpreter/pycode.py',
+                 'pypy/interpreter/pyframe.py',
+                 'pypy/interpreter/pyopcode.py',
+                 'pypy/objspace/descroperation.py',
+                 'pypy/objspace/std/callmethod.py',
+                 'pypy/objspace/std/frame.py',
+                 'rpython/rlib/rvmprof/rvmprof.py']])
+
+def prune_interp_traceback(excinfo, execute_appex):
+    """Start an interp-level traceback after the execute_appex() method
+    that ran the test, and show interpreter frames in short style, except
+    the one that raised. Returns False if excinfo is not such a
+    traceback."""
+    traceback = excinfo.traceback
+    code = py.code.Code(execute_appex)
+    ntraceback = traceback.cut(path=code.path, firstlineno=code.firstlineno)
+    if ntraceback == traceback:
+        return False
+    excinfo.traceback = traceback = py.code.Traceback(ntraceback[1:])
+    for entry in traceback[:-1]:
+        if entry.path in _INTERPRETER_FILES:
+            entry.set_repr_style("short")
+    return True
 
 # ____________________________________________________________
 
