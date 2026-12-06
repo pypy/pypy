@@ -7,9 +7,9 @@ from os.path import join
 
 RVMPROF = py.path.local(__file__).join('..', '..')
 
-def last_released_version(package):
-    # compare against the last release rather than master, so that plain
-    # commits upstream do not fail this test
+def compare_version(package):
+    # return the version to compare: 'master' or latest release
+    return 'master'
     url = "https://pypi.org/pypi/{}/json".format(package)
     return json.loads(urllib2.urlopen(url).read())['info']['version']
 
@@ -41,7 +41,7 @@ def test_same_file():
     files = get_list_of_files(shared)
     assert files, 'cannot find any C file, probably the directory is wrong?'
     no_matches = []
-    version = last_released_version('vmprof')
+    version = compare_version('vmprof')
     print()
     print('comparing to vmprof %s' % version)
     for file in files:
