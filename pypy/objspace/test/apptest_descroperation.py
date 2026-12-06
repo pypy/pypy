@@ -758,7 +758,7 @@ def test_ordering_same_type_reflected():
     # same builtin type: a NotImplemented from the left method still
     # tries the reflected one
     assert (1 < 2, 2 <= 2, 3 > 2, 2 >= 3) == (True, True, True, False)
-    assert ('a' < 'b', [1] < [2], (1,) > ())
+    assert ('a' < 'b', [1] < [2], (1,) > ()) == (True, True, True)
     raises(TypeError, "{} < {}")
     raises(TypeError, "object() < object()")
     raises(TypeError, "None < None")

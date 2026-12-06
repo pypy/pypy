@@ -62,29 +62,29 @@ int_INPLACE_SUBTRACT = _intshortcut('inplace_sub')
 
 
 def int_COMPARE_OP(self, testnum, next_instr):
-    w_2 = self.peekvalue(0)
-    w_1 = self.peekvalue(1)
+    w_2 = self.popvalue()
+    w_1 = self.popvalue()
     if type(w_1) is W_IntObject and type(w_2) is W_IntObject:
         i = w_1.intval
         j = w_2.intval
+        space = self.space
         if testnum == 0:
-            res = i < j
+            w_res = space.newbool(i < j)
         elif testnum == 1:
-            res = i <= j
+            w_res = space.newbool(i <= j)
         elif testnum == 2:
-            res = i == j
+            w_res = space.newbool(i == j)
         elif testnum == 3:
-            res = i != j
+            w_res = space.newbool(i != j)
         elif testnum == 4:
-            res = i > j
+            w_res = space.newbool(i > j)
         elif testnum == 5:
-            res = i >= j
+            w_res = space.newbool(i >= j)
         else:
             raise BytecodeCorruption
-        self.dropvalues(2)
-        self.pushvalue(self.space.newbool(res))
     else:
-        PyFrame.COMPARE_OP(self, testnum, next_instr)
+        w_res = self.compare(w_1, w_2, testnum)
+    self.pushvalue(w_res)
 
 
 def list_BINARY_SUBSCR(self, oparg, next_instr):

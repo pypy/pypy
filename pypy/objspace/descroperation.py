@@ -792,6 +792,9 @@ def _make_comparison_impl(symbol, specialnames):
             w_res = shortcut_comparison(space, w_obj1, w_obj2)
             if _check_notimplemented(space, w_res):
                 return w_res
+            if left == right:
+                return _no_special_method_found_cmp(
+                    space, w_obj1, w_obj2, w_obj1, w_obj2)
         w_typ1 = space.type(w_obj1)
         w_typ2 = space.type(w_obj2)
         w_left_src, w_left_impl = space.lookup_in_type_where(w_typ1, left)
