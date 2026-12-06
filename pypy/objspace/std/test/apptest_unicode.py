@@ -195,6 +195,7 @@ def test_center():
     assert u'abc'.center(5, '*') == u'*abc*'     # Python 2.4
     raises(TypeError, u'abc'.center, 4, u'cba')
     assert 'x'.center(2, u'\U0010FFFF') == u'x\U0010FFFF'
+    assert 'ab'.center(6, '\xe9') == '\xe9\xe9ab\xe9\xe9'
 
 def test_title():
     assert "brown fox".title() == "Brown Fox"
@@ -1006,6 +1007,8 @@ def test_formatting_uchr():
 
 def test_formatting_unicode__str__0():
     assert '%.2s' % "a\xe9\u20ac" == 'a\xe9'
+    assert '%5s|' % '\xe9' == '    \xe9|'
+    assert '%-6.3s|' % '\xe9\xe9\xe9\xe9' == '\xe9\xe9\xe9   |'
     class A:
         def __init__(self, num):
             self.num = num

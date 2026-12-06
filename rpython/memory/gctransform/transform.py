@@ -244,7 +244,7 @@ class BaseGCTransformer(object):
             for block in graph.iterblocks():
                 self.transform_block(block, is_borrowed)
         except GCTransformError as e:
-            e.args = ('[function %s]: %s' % (graph.name, e.message),)
+            e.args = ('[function %s]: %s' % (graph.name, str(e)),)
             raise
 
         for link, livecounts in self.links_to_split.items():

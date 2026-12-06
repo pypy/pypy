@@ -88,6 +88,9 @@ def load_checksums(source):
 
 
 pypy_versions = {
+                 '8.1.1': {'python_version': ['3.12.15', '2.7.18'],
+                           'date': '2026-12-03',
+                          },
                  '8.0.1': {'python_version': ['3.12.15', '3.11.17', '2.7.18'],
                            'date': '2026-10-14',
                           },

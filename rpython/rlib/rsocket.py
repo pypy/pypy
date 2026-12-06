@@ -621,6 +621,11 @@ class RSocket(object):
         self.proto = proto
         if HAVE_SOCK_NONBLOCK and type & SOCK_NONBLOCK:
             self.timeout = 0.0
+        elif defaults.timeout < 0.0:
+            # Like CPython, don't touch blocking mode without a default timeout:
+            # WSAEventSelect()-inherited fds fail ioctlsocket(FIONBIO) with WSAEINVAL.
+            # See https://github.com/pypy/pypy/issues/5863
+            self.timeout = -1.0
         else:
             self.settimeout(defaults.timeout)
 

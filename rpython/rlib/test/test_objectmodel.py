@@ -451,7 +451,7 @@ def test_enforceargs_decorator():
     assert f.foo == 'foo'
     assert f(1, 'hello', 42) == (1, 'hello', 42)
     exc = pytest.raises(TypeError, "f(1, 2, 3)")
-    assert exc.value.message == "f argument 'b' must be of type <type 'str'>"
+    assert str(exc.value) == "f argument 'b' must be of type <type 'str'>"
     pytest.raises(TypeError, "f('hello', 'world', 3)")
 
 def test_always_inline():

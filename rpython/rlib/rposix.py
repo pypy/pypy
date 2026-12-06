@@ -163,7 +163,9 @@ def _errno_before(save_err):
             err = rthread.tlfield_alt_lasterror.getraw()
         else:
             err = rthread.tlfield_rpy_lasterror.getraw()
-        # careful, getraw() overwrites GetLastError.
+        # careful, getraw() may overwrite GetLastError:
+        # reads preserve it (see threadlocal.h), but the first thread-local
+        # access in a thread builds the thread-locals, which doesn't.
         # We must assign it with _SetLastError() as the last
         # operation, i.e. after the errno handling.
         rwin32._SetLastError(err)
@@ -173,7 +175,7 @@ def _errno_after(save_err):
     if _WIN32:
         if save_err & rffi.RFFI_SAVE_LASTERROR:
             err = rwin32._GetLastError()
-            # careful, setraw() overwrites GetLastError.
+            # careful, setraw() may overwrite GetLastError: see _errno_before().
             # We must read it first, before the errno handling.
             if save_err & rffi.RFFI_ALT_ERRNO:
                 rthread.tlfield_alt_lasterror.setraw(err)

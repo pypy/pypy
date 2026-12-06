@@ -863,6 +863,7 @@ class W_UnicodeObject(W_Root):
             if e.match(space, space.w_TypeError):
                 raise oefmt(space.w_TypeError, 'startswith first arg must be str '
                         'or a tuple of str, not %T', w_prefix)
+            raise
 
     def _startswith(self, space, value, w_prefix, start, end):
         prefix = self.convert_arg_to_w_unicode(space, w_prefix)._utf8
@@ -884,6 +885,7 @@ class W_UnicodeObject(W_Root):
             if e.match(space, space.w_TypeError):
                 raise oefmt(space.w_TypeError, 'endswith first arg must be str '
                         'or a tuple of str, not %T', w_suffix)
+            raise
 
     def _endswith(self, space, value, w_prefix, start, end):
         prefix = self.convert_arg_to_w_unicode(space, w_prefix)._utf8
