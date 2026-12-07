@@ -5531,6 +5531,26 @@ class TestComplexIntOpts(BaseTestBasic):
         """
         self.optimize_loop(ops, prefix + "finish(64)")
 
+    def test_mul_ovf_nonnegative_product(self):
+        ops = """
+        [i0]
+        i1 = int_ge(i0, 0)
+        guard_true(i1) []
+        i2 = int_mul_ovf(i0, 2)
+        guard_no_overflow() []
+        i3 = int_ge(i2, 0)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_ge(i0, 0)
+        guard_true(i1) []
+        i2 = int_mul_ovf(i0, 2)
+        guard_no_overflow() []
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_mul_ovf_backwards_odd_sparse_mask(self):
         ops = """
         [i0]

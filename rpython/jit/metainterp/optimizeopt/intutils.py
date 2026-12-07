@@ -937,7 +937,20 @@ class IntBound(AbstractInfo):
         except OverflowError:
             return IntBound.from_knownbits(tvalue, tmask)
         return IntBound(min4(vals), max4(vals), tvalue, tmask)
-    mul_bound_no_overflow = mul_bound # can be improved
+
+    def mul_bound_no_overflow(self, other):
+        vals = (saturating_mul(self.lower, other.lower),
+                saturating_mul(self.lower, other.upper),
+                saturating_mul(self.upper, other.lower),
+                saturating_mul(self.upper, other.upper))
+        lower, upper = min4(vals), max4(vals)
+        if lower == upper:
+            # If every product overflowed in the same direction, the saturated
+            # endpoint can disagree with the known bits. GUARD_OVERFLOW can
+            # still succeed, and its trace does not use the product.
+            return IntBound.from_constant(lower)
+        tvalue, tmask = self._tnum_mul(other)
+        return IntBound(lower, upper, tvalue, tmask)
 
     def _tnum_mul(self, other):
         av, am = self.tvalue, self.tmask

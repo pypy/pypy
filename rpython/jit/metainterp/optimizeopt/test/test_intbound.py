@@ -465,6 +465,12 @@ def test_mul_unbounded_by_constant():
     # All bits are unknown, but the signed interval still constrains the product.
     assert str(IntBound(-2, 2).mul_bound(const(3))) == '(-6 <= ? <= 6)'
 
+def test_mul_bound_no_overflow():
+    assert str(bound(0, MAXINT).mul_bound_no_overflow(const(2))) == (
+        '(0 <= 0b0?...?0 <= MAXINT - 1)')
+    assert str(bound(MININT, -1).mul_bound_no_overflow(const(2))) == (
+        '(0b1?...?0 <= -2)')
+
 def test_square_bound_no_overflow():
     b = bound(10, 20)
     b2 = b.square_bound_no_overflow()
@@ -926,6 +932,7 @@ def test_mul_random(t1, t2):
     b1, n1 = t1
     b2, n2 = t2
     b3 = b1.mul_bound(b2)
+    checked = b1.mul_bound_no_overflow(b2)
     try:
         r = ovfcheck(n1 * n2)
     except OverflowError:
@@ -933,6 +940,7 @@ def test_mul_random(t1, t2):
         assert b3.contains(intmask(r_uint(n1) * r_uint(n2)))
     else:
         assert b3.contains(r)
+        assert checked.contains(r)
 
 @given(knownbits_and_bound_with_contained_number)
 def test_square_random(t1):

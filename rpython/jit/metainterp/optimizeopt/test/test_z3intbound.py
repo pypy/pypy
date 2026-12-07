@@ -1988,6 +1988,16 @@ def test_prove_mul_bound_logic():
         conclusion=z3.And(min1 <= result, result <= max1, no_ovf),
     )
 
+@z3_with_reduced_bitwidth(5)
+def test_prove_mul_bound_no_overflow_logic():
+    a = make_z3_intbounds_instance('a')
+    b = make_z3_intbounds_instance('b')
+    result, no_ovf = z3_mul_overflow(a.concrete_variable, b.concrete_variable)
+    corners = [z3_saturating_mul(x, y) for x in (a.lower, a.upper)
+                                       for y in (b.lower, b.upper)]
+    a.prove_implies(b, no_ovf, conclusion=z3.And(
+        z3_min(*corners) <= result, result <= z3_max(*corners)))
+
 @z3_with_reduced_bitwidth(8)
 def test_prove_mul_bound_cannot_overflow_logic():
     b1 = make_z3_intbounds_instance('self')
