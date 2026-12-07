@@ -625,7 +625,8 @@ else:
     @given(strategies.integers(-sys.maxint-1, sys.maxint),
            strategies.integers(-sys.maxint-1, sys.maxint))
     def test_unboxed_write_int(val1, val2):
-        unboxed_write_int(val1, val2)
+        # hypothesis can produce -sys.maxint-1 as a long
+        unboxed_write_int(int(val1), int(val2))
 
     @given(strategies.floats(), strategies.floats())
     def test_unboxed_write_float(val1, val2):
