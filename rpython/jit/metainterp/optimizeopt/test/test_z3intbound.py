@@ -19,6 +19,7 @@ from rpython.jit.metainterp.optimizeopt.intutils import (
     unmask_one,
     unmask_zero,
     next_pow2_m1,
+    _min_or, _max_or, _unsigned_xor_range,
     lowest_set_bit_only,
     leading_zeros_mask,
     flip_msb,
@@ -433,6 +434,23 @@ def test_xor(b1, b2):
     var3, formula3 = to_z3(b3, var1 ^ var2)
     check_implies(formula1, formula2, conclusion=formula3)
 
+@given(ints, ints, ints, ints)
+def test_bitwise_range_endpoints(a, b, c, d):
+    # Only interval constraints on the inputs: the signed endpoints must
+    # both be attainable, including after the IntBound constructor shrinks.
+    lhs = IntBound(min(a, b), max(a, b))
+    rhs = IntBound(min(c, d), max(c, d))
+    x, y = z3.BitVecs('x y', LONG_BIT)
+    s = z3.Solver()
+    s.add(lhs.lower <= x, x <= lhs.upper, rhs.lower <= y, y <= rhs.upper)
+    for result, bound in [(x & y, lhs.and_bound(rhs)),
+                          (x | y, lhs.or_bound(rhs)),
+                          (x ^ y, lhs.xor_bound(rhs))]:
+        assert s.check(result == bound.lower) == z3.sat
+        assert s.check(result == bound.upper) == z3.sat
+        assert s.check(z3.Or(result < bound.lower, result > bound.upper)) == z3.unsat
+
+
 @given(bounds)
 def test_signext(b1):
     x, premise = to_z3(b1)
@@ -827,98 +845,137 @@ def test_prove_min_max_signed_by_knownbits():
         conclusion=z3_tnum_condition(maximum, bound.tvalue, bound.tmask),
     )
 
-def test_prove_or():
+# ____________________________________________________________
+# bitwise operations
+
+@pytest.mark.parametrize('method,operation', [
+    ('_tnum_and', operator.and_), ('_tnum_or', operator.or_), ('_tnum_xor', operator.xor),
+])
+def test_prove_bitwise_knownbits(method, operation):
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
-    b3 = b1.or_bound(b2)
-    b3.concrete_variable = b1.concrete_variable | b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3
-    )
+    value, mask = getattr(b1, method)(b2)
+    result = operation(b1.concrete_variable, b2.concrete_variable)
+    b1.prove_implies(b2, conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                                           z3_tnum_condition(result, value, mask)))
 
-def test_prove_or_bounds_implied_by_knownbits():
+
+@pytest.mark.parametrize('method', ['_tnum_or', '_tnum_xor'])
+def test_prove_bitwise_bounds_implied_by_knownbits(method):
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
-    b3 = b1.or_bound(b2)
-    # similar to test_prove_xor_bounds_implied_by_knownbits, the following
-    # logic was used to give explicit bounds for or of two nonnegative numbers.
-    mostsignificant = b1.upper | b2.upper
-    upper = next_pow2_m1(mostsignificant)
-    result = b1.concrete_variable | b2.concrete_variable
-    b1.prove_implies(
-        b1.z3_formula(must_be_minimal=True),
-        b2.z3_formula(must_be_minimal=True),
-        b1.lower >= 0,
-        b2.lower >= 0,
-        conclusion=z3.And(b3.upper <= upper, b3.lower >= 0),
-    )
+    result = Z3IntBound.from_knownbits(*getattr(b1, method)(b2))
+    # For nonnegative operands, the known bits alone give this interval.
+    upper = next_pow2_m1(b1.upper | b2.upper)
+    prove_implies(b1.z3_formula(must_be_minimal=True),
+                  b2.z3_formula(must_be_minimal=True),
+                  b1.lower >= 0, b2.lower >= 0,
+                  conclusion=z3.And(result.lower >= 0, result.upper <= upper))
 
-def test_prove_xor():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    b3 = b1.xor_bound(b2)
-    b3.concrete_variable = b1.concrete_variable ^ b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3,
-    )
 
-def test_prove_xor_bounds_implied_by_knownbits():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
+def z3_crossing_interval_first(a, b, c, d):
+    # Both range helpers swap operands if only the second interval crosses zero.
+    return z3.Implies(z3.And(c < 0, d >= 0), z3.And(a < 0, b >= 0))
 
-    # for non-negative b1 and b2, xor_bound used to contain code that set the
-    # lower bound to 0, and an upper bound to:
-    mostsignificant = b1.upper | b2.upper
-    upper = next_pow2_m1(mostsignificant)
-    # this is unnecessary, because the information is implied by the knownbits,
-    # which we prove here
 
-    result = b1.concrete_variable ^ b2.concrete_variable
+@pytest.fixture
+def symbolic_or_range(monkeypatch):
+    from rpython.jit.metainterp.optimizeopt import intutils
+    # Run _min_or itself, replacing Python's max on symbolic signed words.
+    monkeypatch.setattr(intutils, 'max', z3_max, raising=False)
+    return z3_or_range
 
-    b3 = b1.xor_bound(b2)
-    b3.concrete_variable = result
-    b1.prove_implies(
-        b1.z3_formula(must_be_minimal=True),
-        b2.z3_formula(must_be_minimal=True),
-        b1.lower >= 0,
-        b2.lower >= 0,
-        # check that the maximum implied by the known bits is not worse than
-        # the maximum computed by the expression above
-        conclusion=z3.And(b3.upper <= upper, b3.lower >= 0),
-    )
 
-def test_prove_and():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    tvalue, tmask = b1._tnum_and(b2)
-    b1.prove_implies(
-        b2,
-        conclusion=z3.And(
-            z3_tvalue_tmask_are_valid(tvalue, tmask),
-            z3_tnum_condition(b1.concrete_variable & b2.concrete_variable, tvalue, tmask)),
-    )
+def z3_or_range(a, b, c, d):
+    crossing = z3.And(a < 0, b >= 0)
+    negative_rhs = z3.And(crossing, d < 0)
+    last = z3.If(crossing, -1, b)
+    lower = z3.If(z3.And(crossing, c < 0), z3_min(a, c), _min_or(a, last, c, d))
+    a = z3.If(crossing, 0, a)
+    first_rhs = z3.If(crossing, z3_max(c, 0), c)
+    upper = _max_or(b, d, next_pow2_m1((a ^ b) | (first_rhs ^ d)))
+    return z3.If(negative_rhs, c, lower), z3.If(negative_rhs, -1, upper)
 
-def test_prove_and_bound_logic():
-    def and_bound(self, other):
-        # Model the result before the runtime constructor calls shrink().
-        pos1 = self.known_nonnegative()
-        pos2 = other.known_nonnegative()
-        lower = z3.If(z3.Or(pos1, pos2), BitVecVal(0), MININT)
-        upper = z3.If(pos1, self.upper, MAXINT)
-        upper = z3.If(pos2, z3_min(upper, other.upper), upper)
-        tvalue, tmask = self._tnum_and(other)
-        return Z3IntBound(lower, upper, tvalue, tmask)
 
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    b3 = and_bound(b1, b2)
-    b3.concrete_variable = b1.concrete_variable & b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3,
-    )
+def test_prove_unsigned_xor_range():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = _unsigned_xor_range(a, b, c, d)
+    prove_implies(z3.ULE(a, x), z3.ULE(x, b), z3.ULE(c, y), z3.ULE(y, d),
+                  conclusion=z3.And(z3.ULE(lower, x ^ y), z3.ULE(x ^ y, upper)))
+
+
+def z3_xor_range(a, b, c, d):
+    # Bias x and the result by the sign bit. Only the second interval needs splitting.
+    signbit = 1 << (a.size() - 1)
+    full_range = z3.Or(z3.And(a == -signbit, b == signbit - 1),
+                       z3.And(c == -signbit, d == signbit - 1))
+    a, b = a ^ signbit, b ^ signbit
+    lo, hi = _unsigned_xor_range(a, b, c, d)
+    neg_lo, neg_hi = _unsigned_xor_range(a, b, c, -1)
+    pos_lo, pos_hi = _unsigned_xor_range(a, b, 0, d)
+    split = z3.And(c < 0, d >= 0)
+    lower = z3.If(split, z3_min(neg_lo ^ signbit, pos_lo ^ signbit), lo ^ signbit)
+    upper = z3.If(split, z3_max(neg_hi ^ signbit, pos_hi ^ signbit), hi ^ signbit)
+    return z3.If(full_range, -signbit, lower), z3.If(full_range, signbit - 1, upper)
+
+
+def test_prove_or_range_logic(symbolic_or_range):
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = symbolic_or_range(a, b, c, d)
+    prove_implies(z3_crossing_interval_first(a, b, c, d), a <= x, x <= b, c <= y, y <= d,
+                  conclusion=z3.And(lower <= (x | y), (x | y) <= upper))
+
+
+def test_prove_xor_range_logic():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = z3_xor_range(a, b, c, d)
+    prove_implies(z3_crossing_interval_first(a, b, c, d), a <= x, x <= b, c <= y, y <= d,
+                  conclusion=z3.And(lower <= (x ^ y), (x ^ y) <= upper))
+
+
+@z3_with_reduced_bitwidth(5)
+def test_prove_xor_range_endpoints_logic():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    for endpoint in z3_xor_range(a, b, c, d):
+        prove_implies(z3_crossing_interval_first(a, b, c, d), a <= b, c <= d, conclusion=z3.Exists(
+            [x, y], z3.And(a <= x, x <= b, c <= y, y <= d, (x ^ y) == endpoint)))
+
+
+def test_prove_or_range_endpoints_logic(symbolic_or_range):
+    a, b, c, d = z3.BitVecs('a b c d', LONG_BIT)
+    lower, upper = symbolic_or_range(a, b, c, d)
+    crossing = z3.And(a < 0, b >= 0)
+
+    def attains(endpoint, x, y):
+        return z3.And(a <= x, x <= b, c <= y, y <= d, (x | y) == endpoint)
+
+    # Raise one lower endpoint at the highest candidate bit and clear its
+    # suffix. The other operand already has that bit set. When an interval
+    # crosses zero, the minimum can also be the other operand ORed with zero.
+    last = z3.If(crossing, -1, b)
+    candidates = (~a & c & next_pow2_m1(a ^ last)) | (a & ~c & next_pow2_m1(c ^ d))
+    suffix = next_pow2_m1(candidates)
+    bit = suffix ^ z3.LShR(suffix, 1)
+    prove_implies(a <= b, c <= d, z3_crossing_interval_first(a, b, c, d), conclusion=z3.Or(
+        attains(lower, (a & ~suffix) | bit, c), attains(lower, a, (c & ~suffix) | bit),
+        attains(lower, 0, c), attains(lower, a, 0)))
+
+    # Lower one upper endpoint at a shared one and fill its suffix. If the
+    # first interval contains -1, that can already attain the maximum.
+    first = z3.If(crossing, 0, a)
+    second = z3.If(crossing, z3_max(c, 0), c)
+    suffix = next_pow2_m1(b & d & next_pow2_m1((first ^ b) | (second ^ d)))
+    ones = z3.LShR(suffix, 1)
+    prove_implies(a <= b, c <= d, z3_crossing_interval_first(a, b, c, d), conclusion=z3.Or(
+        attains(upper, (b & ~suffix) | ones, d), attains(upper, b, (d & ~suffix) | ones),
+        attains(upper, -1, d)))
+
+
+def test_prove_and_range_via_or():
+    x, y = z3.BitVecs('x y', LONG_BIT)
+    prove((x <= y) == (~y <= ~x))
+    prove((x & y) == ~(~x | ~y))
+
 
 def test_prove_add_knownbits():
     b1 = make_z3_intbounds_instance('self')

@@ -44,6 +44,64 @@ class TestOptimizeIntBounds(BaseTestBasic):
             else:
                 raise ValueError("no test found for rule %s, opname %s" % (names[index], opname))
 
+    @pytest.mark.parametrize("op, mask, lo, hi, result_lo, result_hi", [
+        ("int_and", 31, 65, 90, 1, 26),
+        ("int_or", 64, 1, 26, 65, 90),
+    ])
+    def test_bitwise_ascii_range(self, op, mask, lo, hi, result_lo, result_hi):
+        ops = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = %(op)s(i0, %(mask)d)
+        i4 = int_ge(i3, %(result_lo)d)
+        guard_true(i4) []
+        i5 = int_le(i3, %(result_hi)d)
+        guard_true(i5) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = %(op)s(i0, %(mask)d)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def test_xor_preserves_signed_range(self):
+        # The top two bits of a word in this interval agree. XOR only
+        # changes low bits, so both signed bounds survive.
+        lo = MININT // 2
+        hi = MAXINT // 2
+        ops = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = int_xor(i0, 53256)
+        i4 = int_ge(i3, %(lo)d)
+        guard_true(i4) []
+        i5 = int_le(i3, %(hi)d)
+        guard_true(i5) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = int_xor(i0, 53256)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
     def test_strlen_newstr_preserves_length_bound(self):
         ops = """
         [p0]

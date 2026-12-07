@@ -1234,20 +1234,11 @@ class IntBound(AbstractInfo):
         returning its result. (Does not mutate `self`.)
         """
 
-        pos1 = self.known_nonnegative()
-        pos2 = other.known_nonnegative()
-        # the next three if-conditions are proven by test_prove_and_bound_logic
-        lower = MININT
-        upper = MAXINT
-        if pos1 or pos2:
-            lower = 0
-        if pos1:
-            upper = self.upper
-        if pos2:
-            upper = min(upper, other.upper)
-
-        res_tvalue, res_tmask = self._tnum_and(other)
-        return IntBound(lower, upper, res_tvalue, res_tmask)
+        # Complement reverses signed order: ~(~x | ~y) == x & y.
+        lower, upper = or_range(~self.upper, ~self.lower,
+                                ~other.upper, ~other.lower)
+        tvalue, tmask = self._tnum_and(other)
+        return IntBound(~upper, ~lower, tvalue, tmask)
 
     @always_inline
     def _tnum_and(self, other):
@@ -1262,8 +1253,9 @@ class IntBound(AbstractInfo):
         returning its result. (Does not mutate `self`.)
         """
 
+        lower, upper = or_range(self.lower, self.upper, other.lower, other.upper)
         tvalue, tmask = self._tnum_or(other)
-        return self.from_knownbits(tvalue, tmask)
+        return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline
     def _tnum_or(self, other):
@@ -1278,7 +1270,8 @@ class IntBound(AbstractInfo):
         (Does not mutate `self`.)
         """
         tvalue, tmask = self._tnum_xor(other)
-        return self.from_knownbits(tvalue, tmask)
+        lower, upper = xor_range(self.lower, self.upper, other.lower, other.upper)
+        return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline
     def _tnum_xor(self, other):
@@ -1742,6 +1735,73 @@ def inverse_odd_word(c):
     return intmask(inv)
 
 
+def _min_or(a, b, c, d):
+    # Both intervals have fixed signs. Find the highest differing bit at
+    # which one lower endpoint can rise and the other already has a one.
+    candidates = ((~a & c & next_pow2_m1(a ^ b)) |
+                  (a & ~c & next_pow2_m1(c ^ d)))
+    keep = ~next_pow2_m1(candidates)
+    return max(a | (c & keep), c | (a & keep))
+
+
+def _max_or(b, d, varying):
+    # Lowering either upper endpoint at a shared one can fill the bits below.
+    return b | d | next_pow2_m1(b & d & varying)
+
+
+def or_range(a, b, c, d):
+    """Exact signed bounds for x | y, given a <= x <= b and c <= y <= d.
+
+    On intervals with fixed signs the unsigned suffix formulas apply:
+    https://bitmath.blogspot.com/2023/07/propagating-bounds-through-bitwise.html
+    """
+    if c < 0 <= d:
+        a, b, c, d = c, d, a, b
+    if a < 0 <= b:
+        # The first interval contains both 0 and -1.
+        if d < 0:
+            return c, -1
+        if c < 0:
+            # Both cross zero. Either negative lower endpoint can be ORed with 0.
+            lower = min(a, c)
+            c = 0
+        else:
+            lower = _min_or(a, -1, c, d)
+        # A nonnegative result is possible, so maximize over nonnegative parts.
+        a = 0
+    else:
+        lower = _min_or(a, b, c, d)
+    varying = next_pow2_m1((a ^ b) | (c ^ d))
+    return lower, _max_or(b, d, varying)
+
+
+def _unsigned_xor_range(a, b, c, d):
+    # Unsigned endpoint bit patterns. Complementing an interval swaps its
+    # endpoints and preserves their XOR, so all four max-ORs share this mask.
+    varying = next_pow2_m1((a ^ b) | (c ^ d))
+    lower = ~(_max_or(~a, d, varying) & _max_or(b, ~c, varying))
+    upper = _max_or(b, d, varying) & _max_or(~a, ~c, varying)
+    return lower, upper
+
+
+def xor_range(a, b, c, d):
+    """Exact signed bounds for x ^ y, given a <= x <= b and c <= y <= d."""
+    if (a == MININT and b == MAXINT) or (c == MININT and d == MAXINT):
+        return MININT, MAXINT
+    if c < 0 <= d:
+        a, b, c, d = c, d, a, b
+    # Flipping x's sign bit puts its endpoints in unsigned order and also
+    # flips the result's sign bit. Only y might need two unsigned intervals.
+    a ^= MININT
+    b ^= MININT
+    if c < 0 <= d:
+        neg_lo, neg_hi = _unsigned_xor_range(a, b, c, -1)
+        pos_lo, pos_hi = _unsigned_xor_range(a, b, 0, d)
+        return min(neg_lo ^ MININT, pos_lo ^ MININT), max(neg_hi ^ MININT, pos_hi ^ MININT)
+    lo, hi = _unsigned_xor_range(a, b, c, d)
+    return lo ^ MININT, hi ^ MININT
+
+
 @always_inline
 def tnum_add(value1, mask1, value2, mask2):
     sum_values = value1 + value2
@@ -1812,8 +1872,9 @@ def msbonly(v):
     """
     return v & (1 << (LONG_BIT-1))
 
+@specialize.argtype(0)
 def next_pow2_m1(n):
-    """Calculate next power of 2 minus one, greater than n"""
+    """Fill all bits below the highest one of a machine word."""
     n |= n >> 1
     n |= n >> 2
     n |= n >> 4

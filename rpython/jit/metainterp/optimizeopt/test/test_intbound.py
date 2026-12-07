@@ -627,6 +627,29 @@ def test_and_bound_example():
     b3 = b1.and_bound(b2)
     assert bound_eq(b3, b1)
 
+def test_bitwise_range_examples():
+    capitals = IntBound(65, 90)
+    assert str(capitals.and_bound(IntBound.from_constant(31))) == '(1 <= 0b0...0????? <= 26)'
+    assert str(IntBound(1, 26).or_bound(IntBound.from_constant(64))) == '(65 <= 0b0...010????? <= 90)'
+    # Both operands cross zero. Each result can have either sign.
+    x, y = IntBound(-10, 1), IntBound(-12, 4)
+    assert str(x.or_bound(y)) == '(-12 <= ? <= 5)'
+    assert str(x.and_bound(y)) == '(-16 <= ? <= 4)'
+
+@pytest.mark.parametrize('transfer,operation', [
+    (IntBound.and_bound, operator.and_), (IntBound.or_bound, operator.or_),
+    (IntBound.xor_bound, operator.xor),
+])
+def test_bitwise_ranges_exhaustive_small(transfer, operation):
+    intervals = [IntBound(lo, hi) for lo in range(-4, 4)
+                 for hi in range(lo, 4)]
+    for lhs in intervals:
+        for rhs in intervals:
+            results = [operation(x, y) for x in range(lhs.lower, lhs.upper + 1)
+                       for y in range(rhs.lower, rhs.upper + 1)]
+            bound = transfer(lhs, rhs)
+            assert (bound.lower, bound.upper) == (min(results), max(results))
+
 def test_or_bound():
     for _, _, b1 in some_bounds():
         for _, _, b2 in some_bounds():
