@@ -759,9 +759,12 @@ def test_ordering_same_type_reflected():
     # tries the reflected one
     assert (1 < 2, 2 <= 2, 3 > 2, 2 >= 3) == (True, True, True, False)
     assert ('a' < 'b', [1] < [2], (1,) > ()) == (True, True, True)
-    raises(TypeError, "{} < {}")
-    raises(TypeError, "object() < object()")
-    raises(TypeError, "None < None")
+    with raises(TypeError):
+        {} < {}
+    with raises(TypeError):
+        object() < object()
+    with raises(TypeError):
+        None < None
 
 def test_len_custom__int__():
     class X(object):
