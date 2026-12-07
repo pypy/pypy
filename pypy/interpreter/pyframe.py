@@ -1176,7 +1176,9 @@ def _get_arg(code, addr):
     if addr >= 2 and ord(code[addr - 2]) == EXTENDED_ARG:
         oparg |= ord(code[addr - 1]) << 8
         if addr >= 4 and ord(code[addr - 4]) == EXTENDED_ARG:
-            raise ValueError("fix me please!")
+            oparg |= ord(code[addr - 3]) << 16
+            if addr >= 6 and ord(code[addr - 6]) == EXTENDED_ARG:
+                oparg |= ord(code[addr - 5]) << 24
     return oparg
 
 
