@@ -169,7 +169,10 @@ class BaseTestGIL(StandaloneTests):
         import sys
         from rpython.rlib import rposix, rthread
         from rpython.rtyper.lltypesystem import lltype, rffi
-        if sys.platform == 'win32':
+        # Computed outside the RPython functions: the flow space does not
+        # constant-fold 'sys.platform' when 'sys' is a closure variable
+        IS_WINDOWS = sys.platform == 'win32'
+        if IS_WINDOWS:
             from rpython.rlib import rwin32
 
         N_THREADS = 4
@@ -190,12 +193,12 @@ class BaseTestGIL(StandaloneTests):
                 value = thread_index * N_ITERATIONS + i + 1    # never 0
                 rgil.release()
                 rposix._set_errno(rffi.cast(rffi.INT, value))
-                if sys.platform == 'win32':
+                if IS_WINDOWS:
                     rwin32._SetLastError(rffi.cast(rwin32.DWORD, value))
                 rgil.acquire()
                 if rffi.cast(lltype.Signed, rposix._get_errno()) != value:
                     glob.lost_errno += 1
-                if sys.platform == 'win32':
+                if IS_WINDOWS:
                     if rffi.cast(lltype.Signed, rwin32._GetLastError()) != value:
                         glob.lost_lasterror += 1
             glob.my_locks[thread_index].release()
