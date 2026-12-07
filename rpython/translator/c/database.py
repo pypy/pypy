@@ -58,6 +58,11 @@ class LowLevelDatabase(object):
         # assign to a constant object is something C doesn't think is
         # constant
         self.late_initializations = []
+        # (C file name, function name) for each funcgen that records
+        # RPython tracebacks, see getdebugtracebackindex()
+        self.debug_traceback_names = []
+        # the C file that genc is writing functions to, if any
+        self.debug_traceback_cfilename = None
         self.namespace = CNameManager()
 
         if translator is not None:
