@@ -1037,6 +1037,10 @@ if not _WIN32:
                          [rffi.INT_realP, rffi.VOIDP, TERMIOS_P, WINSIZE_P],
                          rffi.PID_T, _nowrapper = True)
 
+def _restore_assembler_writing_after_fork():
+    from rpython.rlib import rmmap
+    rmmap.restore_assembler_writing_after_fork()
+
 @replace_os_function('fork')
 @jit.dont_look_inside
 def fork():
@@ -1046,6 +1050,8 @@ def fork():
     opaqueaddr = rthread.gc_thread_before_fork()
     childpid = c_fork()
     errno = _get_errno()
+    if widen(childpid) == 0:
+        _restore_assembler_writing_after_fork()
     rthread.gc_thread_after_fork(childpid, opaqueaddr)
     rthread.tlfield_rpy_errno.setraw(errno)
     childpid = handle_posix_error('fork', childpid)
@@ -1081,6 +1087,8 @@ def forkpty():
                              rffi.cast(TERMIOS_P, 0),
                              rffi.cast(WINSIZE_P, 0))
         errno = _get_errno()
+        if widen(childpid) == 0:
+            _restore_assembler_writing_after_fork()
         rthread.gc_thread_after_fork(childpid, opaqueaddr)
         rthread.tlfield_rpy_errno.setraw(errno)
         childpid = handle_posix_error('forkpty', childpid)
