@@ -27,36 +27,41 @@
 #  define PYPY_DEBUG_TRACEBACK_DEPTH        128     /* a power of two */
 #endif
 
-#define PYPYDTPOS_RERAISE                 ((struct pypydtpos_s *) -1)
+#define PYPYDTPOS_RERAISE                 ((const struct pypydtpos_s *) -1)
 #define PYPYDTSTORE(loc, etype)                         \
   pypy_debug_tracebacks[pypydtcount].location = loc;    \
   pypy_debug_tracebacks[pypydtcount].exctype = etype;   \
   pypydtcount = (pypydtcount + 1) & (PYPY_DEBUG_TRACEBACK_DEPTH-1)
+
+/* pointer-free, so that it lands in .rodata and needs no relocation */
+#define PYPYDTPOS_DEFINE(funcname)                                      \
+    static const struct {                                               \
+      int lineno;                                                       \
+      char names[sizeof(PYPY_FILE_NAME "\0" funcname)];                 \
+    } loc = { __LINE__, PYPY_FILE_NAME "\0" funcname }
+
 
 #define OP_DEBUG_START_TRACEBACK(etype, _)  PYPYDTSTORE(NULL, etype)
 #define OP_DEBUG_RERAISE_TRACEBACK(etp, _)  PYPYDTSTORE(PYPYDTPOS_RERAISE, etp)
 #define OP_DEBUG_PRINT_TRACEBACK()          pypy_debug_traceback_print()
 
 #define PYPY_DEBUG_RECORD_TRACEBACK(funcname)   {       \
-    static struct pypydtpos_s loc = {                   \
-      PYPY_FILE_NAME, funcname, __LINE__ };             \
-    PYPYDTSTORE(&loc, NULL);                            \
+    PYPYDTPOS_DEFINE(funcname);                         \
+    PYPYDTSTORE((const struct pypydtpos_s *)&loc, NULL); \
   }
 #define PYPY_DEBUG_CATCH_EXCEPTION(funcname, etype, is_fatal)   {       \
-    static struct pypydtpos_s loc = {                                   \
-      PYPY_FILE_NAME, funcname, __LINE__ };                             \
-    PYPYDTSTORE(&loc, etype);                                           \
+    PYPYDTPOS_DEFINE(funcname);                                         \
+    PYPYDTSTORE((const struct pypydtpos_s *)&loc, etype);               \
     if (is_fatal) pypy_debug_catch_fatal_exception();                   \
   }
 
 struct pypydtpos_s {
-  const char *filename;
-  const char *funcname;
   int lineno;
+  char names[1];
 };
 
 struct pypydtentry_s {
-  struct pypydtpos_s *location;
+  const struct pypydtpos_s *location;
   void *exctype;
 };
 
