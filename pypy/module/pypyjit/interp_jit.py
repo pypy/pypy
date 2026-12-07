@@ -16,7 +16,7 @@ from pypy.interpreter.executioncontext import TICK_COUNTER_STEP
 from pypy.interpreter.pycode import CO_GENERATOR, CO_COROUTINE, PyCode
 from pypy.interpreter.gateway import unwrap_spec
 from pypy.interpreter.pyframe import PyFrame
-from pypy.interpreter.pyopcode import Yield, Return
+from pypy.interpreter.pyopcode import EXIT_YIELD
 from pypy.interpreter.pytraceback import offset2lineno
 from pypy.interpreter.baseobjspace import W_Root
 from pypy.interpreter.typedef import TypeDef
@@ -95,21 +95,19 @@ class __extend__(PyFrame):
             if actionflag.decrement_ticker(TICK_COUNTER_STEP) < 0:
                 next_instr = self.fire_actions_on_entry(next_instr, ec)
         is_being_profiled = self.get_is_being_profiled()
-        try:
-            while True:
-                pypyjitdriver.jit_merge_point(ec=ec,
-                    frame=self, next_instr=next_instr, pycode=pycode,
-                    is_being_profiled=is_being_profiled)
-                co_code = pycode.co_code
-                self.valuestackdepth = hint(self.valuestackdepth, promote=True)
-                next_instr = self.handle_bytecode(co_code, next_instr, ec)
-                is_being_profiled = self.get_is_being_profiled()
-        except Yield:
-            w_result = self.popvalue()
-            jit.hint(self, force_virtualizable=True)
-            return w_result
-        except Return:
-            return self.popvalue()
+        while True:
+            pypyjitdriver.jit_merge_point(ec=ec,
+                frame=self, next_instr=next_instr, pycode=pycode,
+                is_being_profiled=is_being_profiled)
+            co_code = pycode.co_code
+            self.valuestackdepth = hint(self.valuestackdepth, promote=True)
+            next_instr = self.handle_bytecode(co_code, next_instr, ec)
+            if next_instr & 1:
+                w_result = self.popvalue()
+                if next_instr == EXIT_YIELD:
+                    jit.hint(self, force_virtualizable=True)
+                return w_result
+            is_being_profiled = self.get_is_being_profiled()
 
     def fire_actions_on_entry(self, next_instr, ec):
         # like the check in dispatch_bytecode(): an exception raised by

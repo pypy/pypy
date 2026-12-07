@@ -29,6 +29,9 @@ class MiniBuffer(W_BufferExporter):
     def descr_len(self, space):
         return space.newint(self.buffer.getlength())
 
+    def length_for_index(self, space):
+        return self.buffer.getlength()
+
     def descr_getitem(self, space, w_index):
         start, stop, step, size = space.decode_index4(w_index,
                                                       self)

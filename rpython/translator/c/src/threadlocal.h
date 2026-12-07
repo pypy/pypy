@@ -45,7 +45,14 @@ RPY_EXTERN struct pypy_threadlocal_s *_RPython_ThreadLocals_Head(void);
 
 #include <pthread.h>
 
-RPY_EXTERN __thread struct pypy_threadlocal_s pypy_threadlocal;
+/* initial-exec: avoid a __tls_get_addr call per access from a .so */
+#ifdef __linux__
+#define RPY_TLS __thread __attribute__((tls_model("initial-exec")))
+#else
+#define RPY_TLS __thread
+#endif
+
+RPY_EXTERN RPY_TLS struct pypy_threadlocal_s pypy_threadlocal;
 
 #define OP_THREADLOCALREF_ADDR(r)               \
     do {                                        \

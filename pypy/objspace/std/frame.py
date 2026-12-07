@@ -6,6 +6,7 @@ from rpython.rlib.rarithmetic import ovfcheck
 from rpython.tool.sourcetools import func_renamer
 
 from pypy.interpreter.pyframe import PyFrame
+from pypy.interpreter.pycode import BytecodeCorruption
 from pypy.interpreter.error import oefmt
 from pypy.objspace.std.intobject import W_IntObject
 from pypy.objspace.std.listobject import W_ListObject
@@ -60,6 +61,32 @@ int_BINARY_SUBTRACT = _intshortcut('sub')
 int_INPLACE_SUBTRACT = _intshortcut('inplace_sub')
 
 
+def int_COMPARE_OP(self, testnum, next_instr):
+    w_2 = self.popvalue()
+    w_1 = self.popvalue()
+    if type(w_1) is W_IntObject and type(w_2) is W_IntObject:
+        i = w_1.intval
+        j = w_2.intval
+        space = self.space
+        if testnum == 0:
+            w_res = space.newbool(i < j)
+        elif testnum == 1:
+            w_res = space.newbool(i <= j)
+        elif testnum == 2:
+            w_res = space.newbool(i == j)
+        elif testnum == 3:
+            w_res = space.newbool(i != j)
+        elif testnum == 4:
+            w_res = space.newbool(i > j)
+        elif testnum == 5:
+            w_res = space.newbool(i >= j)
+        else:
+            raise BytecodeCorruption
+    else:
+        w_res = self.compare(w_1, w_2, testnum)
+    self.pushvalue(w_res)
+
+
 def list_BINARY_SUBSCR(self, oparg, next_instr):
     space = self.space
     w_2 = self.popvalue()
@@ -83,6 +110,7 @@ def build_frame(space):
         StdObjSpaceFrame.INPLACE_ADD = int_INPLACE_ADD
         StdObjSpaceFrame.BINARY_SUBTRACT = int_BINARY_SUBTRACT
         StdObjSpaceFrame.INPLACE_SUBTRACT = int_INPLACE_SUBTRACT
+        StdObjSpaceFrame.COMPARE_OP = int_COMPARE_OP
     if space.config.objspace.std.optimized_list_getitem:
         StdObjSpaceFrame.BINARY_SUBSCR = list_BINARY_SUBSCR
     from pypy.objspace.std.callmethod import LOAD_METHOD, CALL_METHOD, CALL_METHOD_KW

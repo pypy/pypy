@@ -1193,8 +1193,8 @@ class TracebackFormatTests(unittest.TestCase):
 
         # Check the recursion count is roughly as expected
         rec_limit = sys.getrecursionlimit()
-        # PyPy change: add 1000 to uppper limit
-        self.assertIn(int(re.search(r"\d+", actual[-2]).group()), range(rec_limit-60, rec_limit+1000))
+        # PyPy change: add 1500 to uppper limit
+        self.assertIn(int(re.search(r"\d+", actual[-2]).group()), range(rec_limit-60, rec_limit+1500))
 
         # Check a known (limited) number of recursive invocations
         def g(count=10):

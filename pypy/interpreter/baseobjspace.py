@@ -6,7 +6,7 @@ from rpython.tool.uid import HUGEVAL_BYTES
 from rpython.rlib import jit, types, rutf8, rstring
 from rpython.rlib.debug import make_sure_not_resized, check_not_access_directly
 from rpython.rlib.objectmodel import (we_are_translated, newlist_hint,
-     compute_unique_id, specialize, not_rpython)
+     compute_unique_id, specialize, not_rpython, always_inline)
 from rpython.rlib.signature import signature
 from rpython.rlib.rarithmetic import r_uint, SHRT_MIN, SHRT_MAX, \
     INT_MIN, INT_MAX, UINT_MAX, USHRT_MAX
@@ -41,6 +41,10 @@ class W_Root(object):
 
     def getdict(self, space):
         return None
+
+    def length_for_index(self, space):
+        # sequence length for decode_index4; override to skip __len__
+        return space.len_w(self)
 
     def getdictvalue(self, space, attr):
         w_dict = self.getdict(space)
@@ -825,6 +829,7 @@ class ObjSpace(object):
             self.default_newcompiler = compiler
             return compiler
 
+    @always_inline
     def createframe(self, code, w_globals, outer_func=None):
         "Create an empty PyFrame suitable for this code object."
         return self.FrameClass(self, code, w_globals, outer_func)
@@ -1614,6 +1619,10 @@ class ObjSpace(object):
             length = 1
         return start, stop, step, length
 
+    def _fast_len(self, w_obj):
+        # hook for len_w/len: the length without calling __len__, or -1
+        return -1
+
     def decode_index4(self, w_index_or_slice, w_seq):
         """Helper for custom sequence implementations
              -> (index, 0, 0, 1) or
@@ -1625,11 +1634,11 @@ class ObjSpace(object):
             # it's important to first unpack the slice and then read the length
             # of the sequence, because the former can change the latter
             start, stop, step = w_index_or_slice.unpack(self)
-            seqlength = self.len_w(w_seq)
+            seqlength = w_seq.length_for_index(self)
             start, stop, step, length = w_index_or_slice.adjust_indices(start, stop, step, seqlength)
         else:
             start = self.getindex_w(w_index_or_slice, self.w_OverflowError)
-            seqlength = self.len_w(w_seq)
+            seqlength = w_seq.length_for_index(self)
             if start < 0:
                 start += seqlength
             if not (0 <= start < seqlength):

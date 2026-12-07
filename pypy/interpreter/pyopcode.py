@@ -57,6 +57,11 @@ def binaryoperation(operationname):
 opcodedesc = bytecode_spec.opcodedesc
 HAVE_ARGUMENT = bytecode_spec.HAVE_ARGUMENT
 
+# returned instead of next_instr (always even) to leave the frame; the
+# result is on top of the value stack
+EXIT_RETURN = r_uint(1)
+EXIT_YIELD = r_uint(3)
+
 class __extend__(pyframe.PyFrame):
     """A PyFrame that knows about interpretation of standard Python opcodes
     minus the ones related to nested scopes."""
@@ -67,13 +72,14 @@ class __extend__(pyframe.PyFrame):
         # For the sequel, force 'next_instr' to be unsigned for performance
         next_instr = r_uint(next_instr)
         co_code = pycode.co_code
-        try:
-            while True:
-                assert next_instr & 1 == 0
-                next_instr = self.handle_bytecode(co_code, next_instr, ec)
-        except ExitFrame:
-            return self.popvalue()
+        while True:
+            assert next_instr & 1 == 0
+            next_instr = self.handle_bytecode(co_code, next_instr, ec)
+            if next_instr & 1:
+                return self.popvalue()
 
+    # inlined into the portal; its call there is not exception-guarded
+    @always_inline
     def handle_bytecode(self, co_code, next_instr, ec):
         try:
             next_instr = self.dispatch_bytecode(co_code, next_instr, ec)
@@ -289,7 +295,7 @@ class __extend__(pyframe.PyFrame):
                         ec.space, PY_RETURN, pycode, intmask(self.last_instr),
                         self.peekvalue())
                 self.frame_finished_execution = True  # for generators
-                raise Return
+                return EXIT_RETURN
             elif opcode == opcodedesc.RETURN_CONST.index:
                 w_returnvalue = self.getconstant_w(oparg)
                 self.pushvalue(w_returnvalue)
@@ -298,7 +304,7 @@ class __extend__(pyframe.PyFrame):
                         ec.space, PY_RETURN, pycode, intmask(self.last_instr),
                         w_returnvalue)
                 self.frame_finished_execution = True  # for generators
-                raise Return
+                return EXIT_RETURN
             elif opcode == opcodedesc.JUMP_ABSOLUTE.index:
                 dest = self.jump_absolute(oparg, next_instr, ec)
                 self._monitor_branch(JUMP, dest)
@@ -531,8 +537,10 @@ class __extend__(pyframe.PyFrame):
                 self.WITH_EXCEPT_START(oparg, next_instr)
             elif opcode == opcodedesc.YIELD_VALUE.index:
                 self.YIELD_VALUE(oparg, next_instr)
+                return EXIT_YIELD
             elif opcode == opcodedesc.YIELD_FROM.index:
-                self.YIELD_FROM(oparg, next_instr)
+                if self.YIELD_FROM(oparg, next_instr):
+                    return EXIT_YIELD
             elif opcode == opcodedesc.GET_YIELD_FROM_ITER.index:
                 self.GET_YIELD_FROM_ITER(oparg, next_instr)
             elif opcode == opcodedesc.LOAD_ASSERTION_ERROR.index:
@@ -1174,21 +1182,23 @@ class __extend__(pyframe.PyFrame):
     def COMPARE_OP(self, testnum, next_instr):
         w_2 = self.popvalue()
         w_1 = self.popvalue()
+        self.pushvalue(self.compare(w_1, w_2, testnum))
+
+    def compare(self, w_1, w_2, testnum):
         if testnum == 0:
-            w_result = self.space.lt(w_1, w_2)
+            return self.space.lt(w_1, w_2)
         elif testnum == 1:
-            w_result = self.space.le(w_1, w_2)
+            return self.space.le(w_1, w_2)
         elif testnum == 2:
-            w_result = self.space.eq(w_1, w_2)
+            return self.space.eq(w_1, w_2)
         elif testnum == 3:
-            w_result = self.space.ne(w_1, w_2)
+            return self.space.ne(w_1, w_2)
         elif testnum == 4:
-            w_result = self.space.gt(w_1, w_2)
+            return self.space.gt(w_1, w_2)
         elif testnum == 5:
-            w_result = self.space.ge(w_1, w_2)
+            return self.space.ge(w_1, w_2)
         else:
             raise BytecodeCorruption
-        self.pushvalue(w_result)
 
     def IS_OP(self, oparg, next_instr):
         space = self.space
@@ -1310,12 +1320,11 @@ class __extend__(pyframe.PyFrame):
             dispatch_code_event(
                 self.space, PY_YIELD, code, intmask(self.last_instr),
                 self.peekvalue())
-        raise Yield
 
     def next_yield_from(self, w_yf, w_inputvalue_or_err):
         """Fetch the next item of the current 'yield from', push it on
-        the frame stack, and raises Yield.  If there isn't one, push
-        w_stopiteration_value and returns.  May also just raise.
+        the frame stack, and return True.  If there isn't one, push
+        w_stopiteration_value and return False.  May also just raise.
         """
         from pypy.interpreter.generator import (
             GeneratorOrCoroutine, AsyncGenASend)
@@ -1346,11 +1355,11 @@ class __extend__(pyframe.PyFrame):
                     raise
                 w_stop_value = space.w_None
             self.pushvalue(w_stop_value)
-            return
+            return False
         else:
             self.pushvalue(w_retval)
             self.w_yielding_from = w_yf
-            raise Yield
+            return True
 
     def YIELD_FROM(self, oparg, next_instr):
         # Unlike CPython, we handle this not by repeating the same
@@ -1361,11 +1370,9 @@ class __extend__(pyframe.PyFrame):
         w_inputvalue = self.popvalue()    # that's always w_None, actually
         w_gen = self.popvalue()
         #
-        self.next_yield_from(w_gen, w_inputvalue)
-        # Common case: the call above raises Yield.
-        # If instead the iterable is empty, next_yield_from() pushed the
-        # final result and returns.  In that case, we can just continue
-        # with the next bytecode.
+        # True: yielded.  False: the iterable is empty, the final result is
+        # pushed and we continue with the next bytecode.
+        return self.next_yield_from(w_gen, w_inputvalue)
 
     def _revdb_jump_backward(self, jumpto):
         # moved in its own function for the import statement
@@ -1536,6 +1543,7 @@ class __extend__(pyframe.PyFrame):
         # 'except OperationError' branch in handle_bytecode.
         raise RaiseWithExplicitTraceback(operr, reraise_lasti)
 
+    @always_inline
     def CALL_FUNCTION(self, oparg, next_instr):
         # Only positional arguments
         nargs = oparg & 0xff
@@ -2055,18 +2063,6 @@ def delegate_to_nongen(space, w_yf, w_inputvalue_or_err):
 
 
 ### ____________________________________________________________ ###
-
-class ExitFrame(Exception):
-    pass
-
-
-class Return(ExitFrame):
-    """Raised when exiting a frame via a 'return' statement."""
-
-
-class Yield(ExitFrame):
-    """Raised when exiting a frame via a 'yield' statement."""
-
 
 class RaiseWithExplicitTraceback(Exception):
     """Raised at interp-level by a 0-argument 'raise' statement."""

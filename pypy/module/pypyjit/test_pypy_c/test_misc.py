@@ -239,8 +239,6 @@ class TestMisc(BaseTestPyPyC):
             guard_nonnull_class(p17, ..., descr=...)
             guard_not_invalidated?
             i21 = getfield_gc_i(p17, descr=<FieldS .*W_Array.*.inst_len .*>)
-            i22 = int_lt(i21, 0)
-            guard_false(i22, descr=...)
             i23 = int_lt(0, i21)
             guard_true(i23, descr=...)
             i24 = getfield_gc_i(p17, descr=<FieldU .*W_ArrayBase.inst__buffer .*>)
@@ -368,6 +366,26 @@ class TestMisc(BaseTestPyPyC):
         # the following assertion fails if the loop was cancelled due
         # to "abort: vable escape"
         assert len(log.loops_by_id("exc_info")) == 1
+
+    def test_int_comparison(self):
+        def main(n):
+            c = 0
+            for i in range(n):
+                if i < n:     # ID: compare
+                    c += 1
+            return c
+
+        log = self.run(main, [3000])
+        assert log.result == 3000
+        loop, = log.loops_by_filename(self.filepath)
+        assert loop.match_by_id("compare", """
+            setfield_gc(p14, i7, descr=<FieldS pypy.module.__builtin__.functional.W_IntRangeIterator.inst_current .*>)
+            i10 = int_lt(i8, i9)
+            guard_true(i10, descr=...)
+        """)
+        # the guard redoes the comparison instead of saving its result
+        _, compare, guard = loop.ops_by_id("compare")
+        assert compare not in guard.failargs
 
     def test_long_comparison(self):
         def main(n):
