@@ -110,17 +110,37 @@ def allgroups_w(space, ctx, fmarks, num_groups, w_default):
 def import_re(space):
     return space.fromcache(AppReCache).get_re()
 
+# A pattern that is not constant in the trace is not promoted: a site that
+# sees many patterns would grow a chain of guard_value bridges (issue #3929)
 def matchcontext(space, ctx, pattern):
+    if jit.we_are_jitted() and not jit.isconstant(pattern):
+        return _matchcontext_residual(space, ctx, pattern)
+    return _matchcontext(space, ctx, pattern)
+
+def _matchcontext(space, ctx, pattern):
     try:
         return rsre_core.match_context(ctx, pattern)
     except rsre_core.Error as e:
         raise OperationError(space.w_RuntimeError, space.newtext(e.msg))
 
+@jit.dont_look_inside
+def _matchcontext_residual(space, ctx, pattern):
+    return _matchcontext(space, ctx, pattern)
+
 def searchcontext(space, ctx, pattern):
+    if jit.we_are_jitted() and not jit.isconstant(pattern):
+        return _searchcontext_residual(space, ctx, pattern)
+    return _searchcontext(space, ctx, pattern)
+
+def _searchcontext(space, ctx, pattern):
     try:
         return rsre_core.search_context(ctx, pattern)
     except rsre_core.Error as e:
         raise OperationError(space.w_RuntimeError, space.newtext(e.msg))
+
+@jit.dont_look_inside
+def _searchcontext_residual(space, ctx, pattern):
+    return _searchcontext(space, ctx, pattern)
 
 # ____________________________________________________________
 #
