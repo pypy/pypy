@@ -8,7 +8,7 @@
 
        location   exctype      meaning
 
-       NULL       &KeyError    a KeyError was raised
+       0          &KeyError    a KeyError was raised
        h:5        NULL         it was raised at h:5
        g:12       NULL         which itself was called from g:12
        f:17       &KeyError    called from f:17, where a finally block starts
@@ -27,44 +27,36 @@
 #  define PYPY_DEBUG_TRACEBACK_DEPTH        128     /* a power of two */
 #endif
 
-#define PYPYDTPOS_RERAISE                 ((const struct pypydtpos_s *) -1)
+/* A location is (function index << 32) | line, where the function index
+   is an index in pypy_debug_traceback_names. */
+#define PYPYDTPOS(index)    (((unsigned long long)(index) << 32) | __LINE__)
+#define PYPYDTPOS_RERAISE   ((unsigned long long) -1)
 #define PYPYDTSTORE(loc, etype)                         \
   pypy_debug_tracebacks[pypydtcount].location = loc;    \
   pypy_debug_tracebacks[pypydtcount].exctype = etype;   \
   pypydtcount = (pypydtcount + 1) & (PYPY_DEBUG_TRACEBACK_DEPTH-1)
 
-#define OP_DEBUG_START_TRACEBACK(etype, _)  PYPYDTSTORE(NULL, etype)
+#define OP_DEBUG_START_TRACEBACK(etype, _)  PYPYDTSTORE(0, etype)
 #define OP_DEBUG_RERAISE_TRACEBACK(etp, _)  PYPYDTSTORE(PYPYDTPOS_RERAISE, etp)
 #define OP_DEBUG_PRINT_TRACEBACK()          pypy_debug_traceback_print()
 
-/* pointer-free, so that it lands in .rodata and needs no relocation */
-#define PYPYDTPOS_DEFINE(funcname)                                      \
-    static const struct {                                               \
-      int lineno;                                                       \
-      char names[sizeof(PYPY_FILE_NAME "\0" funcname)];                 \
-    } loc = { __LINE__, PYPY_FILE_NAME "\0" funcname }
-
-#define PYPY_DEBUG_RECORD_TRACEBACK(funcname)   {       \
-    PYPYDTPOS_DEFINE(funcname);                         \
-    PYPYDTSTORE((const struct pypydtpos_s *)&loc, NULL); \
+#define PYPY_DEBUG_RECORD_TRACEBACK(index)   {          \
+    PYPYDTSTORE(PYPYDTPOS(index), NULL);                \
   }
-#define PYPY_DEBUG_CATCH_EXCEPTION(funcname, etype, is_fatal)   {       \
-    PYPYDTPOS_DEFINE(funcname);                                         \
-    PYPYDTSTORE((const struct pypydtpos_s *)&loc, etype);               \
+#define PYPY_DEBUG_CATCH_EXCEPTION(index, etype, is_fatal)   {          \
+    PYPYDTSTORE(PYPYDTPOS(index), etype);                               \
     if (is_fatal) pypy_debug_catch_fatal_exception();                   \
   }
 
-/* names is "filename\0funcname\0" */
-struct pypydtpos_s {
-  int lineno;
-  char names[1];
-};
-
 struct pypydtentry_s {
-  const struct pypydtpos_s *location;
+  unsigned long long location;
   void *exctype;
 };
 
+/* for each function index, the offsets of the C file name and of the
+   function name in pypy_debug_traceback_strings */
+RPY_EXTERN const int pypy_debug_traceback_names[];
+RPY_EXTERN const char pypy_debug_traceback_strings[];
 RPY_EXTERN int pypydtcount;
 RPY_EXTERN struct pypydtentry_s pypy_debug_tracebacks[PYPY_DEBUG_TRACEBACK_DEPTH];
 

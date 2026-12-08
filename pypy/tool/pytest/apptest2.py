@@ -89,6 +89,11 @@ class AppTestFunction(pytest.Item):
             excinfo = excinfo.value.excinfo
         return super(AppTestFunction, self).repr_failure(excinfo)
 
+    def _prunetraceback(self, excinfo):
+        if not appsupport.prune_interp_traceback(
+                excinfo, AppTestFunction.execute_appex):
+            super(AppTestFunction, self)._prunetraceback(excinfo)
+
     def check_run(self, space, w_func):
         space.appexec([w_func], """(func):
             if hasattr(func, 'skipif'):

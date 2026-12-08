@@ -53,7 +53,7 @@ RPY_EXTERN struct pypy_threadlocal_s *_RPython_ThreadLocals_Head(void);
 #endif
 
 RPY_EXTERN RPY_TLS struct pypy_threadlocal_s pypy_threadlocal;
-
+ 
 #define OP_THREADLOCALREF_ADDR(r)               \
     do {                                        \
         r = (void *)&pypy_threadlocal;          \

@@ -789,11 +789,23 @@ if _DARWIN and _ARM64:
                 _untranslated_protect_jit_chunks(PROT_READ | PROT_EXEC)
     leave_assembler_writing._gctransformer_hint_cannot_collect_ = True
 
+    def restore_assembler_writing_after_fork():
+        # macOS fork() gives the child the write-protect state saved at the
+        # thread's last context switch, not the live one. fork() is never
+        # called inside an enter/leave bracket, so the count is 0 here.
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw()
+            c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, count == 0))
+    restore_assembler_writing_after_fork._gctransformer_hint_cannot_collect_ = True
+
 else:
     def enter_assembler_writing():
         pass
 
     def leave_assembler_writing():
+        pass
+
+    def restore_assembler_writing_after_fork():
         pass
 
 if _POSIX:
