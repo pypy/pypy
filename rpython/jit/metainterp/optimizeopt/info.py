@@ -14,6 +14,21 @@ INFO_NULL = 0
 INFO_NONNULL = 1
 INFO_UNKNOWN = 2
 
+
+def _heap_export_box(original, replacement, load, optimizer):
+    # The short preamble can be entered without having passed the equality
+    # guard. Preserve two independently reproducible loads as separate boxes.
+    if (original is replacement or replacement.is_constant() or
+            original.type != 'i'):
+        return replacement
+    producer = optimizer.as_operation(original, load.getopnum())
+    if (producer is not None and producer.getdescr() is load.getdescr() and
+            producer.getarg(0) is load.getarg(0)):
+        if load.numargs() == 1 or producer.getarg(1).same_box(load.getarg(1)):
+            return original
+    return replacement
+
+
 class AbstractInfo(AbstractValue):
     _attrs_ = ()
 
@@ -259,7 +274,8 @@ class AbstractStructPtrInfo(AbstractVirtualPtrInfo):
         if fielddescr.get_index() >= len(self._fields):
             # we don't know about this item
             return
-        op = get_box_replacement(self._fields[fielddescr.get_index()])
+        original = self._fields[fielddescr.get_index()]
+        op = get_box_replacement(original)
         if op is None:
             # XXX same bug as in serialize_opt:
             # op should never be None, because that's an invariant violation in
@@ -268,6 +284,7 @@ class AbstractStructPtrInfo(AbstractVirtualPtrInfo):
             return
         opnum = OpHelpers.getfield_for_descr(fielddescr)
         getfield_op = ResOperation(opnum, [structbox], descr=fielddescr)
+        op = _heap_export_box(original, op, getfield_op, optimizer)
         shortboxes.add_heap_op(op, getfield_op)
 
     def _is_immutable_and_filled_with_constants(self, optimizer, memo=None):
@@ -612,6 +629,7 @@ class ArrayPtrInfo(AbstractVirtualPtrInfo):
             opnum = OpHelpers.getarrayitem_for_descr(descr)
             getarrayitem_op = ResOperation(opnum, [structbox, ConstInt(index)],
                                            descr=descr)
+            op = _heap_export_box(item, op, getarrayitem_op, optimizer)
             shortboxes.add_heap_op(op, getarrayitem_op)
 
     def _force_at_the_end_of_preamble(self, op, optforce, rec):

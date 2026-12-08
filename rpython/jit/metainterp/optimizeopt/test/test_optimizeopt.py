@@ -6904,6 +6904,49 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         self.optimize_loop(ops, expected)
 
+    def test_equal_array_loads_in_short_preamble(self):
+        ops = """
+        [p0, p1, p3, ii, ii2]
+        i1 = getarrayitem_gc_i(p0, 0, descr=arraydescr)
+        i2 = getarrayitem_gc_i(p1, 1, descr=arraydescr)
+        setfield_gc(p3, i1, descr=adescr)
+        setfield_gc(p3, i2, descr=abisdescr)
+        i4 = int_eq(i1, i2)
+        guard_true(i4) []
+        i5 = int_gt(ii, 42)
+        guard_true(i5) []
+        jump(p0, p1, p3, ii2, ii)
+        """
+        expected = """
+        [p0, p1, p3, ii, ii2, i1, i2]
+        setfield_gc(p3, i1, descr=abisdescr)
+        setfield_gc(p3, i2, descr=adescr)
+        i5 = int_gt(ii, 42)
+        guard_true(i5) []
+        i6 = arraylen_gc(p0, descr=arraydescr)
+        i7 = arraylen_gc(p1, descr=arraydescr)
+        jump(p0, p1, p3, ii2, ii, i1, i2)
+        """
+        short = """
+        [p0, p1, p3, ii, ii2]
+        guard_nonnull(p0) []
+        guard_gc_type(p0, ConstInt(arraydescr_tid)) []
+        i6 = arraylen_gc(p0, descr=arraydescr)
+        i7 = int_ge(i6, 1)
+        guard_true(i7) []
+        i1 = getarrayitem_gc_i(p0, 0, descr=arraydescr)
+        guard_nonnull(p1) []
+        guard_gc_type(p1, ConstInt(arraydescr_tid)) []
+        i8 = arraylen_gc(p1, descr=arraydescr)
+        i9 = int_ge(i8, 2)
+        guard_true(i9) []
+        i2 = getarrayitem_gc_i(p1, 1, descr=arraydescr)
+        i4 = int_eq(i1, i2)
+        guard_value(i4, 1) []
+        jump(i2, i1)
+        """
+        self.optimize_loop(ops, expected, expected_short=short)
+
     def test_lazy_setfield_forced_by_jump_needing_additionall_inputargs(self):
         ops = """
         [p0, p3]

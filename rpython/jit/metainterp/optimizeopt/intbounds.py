@@ -579,6 +579,20 @@ class OptIntBounds(Optimization):
         if b1.intersect(b0):
             self.propagate_bounds_backward(arg1)
 
+        arg0 = get_box_replacement(arg0)
+        arg1 = get_box_replacement(arg1)
+        if arg0.is_constant() or arg1.is_constant():
+            return
+        if self.is_raw_ptr(arg0) or self.is_raw_ptr(arg1):
+            return
+        # Forward to the older definition: following a producer's operands
+        # through their representatives must not lead back to the producer.
+        positions = self.optimizer._emittedoperations
+        if positions.get(arg0, -1) >= positions.get(arg1, -1):
+            self.make_equal_to(arg0, arg1)
+        else:
+            self.make_equal_to(arg1, arg0)
+
     def make_ne(self, arg0, arg1):
         b0 = self.getintbound(arg0)
         b1 = self.getintbound(arg1)
