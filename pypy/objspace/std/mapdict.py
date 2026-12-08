@@ -1357,7 +1357,6 @@ class CacheEntry(object):
     success_counter = 0
     failure_counter = 0
     valid_for_store = True
-    attr_to_add = None
 
     @objectmodel.specialize.arg(2)
     def is_valid_for_obj(self, w_obj, store=False):
@@ -1396,7 +1395,8 @@ def init_mapdict_cache(pycode):
     pycode._mapdict_caches = [INVALID_CACHE_ENTRY] * num_entries
 
 @jit.dont_look_inside
-def _fill_cache(pycode, nameindex, map, version_tag, attr, w_method=None, valid_for_store=False, attr_to_add=None):
+def _fill_cache(pycode, nameindex, map, version_tag, attr, w_method=None,
+                valid_for_store=False):
     if not pycode.space._side_effects_ok():
         return
     entry = pycode._mapdict_caches[nameindex]
