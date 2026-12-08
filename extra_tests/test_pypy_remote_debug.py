@@ -127,6 +127,8 @@ sys.stdin.readline()
     out.stdin.flush()
     out.wait()
 
+@pytest.mark.skipif(not (sys.platform.startswith('linux') or sys.platform == 'win32'),
+                    reason="only works on linux and windows")
 @skip_on_oserror
 def test_integration(tmpdir):
     import __pypy__
@@ -160,6 +162,8 @@ sys.stdout.flush()
         exitcode = out.wait()
         assert exitcode == 0
 
+@pytest.mark.skipif(not (sys.platform.startswith('linux') or sys.platform == 'win32'),
+                    reason="only works on linux and windows")
 @skip_on_oserror
 def test_disable_remote_debug(tmpdir):
     import __pypy__

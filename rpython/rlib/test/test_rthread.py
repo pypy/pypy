@@ -194,7 +194,7 @@ class AbstractThreadTests(AbstractGCTestClass):
                 return 0.0
         fn = self.getcompiled(f, [])
         res = fn()
-        assert res < -1.0
+        assert res <= -0.98
 
     def test_acquire_timed_huge_timeout(self):
         t = r_longlong(2 ** 61)

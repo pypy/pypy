@@ -194,6 +194,8 @@ class _AppTestSelect:
         readend, writeend = self.getpair()
         readend.close()
         try:
+            # with sockets, the close may not be visible immediately
+            select.select([writeend], [], [], 10)
             iwtd, owtd, ewtd = select.select([writeend], [writeend], [writeend])
             assert iwtd == owtd == [writeend]
             assert ewtd == []
