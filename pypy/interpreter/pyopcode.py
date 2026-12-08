@@ -53,6 +53,13 @@ def binaryoperation(operationname):
 
     return func_with_new_name(opimpl, "opcode_impl_for_%s" % operationname)
 
+@always_inline
+def _jump_returns_to_dispatch():
+    # A jump can call can_enter_jit(), which the JIT wants directly followed
+    # by the jit_merge_point() in dispatch(). The translated interpreter has
+    # no use for it and keeps running the loop of dispatch_bytecode().
+    return jit.we_are_jitted() or not we_are_translated()
+
 
 opcodedesc = bytecode_spec.opcodedesc
 HAVE_ARGUMENT = bytecode_spec.HAVE_ARGUMENT
@@ -306,9 +313,10 @@ class __extend__(pyframe.PyFrame):
                 self.frame_finished_execution = True  # for generators
                 return EXIT_RETURN
             elif opcode == opcodedesc.JUMP_ABSOLUTE.index:
-                dest = self.jump_absolute(oparg, next_instr, ec)
-                self._monitor_branch(JUMP, dest)
-                return dest
+                next_instr = self.jump_absolute(oparg, next_instr, ec)
+                self._monitor_branch(JUMP, next_instr)
+                if _jump_returns_to_dispatch():
+                    return next_instr
             elif opcode == opcodedesc.RERAISE.index:
                 return self.RERAISE(oparg, next_instr)
             elif opcode == opcodedesc.FOR_ITER.index:
@@ -316,13 +324,21 @@ class __extend__(pyframe.PyFrame):
             elif opcode == opcodedesc.JUMP_FORWARD.index:
                 next_instr = self.JUMP_FORWARD(oparg, next_instr)
             elif opcode == opcodedesc.JUMP_IF_FALSE_OR_POP.index:
-                return self.JUMP_IF_FALSE_OR_POP(oparg, next_instr, ec)
+                next_instr = self.JUMP_IF_FALSE_OR_POP(oparg, next_instr, ec)
+                if _jump_returns_to_dispatch():
+                    return next_instr
             elif opcode == opcodedesc.JUMP_IF_TRUE_OR_POP.index:
-                return self.JUMP_IF_TRUE_OR_POP(oparg, next_instr, ec)
+                next_instr = self.JUMP_IF_TRUE_OR_POP(oparg, next_instr, ec)
+                if _jump_returns_to_dispatch():
+                    return next_instr
             elif opcode == opcodedesc.POP_JUMP_IF_FALSE.index:
-                return self.POP_JUMP_IF_FALSE(oparg, next_instr, ec)
+                next_instr = self.POP_JUMP_IF_FALSE(oparg, next_instr, ec)
+                if _jump_returns_to_dispatch():
+                    return next_instr
             elif opcode == opcodedesc.POP_JUMP_IF_TRUE.index:
-                return self.POP_JUMP_IF_TRUE(oparg, next_instr, ec)
+                next_instr = self.POP_JUMP_IF_TRUE(oparg, next_instr, ec)
+                if _jump_returns_to_dispatch():
+                    return next_instr
             elif opcode == opcodedesc.POP_JUMP_FORWARD_IF_NONE.index:
                 next_instr = self.POP_JUMP_FORWARD_IF_NONE(oparg, next_instr)
             elif opcode == opcodedesc.POP_JUMP_FORWARD_IF_NOT_NONE.index:
