@@ -1550,7 +1550,6 @@ def STORE_ATTR_slowpath(pycode, w_obj, nameindex, map, w_value, entry):
         w_descr = w_type.setattr_if_not_from_object()
         if w_descr:
             return space.get_and_call_function(w_descr, w_obj, w_name, w_value)
-            return
         if version_tag is not None:
             name = space.text_w(w_name)
             _, w_descr = w_type._pure_lookup_where_with_method_cache(
@@ -1575,7 +1574,7 @@ def STORE_ATTR_slowpath(pycode, w_obj, nameindex, map, w_value, entry):
                         attr.ever_mutated = True
                     attr._direct_write(w_obj, w_value)
                     return
-                if attr is None and attrkind == DICT and isinstance(map.terminator, DictTerminator):
+                if attrkind == DICT and isinstance(map.terminator, DictTerminator):
                     # do the write
                     map.terminator._write_terminator(w_obj, name, attrkind, w_value)
                     mapnew = w_obj._get_mapdict_map()
