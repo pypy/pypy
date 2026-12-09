@@ -9,8 +9,7 @@ from rpython.rlib.buffer import StringBuffer
 from rpython.rlib.mutbuffer import MutableStringBuffer
 from rpython.rlib.rarithmetic import ovfcheck
 from rpython.rlib.rstring import (
-    StringBuilder, split, rsplit, UnicodeBuilder, replace_count, startswith,
-    endswith)
+    StringBuilder, split, rsplit, replace_count, startswith, endswith)
 from rpython.rlib import rutf8, jit
 
 from pypy.interpreter import unicodehelper
@@ -27,9 +26,9 @@ from pypy.objspace.std.sliceobject import (W_SliceObject,
 from pypy.objspace.std.stringmethods import StringMethods
 from pypy.objspace.std.util import IDTAG_SPECIAL, IDTAG_SHIFT
 
-__all__ = ['W_UnicodeObject', 'wrapunicode', 'plain_str2unicode',
-           'encode_object', 'decode_object', 'unicode_from_object',
-           'unicode_from_string', 'unicode_to_decimal_w']
+__all__ = ['W_UnicodeObject', 'encode_object', 'decode_object',
+           'unicode_from_object', 'unicode_from_string',
+           'unicode_to_decimal_w']
 
 MAX_UNROLL_NEXT_CODEPOINT_POS = 4
 
@@ -173,16 +172,6 @@ class W_UnicodeObject(W_Root):
 
     def convert_to_w_unicode(self, space):
         return self
-
-    @specialize.argtype(1)
-    def _chr(self, char):
-        assert len(char) == 1
-        return unichr(ord(char[0]))
-
-    def _multi_chr(self, unichar):
-        return unichar
-
-    _builder = UnicodeBuilder
 
     def _isupper(self, ch):
         return unicodedb.isupper(ch)
@@ -1244,27 +1233,6 @@ class W_UnicodeObject(W_Root):
         return space.newtuple([W_UnicodeObject(self._utf8, self._length)])
 
     _starts_ends_unicode = True
-
-
-def wrapunicode(space, uni):
-    return W_UnicodeObject(uni)
-
-
-def plain_str2unicode(space, s):
-    try:
-        return unicode(s)
-    except UnicodeDecodeError:
-        for i in range(len(s)):
-            if ord(s[i]) > 127:
-                raise OperationError(
-                    space.w_UnicodeDecodeError,
-                    space.newtuple([
-                    space.newtext('ascii'),
-                    space.newbytes(s),
-                    space.newint(i),
-                    space.newint(i+1),
-                    space.newtext("ordinal not in range(128)")]))
-        assert False, "unreachable"
 
 
 # stuff imported from bytesobject for interoperability
