@@ -732,7 +732,7 @@ _lock = threading.Lock()
 
 # A TLS for the running event loop, used by _get_running_loop.
 class _RunningLoop(threading.local):
-    loop_pid = (None, None)
+    loop = None
 
 
 _running_loop = _RunningLoop()
@@ -757,9 +757,9 @@ def _get_running_loop():
     This function is thread-specific.
     """
     # NOTE: this function is implemented in C (see _asynciomodule.c)
-    running_loop, pid = _running_loop.loop_pid
-    if running_loop is not None and pid == os.getpid():
-        return running_loop
+    # PyPy: no getpid() check, on_fork() resets the loop in the child, as
+    # in CPython's _asynciomodule.c since 3.12
+    return _running_loop.loop
 
 
 def _set_running_loop(loop):
@@ -769,7 +769,7 @@ def _set_running_loop(loop):
     This function is thread-specific.
     """
     # NOTE: this function is implemented in C (see _asynciomodule.c)
-    _running_loop.loop_pid = (loop, os.getpid())
+    _running_loop.loop = loop
 
 
 def _init_event_loop_policy():
