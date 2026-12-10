@@ -741,5 +741,5 @@ looks like this:
     }
 
 
-.. _Prolog interpreter: https://bitbucket.org/cfbolz/pyrolog/
+.. _Prolog interpreter: https://github.com/cfbolz/pyrolog
 .. _json format: http://www.json.org

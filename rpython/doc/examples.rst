@@ -40,17 +40,17 @@ Complete, functioning, but inactive
 Inactive (last reviewed Sept 2015):
 
   * Topaz, Ruby, major functionality complete, library missing, inactive http://topazruby.com
-  * Rapydo, R, execution semantics complete, most builtins missing, inactive, http://bitbucket.org/cfbolz/rapydo
+  * Rapydo, R, execution semantics complete, most builtins missing, inactive, https://bitbucket-archive.softwareheritage.org/projects/cf/cfbolz/rapydo.html
   * Hippy, PHP, proof of concept, inactive, http://morepypy.blogspot.de/2012/07/hello-everyone.html
-  * Scheme, no clue about completeness, inactive, http://bitbucket.org/pypy/lang-scheme/
-  * PyGirl, Gameboy emulator, works but there is a bug somewhere, does not use JIT, unmaintained, http://bitbucket.org/pypy/lang-gameboy
-  * Javascript, proof of concept, inactive, http://bitbucket.org/pypy/lang-js
+  * Scheme, no clue about completeness, inactive, https://bitbucket-archive.softwareheritage.org/projects/py/pypy/lang-scheme.html
+  * PyGirl, Gameboy emulator, works but there is a bug somewhere, does not use JIT, unmaintained, https://bitbucket-archive.softwareheritage.org/projects/py/pypy/lang-gameboy.html
+  * Javascript, proof of concept, inactive, https://bitbucket-archive.softwareheritage.org/projects/py/pypy/lang-js.html
   * An implementation of Notch's DCPU-16, https://github.com/AlekSi/dcpu16py/tree/pypy-again
-  * Haskell, core of the language works, but not many libraries, inactive http://bitbucket.org/cfbolz/haskell-python
-  * IO, no clue about completeness, inactive https://bitbucket.org/pypy/lang-io
+  * Haskell, core of the language works, but not many libraries, inactive https://bitbucket-archive.softwareheritage.org/projects/cf/cfbolz/haskell-python.html
+  * IO, no clue about completeness, inactive https://bitbucket-archive.softwareheritage.org/projects/py/pypy/lang-io.html
   * Qoppy, an implementation Qoppa, which is a scheme without special forms: https://github.com/timfel/qoppy
-  * XlispX, a toy Lisp: https://bitbucket.org/rxe/xlispx
+  * XlispX, a toy Lisp: https://web.archive.org/web/20170925193119/https://bitbucket.org/rxe/xlispx
   * RPySOM, an RPython implementation of SOM (Simple Object Model) https://github.com/SOM-st/RPySOM          
-  * SQPyte, really experimental implementation of the SQLite bytecode VM, jitted, probably inactive, https://bitbucket.org/softdevteam/sqpyte
+  * SQPyte, really experimental implementation of the SQLite bytecode VM, jitted, probably inactive, https://bitbucket-archive.softwareheritage.org/projects/so/softdevteam/sqpyte.html
   * Icbink, an implementation of Kernel, core complete, naive, no JIT optimizations yet, on hiatus https://github.com/euccastro/icbink
 
