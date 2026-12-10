@@ -39,13 +39,21 @@ LIMIT_MAP_ATTRIBUTES = 80
 
 class AbstractAttribute(object):
     _immutable_fields_ = ['terminator']
-    _attrs_ = ['terminator', 'space', 'cache_attrs']
+    _attrs_ = ['terminator', 'space', 'cache_attrs', '_self_wref']
     cache_attrs = None
+    _self_wref = dead_ref
 
     def __init__(self, space, terminator):
         self.space = space
         assert isinstance(terminator, Terminator)
         self.terminator = terminator
+
+    def self_wref(self):
+        # one weak reference to self for all the CacheEntry objects
+        wref = self._self_wref
+        if wref() is None:
+            wref = self._self_wref = weakref.ref(self)
+        return wref
 
     def read(self, obj, name, attrkind):
         attr = self.find_map_attr(name, attrkind)
@@ -1381,7 +1389,7 @@ class CacheEntry(object):
 
     def fill(self, space, map, version_tag, attr_wref=dead_ref, w_method=None,
              valid_for_store=False):
-        self.map_wref = weakref.ref(map)
+        self.map_wref = map.self_wref()
         self.version_tag = version_tag
         self.attr_wref = attr_wref
         self.w_method = w_method
@@ -1409,7 +1417,7 @@ def _fill_attr(pycode, nameindex, map, version_tag, attr, valid_for_store):
     entry = _entry_to_fill(pycode, nameindex)
     if entry is not None:
         entry.fill(pycode.space, map, version_tag,
-                   attr_wref=weakref.ref(attr),
+                   attr_wref=attr.self_wref(),
                    valid_for_store=valid_for_store)
 
 @jit.dont_look_inside
@@ -1454,6 +1462,7 @@ def LOAD_ATTR_caching(pycode, w_obj, nameindex):
         # everything matches, it's incredibly fast
         attr = entry.attr_wref()
         if attr is not None:
+            assert isinstance(attr, PlainAttribute)
             return attr._direct_read(w_obj)
     return LOAD_ATTR_slowpath(pycode, w_obj, nameindex, map)
 
@@ -1523,6 +1532,7 @@ def STORE_ATTR_caching(pycode, w_obj, nameindex, w_value):
     if entry.valid_for_store and entry.is_valid_for_map(map):
         attr = entry.attr_wref()
         if attr is not None:
+            assert isinstance(attr, PlainAttribute)
             if not attr.ever_mutated:
                 attr.ever_mutated = True
             attr._direct_write(w_obj, w_value)
