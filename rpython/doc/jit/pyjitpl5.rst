@@ -171,7 +171,7 @@ article:
 
 * `Tracing the Meta-Level: PyPy's Tracing JIT Compiler`__
 
-.. __: https://foss.heptapod.net/pypy/extradoc/-/tree/branch/extradoc/icooolps2009/bolz-tracing-jit-final.pdf
+.. __: https://foss.heptapod.net/pypy/extradoc/-/blob/branch/extradoc/talk/icooolps2009/bolz-tracing-jit-final.pdf
 
 Chapters 5 and 6 of `Antonio Cuni's PhD thesis`__ contain an overview of how
 Tracing JITs work in general and more information about the concrete case of
