@@ -139,6 +139,73 @@ RPython VMs. The library is language-independent and extensible.
 More details and examples can be found in the :doc:`rstrategies documentation <rstrategies>`.
 
 
+.. _rutf8:
+
+rutf8
+-----
+
+The :source:`rpython/rlib/rutf8.py` module provides helpers for representing and
+manipulating Unicode text as UTF-8 encoded RPython byte strings (``str``),
+using ``MAXUNICODE = 0x10ffff`` consistently across platforms.  Prefer this
+over RPython-level ``unicode`` strings and ``unichr()``, which are legacy and
+depend on platform-specific ``UniChar`` width.
+
+Main helpers in ``rpython.rlib.rutf8``:
+
+* **Validation and length:** ``check_utf8(s, allow_surrogates)`` validates a
+  UTF-8 byte string and returns its codepoint count (raising ``CheckError`` on
+  invalid bytes, or on surrogates when ``allow_surrogates`` is ``False``),
+  ``check_ascii(s)`` raises ``CheckError`` if ``s`` contains any non-ASCII
+  byte (see also ``first_non_ascii_char(s)``), and
+  ``codepoints_in_utf8(value)`` counts codepoints faster when ``value`` is
+  already known to be valid UTF-8.
+
+* **Building UTF-8 strings:** ``Utf8StringBuilder`` wraps ``StringBuilder`` and
+  tracks the codepoint count via ``append()``, ``append_code()``,
+  ``append_utf8()``, ``append_utf8_slice()``, ``build()``, and
+  ``getlength()``.  Single codepoints can also be encoded with
+  ``unichr_as_utf8(code, allow_surrogates=False)`` (raises ``OutOfRange``) or
+  appended to a ``StringBuilder`` with
+  ``unichr_as_utf8_append(builder, code, allow_surrogates=False)`` (raises
+  ``OutOfRange``, or ``ValueError`` for disallowed surrogates).
+
+* **Iterating and indexing:** ``Utf8StringIterator`` yields integer codepoints
+  and ``Utf8StringPosIterator`` yields ``(codepoint, byte_pos)`` pairs.  For
+  byte-position traversal on a valid UTF-8 string use
+  ``codepoint_at_pos(code, pos)``, ``next_codepoint_pos(code, pos)``, and
+  ``prev_codepoint_pos(code, pos)``; for fast random-access indexing build a
+  lookup table with ``create_utf8_index_storage(utf8, utf8len)`` (where
+  ``utf8len`` is the codepoint count; use ``null_storage()`` as an
+  uninitialized sentinel) and query it with
+  ``codepoint_at_index(utf8, storage, index)`` or
+  ``codepoint_position_at_index(utf8, storage, index)``.
+
+* **Latin-1 decoding:** ``decode_latin_1(s)`` converts a Latin-1 byte string to
+  a UTF-8 ``str``.
+
+Example::
+
+    from rpython.rlib import rutf8
+
+    def example():
+        b = rutf8.Utf8StringBuilder()
+        b.append("hello ")
+        b.append_code(0x2603)
+        utf8 = b.build()
+        n = rutf8.check_utf8(utf8, False)
+        assert n == b.getlength() == 7
+        codes = [cp for cp in rutf8.Utf8StringIterator(utf8)]
+        return len(codes)
+
+For C APIs taking or returning ``wchar_t*``,
+:source:`rpython/rtyper/lltypesystem/rffi.py` provides UTF-8 helpers
+(``scoped_utf82wcharp``, ``utf82wcharp``, ``wcharp2utf8``, and
+``wcharpsize2utf8``) so callers do not need to convert through RPython
+``unicode``.  See ``W_UnicodeObject`` in
+:source:`pypy/objspace/std/unicodeobject.py` for an interpreter-level example
+and :source:`rpython/rlib/test/test_rutf8.py` for further usage examples.
+
+
 streamio
 --------
 
