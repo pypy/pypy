@@ -6,7 +6,7 @@ from rpython.rlib.longlong2float import longlong2float, float2longlong
 from rpython.rlib.rweakref import dead_ref
 
 from pypy.interpreter.baseobjspace import W_Root
-from pypy.interpreter.typedef import _share_methods
+from pypy.interpreter.typedef import Member, _share_methods
 from pypy.interpreter.error import oefmt
 from pypy.objspace.std.dictmultiobject import (
     W_DictMultiObject, DictStrategy, ObjectDictStrategy, BaseKeyIterator,
@@ -1415,6 +1415,32 @@ def _fill_cache(pycode, nameindex, map, version_tag, attr, w_method=None,
         entry.failure_counter += 1
 
 @objectmodel.always_inline
+def _selector_for_cache(space, w_type, name, w_descr):
+    """Which attribute of the map of an instance of w_type 'obj.name' reads
+    or writes, as (attrname, attrkind), when the lookup of the name in w_type
+    found w_descr. The attrkind is INVALID if that cannot be relied on for as
+    long as the version tag of w_type is valid."""
+    if w_descr is None:
+        return name, DICT       # common case: no such attr in the class
+    if isinstance(w_descr, MutableCell):
+        # its content changes without changing the version tag
+        return "", INVALID
+    if space.is_data_descr(w_descr):
+        # the dictionary value, if any, has no relevance
+        if (isinstance(w_descr, Member) and
+                space.issubtype_w(w_type, w_descr.w_cls)):
+            # a slot that belongs to this type
+            return "slot", SLOTS_STARTING_FROM + w_descr.index
+        return "", INVALID
+    if space.type(w_descr).is_heaptype():
+        # The dict entry has precedence over a non-data descriptor, but the
+        # class of w_descr could get a __set__ without the cache noticing:
+        # only rely on instances of immutable types. See
+        # test_load_attr_bug_class_name_turns_into_descriptor
+        return "", INVALID
+    return name, DICT
+
+@objectmodel.always_inline
 def LOAD_ATTR_caching(pycode, w_obj, nameindex):
     # this whole mess is to make the interpreter quite a bit faster; it's not
     # used if we_are_jitted().
@@ -1439,33 +1465,10 @@ def LOAD_ATTR_slowpath(pycode, w_obj, nameindex, map):
         version_tag = w_type.version_tag()
         if version_tag is not None:
             name = space.text_w(w_name)
-            # We need to care for obscure cases in which the w_descr is
-            # a MutableCell, which may change without changing the version_tag
             _, w_descr = w_type._pure_lookup_where_with_method_cache(
                 name, version_tag)
-            #
-            attrname, attrkind = ("", INVALID)
-            if w_descr is None:
-                attrname, attrkind = (name, DICT) # common case: no such attr in the class
-            elif isinstance(w_descr, MutableCell):
-                pass              # we have a MutableCell in the class: give up
-            elif space.is_data_descr(w_descr):
-                # we have a data descriptor, which means the dictionary value
-                # (if any) has no relevance.
-                from pypy.interpreter.typedef import Member
-                if isinstance(w_descr, Member) and space.issubtype_w(w_type, w_descr.w_cls):
-                    # it is a slot that belongs to this type -- easy case
-                    attrname, attrkind = ("slot", SLOTS_STARTING_FROM + w_descr.index)
-            elif not space.type(w_descr).is_heaptype():
-                # There is a non-data descriptor in the class. This would mean
-                # we use the dict entry, however, the class of w_descr could be
-                # changed to add a __get__/__set__ without the cache noticing,
-                # so we can only use the cache if w_descr is an instance of an
-                # immutable type. see
-                # test_load_attr_bug_class_name_turns_into_descriptor
-                attrname = name
-                attrkind = DICT
-            #
+            attrname, attrkind = _selector_for_cache(space, w_type, name,
+                                                     w_descr)
             if attrkind != INVALID:
                 attr = map.find_map_attr(attrname, attrkind)
                 if attr is not None:
@@ -1554,16 +1557,8 @@ def STORE_ATTR_slowpath(pycode, w_obj, nameindex, map, w_value, entry):
             name = space.text_w(w_name)
             _, w_descr = w_type._pure_lookup_where_with_method_cache(
                 name, version_tag)
-            attrname, attrkind = ("", INVALID)
-            if w_descr is None:
-                attrname, attrkind = (name, DICT) # common case: no such attr in the class
-            elif isinstance(w_descr, MutableCell):
-                pass # we have a MutableCell in the class: give up
-            elif space.is_data_descr(w_descr):
-                from pypy.interpreter.typedef import Member
-                if isinstance(w_descr, Member) and space.issubtype_w(w_type, w_descr.w_cls):
-                    # it is a slot that belongs to this type -- easy case
-                    attrname, attrkind = ("slot", SLOTS_STARTING_FROM + w_descr.index)
+            attrname, attrkind = _selector_for_cache(space, w_type, name,
+                                                     w_descr)
             if attrkind != INVALID:
                 attr = map.find_map_attr(attrname, attrkind)
                 if attr is not None:
