@@ -1352,26 +1352,22 @@ class MapDictIteratorItems(BaseItemIterator):
 # Magic caching
 
 class CacheEntry(object):
+    """What a bytecode that reads, stores or calls an attribute found last
+    time. It is valid for the objects with the same map, as long as their
+    type has the same version tag. A filled entry holds exactly one of:
+    - attr_wref: the attribute of the map where the value is stored
+    - w_method: the function found in the type, for a method call
+    """
+    map_wref = dead_ref
     version_tag = None
-    w_method = None # for callmethod
+    attr_wref = dead_ref
+    w_method = None
+    valid_for_store = False
     success_counter = 0
     failure_counter = 0
-    valid_for_store = True
-
-    @objectmodel.specialize.arg(2)
-    def is_valid_for_obj(self, w_obj, store=False):
-        map = w_obj._get_mapdict_map()
-        return self.is_valid_for_map(map, store)
-
-    @objectmodel.specialize.arg(2)
-    @objectmodel.always_inline
-    def is_valid_for_map(self, map, store=False):
-        if store and not self.valid_for_store:
-            return False
-        return self._is_valid_for_map(map)
 
     @objectmodel.always_inline
-    def _is_valid_for_map(self, map):
+    def is_valid_for_map(self, map):
         # note that 'map' can be None here
         mymap = self.map_wref()
         if mymap is not None and mymap is map:
@@ -1383,36 +1379,44 @@ class CacheEntry(object):
                 return True
         return False
 
-_invalid_cache_entry_map = objectmodel.instantiate(AbstractAttribute)
-_invalid_cache_entry_map.terminator = None
+    def fill(self, space, map, version_tag, attr_wref=dead_ref, w_method=None,
+             valid_for_store=False):
+        self.map_wref = weakref.ref(map)
+        self.version_tag = version_tag
+        self.attr_wref = attr_wref
+        self.w_method = w_method
+        self.valid_for_store = valid_for_store
+        if space.config.objspace.std.withmethodcachecounter:
+            self.failure_counter += 1
+
 INVALID_CACHE_ENTRY = CacheEntry()
-INVALID_CACHE_ENTRY.map_wref = weakref.ref(_invalid_cache_entry_map)
-                                 # different from any real map ^^^
-INVALID_CACHE_ENTRY.valid_for_store = False
 
 def init_mapdict_cache(pycode):
     num_entries = len(pycode.co_names_w)
     pycode._mapdict_caches = [INVALID_CACHE_ENTRY] * num_entries
 
-@jit.dont_look_inside
-def _fill_cache(pycode, nameindex, map, version_tag, attr, w_method=None,
-                valid_for_store=False):
+def _entry_to_fill(pycode, nameindex):
     if not pycode.space._side_effects_ok():
-        return
+        return None
     entry = pycode._mapdict_caches[nameindex]
     if entry is INVALID_CACHE_ENTRY:
         entry = CacheEntry()
         pycode._mapdict_caches[nameindex] = entry
-    entry.map_wref = weakref.ref(map)
-    if attr:
-        entry.attr_wref = weakref.ref(attr)
-    else:
-        entry.attr_wref = dead_ref
-    entry.version_tag = version_tag
-    entry.w_method = w_method
-    entry.valid_for_store = valid_for_store
-    if pycode.space.config.objspace.std.withmethodcachecounter:
-        entry.failure_counter += 1
+    return entry
+
+@jit.dont_look_inside
+def _fill_attr(pycode, nameindex, map, version_tag, attr, valid_for_store):
+    entry = _entry_to_fill(pycode, nameindex)
+    if entry is not None:
+        entry.fill(pycode.space, map, version_tag,
+                   attr_wref=weakref.ref(attr),
+                   valid_for_store=valid_for_store)
+
+@jit.dont_look_inside
+def _fill_method(pycode, nameindex, map, version_tag, w_method):
+    entry = _entry_to_fill(pycode, nameindex)
+    if entry is not None:
+        entry.fill(pycode.space, map, version_tag, w_method=w_method)
 
 @objectmodel.always_inline
 def _selector_for_cache(space, w_type, name, w_descr):
@@ -1446,7 +1450,7 @@ def LOAD_ATTR_caching(pycode, w_obj, nameindex):
     # used if we_are_jitted().
     entry = pycode._mapdict_caches[nameindex]
     map = w_obj._get_mapdict_map()
-    if entry.is_valid_for_map(map) and entry.w_method is None:
+    if entry.is_valid_for_map(map):
         # everything matches, it's incredibly fast
         attr = entry.attr_wref()
         if attr is not None:
@@ -1475,8 +1479,9 @@ def LOAD_ATTR_slowpath(pycode, w_obj, nameindex, map):
                     # Note that if map.terminator is a DevolvedDictTerminator
                     # or the class provides its own dict, not using mapdict, then:
                     # map.find_map_attr will always return None if attrkind==DICT.
-                    _fill_cache(pycode, nameindex, map, version_tag, attr,
-                                valid_for_store=w_type.setattr_if_not_from_object() is None)
+                    w_setattr = w_type.setattr_if_not_from_object()
+                    _fill_attr(pycode, nameindex, map, version_tag, attr,
+                               valid_for_store=w_setattr is None)
                     return attr._direct_read(w_obj)
     if space.config.objspace.std.withmethodcachecounter:
         INVALID_CACHE_ENTRY.failure_counter += 1
@@ -1485,7 +1490,7 @@ def LOAD_ATTR_slowpath(pycode, w_obj, nameindex, map):
 def LOOKUP_METHOD_mapdict(f, nameindex, w_obj):
     pycode = f.getcode()
     entry = pycode._mapdict_caches[nameindex]
-    if entry.is_valid_for_obj(w_obj):
+    if entry.is_valid_for_map(w_obj._get_mapdict_map()):
         w_method = entry.w_method
         if w_method is not None:
             f.pushvalue(w_method)
@@ -1509,14 +1514,13 @@ def LOOKUP_METHOD_mapdict_fill_cache_method(space, pycode, name, nameindex,
     map = w_obj._get_mapdict_map()
     if map is None or isinstance(map.terminator, DevolvedDictTerminator):
         return
-    _fill_cache(pycode, nameindex, map, version_tag, None, w_method)
+    _fill_method(pycode, nameindex, map, version_tag, w_method)
 
 @objectmodel.always_inline
 def STORE_ATTR_caching(pycode, w_obj, nameindex, w_value):
     entry = pycode._mapdict_caches[nameindex]
     map = w_obj._get_mapdict_map()
-    entry_valid = entry.is_valid_for_map(map, store=True) and entry.w_method is None
-    if entry_valid:
+    if entry.valid_for_store and entry.is_valid_for_map(map):
         attr = entry.attr_wref()
         if attr is not None:
             if not attr.ever_mutated:
@@ -1563,8 +1567,8 @@ def STORE_ATTR_slowpath(pycode, w_obj, nameindex, map, w_value, entry):
                 attr = map.find_map_attr(attrname, attrkind)
                 if attr is not None:
                     if w_type.getattribute_if_not_from_object() is None:
-                        _fill_cache(pycode, nameindex, map, version_tag, attr,
-                                    valid_for_store=True)
+                        _fill_attr(pycode, nameindex, map, version_tag, attr,
+                                   valid_for_store=True)
                     if not attr.ever_mutated:
                         attr.ever_mutated = True
                     attr._direct_write(w_obj, w_value)
@@ -1577,8 +1581,8 @@ def STORE_ATTR_slowpath(pycode, w_obj, nameindex, map, w_value, entry):
                     if isinstance(mapnew, PlainAttribute) and mapnew.back is map:
                         assert mapnew.name == name and mapnew.attrkind == attrkind
                         if w_type.getattribute_if_not_from_object() is None:
-                            _fill_cache(pycode, nameindex, mapnew, version_tag, mapnew,
-                                        valid_for_store=True)
+                            _fill_attr(pycode, nameindex, mapnew, version_tag,
+                                       mapnew, valid_for_store=True)
                     return
 
     space.setattr(w_obj, w_name, w_value)
