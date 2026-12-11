@@ -34,12 +34,17 @@ import sys
 import tokenize
 import warnings
 
-# Files that are deliberately written in Python 2 syntax because they are
-# fixtures testing that the flow space accepts it.  They must never be ported.
+# Files that are not measured.  Most are deliberately written in Python 2
+# syntax because they are fixtures testing that the flow space accepts it;
+# they must never be ported.
 EXCLUDED = (
     'rpython/annotator/test/test_annrpython_py2.py',
     'rpython/flowspace/test/test_objspace_py2.py',
     'rpython/translator/test/snippet_py2.py',
+    # The one module that is allowed to spell things differently per
+    # version: it is the compatibility shim everything else goes through,
+    # so it necessarily names the Python 2 builtins and modules it wraps.
+    'rpython/tool/twothree.py',
 )
 
 PY2_STDLIB = (

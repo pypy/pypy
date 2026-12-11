@@ -19,10 +19,6 @@ class _BaseOpcodeDesc(object):
             i = 1000000
         return i, self.index
 
-    def __cmp__(self, other):
-        return (cmp(self.__class__, other.__class__) or
-                cmp(self.sortkey(), other.sortkey()))
-
     def __str__(self):
         return "<OpcodeDesc code=%d name=%s at %x>" % (self.index, self.name, id(self))
     
@@ -59,12 +55,12 @@ class BytecodeSpec(object):
             setattr(self.opcodedesc, methodname, desc)
             self.opdescmap[index] = desc
         # fill the ordered opdesc list
-        self.ordered_opdescs = lst = self.opdescmap.values() 
-        lst.sort()
+        self.ordered_opdescs = sorted(self.opdescmap.values(),
+                                      key=OpcodeDesc.sortkey)
     
     def to_globals(self, globals_dict):
         """NOT_RPYTHON. Add individual opcodes to the module constants."""
-        for name, value in self.opmap.iteritems():
+        for name, value in self.opmap.items():
             # Rename 'STORE_SLICE+0' opcodes
             if name.endswith('+0'):
                 name = name[:-2]

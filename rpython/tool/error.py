@@ -14,7 +14,7 @@ SHOW_ANNOTATIONS = True
 SHOW_DEFAULT_LINES_OF_CODE = 0
 
 
-def source_lines1(graph, block, operindex=None, offset=None, long=False,
+def source_lines1(graph, block, operindex=None, offset=None, verbose=False,
     show_lines_of_code=SHOW_DEFAULT_LINES_OF_CODE):
     if block is not None:
         if block is graph.returnblock:
@@ -39,12 +39,12 @@ def source_lines1(graph, block, operindex=None, offset=None, long=False,
                     block.operations[operindex].offset)
             if operindex is None:
                 linerange = (toline(0), toline(-1))
-                if not long:
+                if not verbose:
                     return ['?']
                 here = None
             else:
                 operline = toline(operindex)
-                if long:
+                if verbose:
                     linerange = (toline(0), toline(-1))
                     here = operline
                 else:
@@ -75,7 +75,7 @@ def gather_error(annotator, graph, block, operindex):
     else:
         oper = None
     msg.append("    %s\n" % str(oper))
-    msg += source_lines(graph, block, operindex, long=True)
+    msg += source_lines(graph, block, operindex, verbose=True)
     if oper is not None:
         if SHOW_ANNOTATIONS:
             msg += format_annotations(annotator, oper)

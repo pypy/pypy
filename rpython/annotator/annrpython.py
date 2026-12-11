@@ -435,7 +435,7 @@ class RPythonAnnotator(object):
             unions = [annmodel.unionof(c1,c2) for c1, c2 in zip(oldcells,inputcells)]
         except annmodel.UnionError as e:
             # Add source code to the UnionError
-            e.source = '\n'.join(source_lines(graph, block, None, long=True))
+            e.source = '\n'.join(source_lines(graph, block, None, verbose=True))
             if self.keepgoing:
                 self.errors.append(e)
                 self.failed_blocks.add(block)

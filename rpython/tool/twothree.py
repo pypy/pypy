@@ -12,10 +12,92 @@ translation toolchain has to keep working during bootstrapping.
 
 import sys
 
-if sys.version_info[0] == 2:
+PY2 = (sys.version_info[0] == 2)
+PY3 = not PY2
+
+if PY2:
     import __builtin__ as builtins
+    from cStringIO import StringIO as BytesIO
+
+    long_type = builtins.long
+    int_types = (int, builtins.long)
+    unicode_type = builtins.unicode
+    basestring_type = builtins.basestring
+    buffer_type = builtins.buffer
+    unichr = builtins.unichr
+    xrange = builtins.xrange
+    raw_input = builtins.raw_input
+    cmp = builtins.cmp
+
+    def str2bytes(s):
+        return s
+
+    def bytes2str(b):
+        return b
 else:
     import builtins
+    from io import BytesIO
+
+    long_type = int
+    int_types = (int,)
+
+    class _NoUnicode(object):
+        """Stands in for the Python 2 'unicode' type, which has no
+        counterpart on Python 3: RPython strings are 'str' there.  No object
+        is ever an instance of it, so isinstance() checks against it are
+        simply false, and it cannot be instantiated."""
+        def __new__(cls, *args, **kwds):
+            raise TypeError("there is no 'unicode' type on Python 3")
+
+    unicode_type = _NoUnicode
+    basestring_type = str
+    buffer_type = memoryview
+    unichr = chr
+    xrange = range
+    raw_input = input
+
+    def cmp(a, b):
+        return (a > b) - (a < b)
+
+    def str2bytes(s):
+        return s.encode('latin-1')
+
+    def bytes2str(b):
+        return b.decode('latin-1')
+
+str2bytes.__doc__ = """\
+Convert an RPython-level 'str' to the host's byte string.
+
+RPython strings are byte strings; on Python 3 they are represented as 'str'
+whose characters are all in range(256).  Use this only where such a string
+crosses into the host OS, binary I/O or C.
+"""
+
+bytes2str.__doc__ = """\
+Inverse of str2bytes(): turn host bytes into an RPython-level 'str'.
+"""
+
+
+def with_metaclass(meta, *bases):
+    """Create a base class with metaclass 'meta', for use as
+
+        class C(with_metaclass(Meta, Base)):
+            ...
+
+    which is the one spelling that means the same as '__metaclass__ = Meta'
+    on Python 2 and 'metaclass=Meta' on Python 3.  The temporary class only
+    exists to hijack the creation of C: C itself is built by 'meta' directly
+    from 'bases', so the temporary class does not show up in its __mro__.
+    """
+    class metaclass(type):
+        def __new__(cls, name, this_bases, d):
+            return meta(name, bases, d)
+
+        @classmethod
+        def __prepare__(cls, name, this_bases):
+            # only called on Python 3
+            return meta.__prepare__(name, bases)
+    return type.__new__(metaclass, 'temporary_class', (), {})
 
 try:
     # a str buffer on either version: a byte string on Python 2, text on 3
@@ -46,7 +128,7 @@ try:
 except AttributeError:
     intern = builtins.intern
 
-if sys.version_info[0] == 2:
+if PY2:
     # 'raise tp, value, tb' is a syntax error on Python 3 and there is no way
     # to write the three-argument form so that both parsers accept it, so it
     # has to be hidden behind exec.

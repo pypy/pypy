@@ -6,6 +6,7 @@ from rpython.jit.metainterp.resoperation import opname
 from rpython.jit.tool.oparser import OpParser
 from rpython.tool.logparser import parse_log_file, extract_category
 from copy import copy
+from rpython.tool import twothree
 
 def parse_code_data(arg):
     name = None
@@ -176,11 +177,11 @@ class SimpleParser(OpParser):
         return res
 
     def create_op(self, opnum, args, res, descr, fail_args):
-        return self.Op(intern(opname[opnum].lower()), args, res,
+        return self.Op(twothree.intern(opname[opnum].lower()), args, res,
                        descr, fail_args)
 
     def create_op_no_result(self, opnum, args, descr, fail_args):
-        return self.Op(intern(opname[opnum].lower()), args, None,
+        return self.Op(twothree.intern(opname[opnum].lower()), args, None,
                        descr, fail_args)
 
     def update_memo(self, val, name):
@@ -306,7 +307,7 @@ class Function(object):
                     opc = cls.TraceForOpcode(so_far, storage, loopname)
                     if nothing_yet:
                         nothing_yet = False
-                        for i in xrange(opc.inline_level + 1):
+                        for i in range(opc.inline_level + 1):
                             stack.append([])
                     append_to_res(opc)
                     if limit:

@@ -8,7 +8,7 @@ class TestIdentityDictNative:
         d = self.identity_dict()
         d[0] = 1
         d[0.0] = 2
-        d[long(0)] = 3
+        d[0j] = 3
 
         assert d
         assert len(d) == 3
@@ -43,7 +43,7 @@ class TestIdentityDictNative:
         d[[]] = 2
         d[[]] = 3
 
-        assert d.keys() == [[], [], []]
+        assert list(d.keys()) == [[], [], []]
         assert sorted(d.values()) == [1, 2, 3]
 
     def test_in(self):

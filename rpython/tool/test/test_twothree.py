@@ -1,0 +1,80 @@
+import pytest
+
+from rpython.tool import twothree
+from rpython.tool.pairtype import extendabletype, pair, pairtype
+
+
+def test_int_types():
+    assert isinstance(2 ** 100, twothree.int_types)
+    assert isinstance(twothree.long_type(5), twothree.int_types)
+    assert twothree.long_type(5) == 5
+    assert not isinstance(5.0, twothree.int_types)
+
+
+def test_unicode_type():
+    if twothree.PY2:
+        assert twothree.unicode_type is type(u'')
+    else:
+        assert not isinstance('x', twothree.unicode_type)
+        assert not isinstance(b'x', twothree.unicode_type)
+        with pytest.raises(TypeError):
+            twothree.unicode_type('x')
+
+
+def test_str2bytes_bytes2str():
+    s = ''.join([chr(i) for i in range(256)])
+    b = twothree.str2bytes(s)
+    assert isinstance(b, bytes)
+    assert len(b) == 256
+    assert twothree.bytes2str(b) == s
+    assert isinstance(twothree.bytes2str(b), str)
+
+
+def test_cmp():
+    assert twothree.cmp(1, 2) == -1
+    assert twothree.cmp(2, 2) == 0
+    assert twothree.cmp((3, 'a'), (2, 'b')) == 1
+
+
+def test_bytesio():
+    f = twothree.BytesIO()
+    f.write(twothree.str2bytes('abc\xff'))
+    assert f.getvalue() == twothree.str2bytes('abc\xff')
+
+
+def test_with_metaclass():
+    class Meta(type):
+        pass
+
+    class Base(object):
+        def f(self):
+            return 42
+
+    class C(twothree.with_metaclass(Meta, Base)):
+        x = 5
+
+    assert type(C) is Meta
+    assert C.__mro__ == (C, Base, object)
+    assert C.x == 5
+    assert C().f() == 42
+
+
+def test_with_metaclass_extendabletype():
+    class A(twothree.with_metaclass(extendabletype, object)):
+        pass
+
+    assert type(A) is extendabletype
+    assert A.__mro__ == (A, object)
+
+    class __extend__(A):
+        def g(self):
+            return 'extended'
+
+    assert A().g() == 'extended'
+    assert A.__name__ == 'A'
+
+    class __extend__(pairtype(A, A)):
+        def h(args):
+            return 'pair'
+
+    assert pair(A(), A()).h() == 'pair'

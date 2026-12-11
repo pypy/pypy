@@ -219,9 +219,9 @@ def test_parsing_assembler():
                  backend_tp='x86_64')
     except ObjdumpNotFound:
         py.test.skip('no objdump found on path')
-    cmp = loop.operations[1]
-    assert 'jge' in cmp.asm
-    assert '0x2710' in cmp.asm
+    cmp_op = loop.operations[1]
+    assert 'jge' in cmp_op.asm
+    assert '0x2710' in cmp_op.asm
     assert 'jmp' in loop.operations[-1].asm
 
 def test_parsing_arm_assembler():
@@ -273,8 +273,8 @@ debug_merge_point(0, 're StrMatchIn at 92 [17. 4. 0. 20. 393237. 21. 0. 29. 9. 1
 +392: --end of the loop--""", backend_dump=backend_dump,
                  dump_start=dump_start,
                  backend_tp='arm_32')
-    cmp = loop.operations[2]
-    assert 'cmp' in cmp.asm
+    cmp_op = loop.operations[2]
+    assert 'cmp' in cmp_op.asm
     assert 'bkpt' in loop.operations[-1].asm # the guard that would be patched
 
 
