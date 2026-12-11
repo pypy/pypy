@@ -10,7 +10,8 @@ from rpython.rlib._os_support import (
     _CYGWIN, _MACRO_ON_POSIX, UNDERSCORE_ON_WIN32, _WIN32,
     POSIX_SIZE_T, POSIX_SSIZE_T, utf8_traits, _LINUX)
 from rpython.rlib.objectmodel import (
-    specialize, enforceargs, register_replacement_for, NOT_CONSTANT)
+    specialize, enforceargs, register_replacement_for, NOT_CONSTANT,
+    iteritems)
 from rpython.rlib.rarithmetic import (intmask, widen, r_uint, INT_MAX,
     r_longlong, r_uint32)
 from rpython.rlib.signature import signature
@@ -283,7 +284,7 @@ else:
 
 def closerange(fd_low, fd_high):
     # this behaves like os.closerange() from Python 2.6.
-    for fd in xrange(fd_low, fd_high):
+    for fd in range(fd_low, fd_high):
         try:
             with SuppressIPH():
                 os.close(fd)
@@ -962,7 +963,7 @@ def execv(path, args):
 @replace_os_function('execve')
 def execve(path, args, env):
     envstrs = []
-    for item in env.iteritems():
+    for item in iteritems(env):
         envstr = "%s=%s" % item
         envstrs.append(envstr)
 
@@ -997,7 +998,7 @@ def spawnv(mode, path, args):
 @replace_os_function('spawnve')
 def spawnve(mode, path, args, env):
     envstrs = []
-    for item in env.iteritems():
+    for item in iteritems(env):
         envstrs.append("%s=%s" % item)
     rstring.check_str0(path)
     if _WIN32:
@@ -2701,7 +2702,7 @@ if HAVE_FEXECVE:
 
     def fexecve(fd, args, env):
         envstrs = []
-        for item in env.iteritems():
+        for item in iteritems(env):
             envstr = "%s=%s" % item
             envstrs.append(envstr)
 

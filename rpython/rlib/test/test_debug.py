@@ -9,6 +9,7 @@ from rpython.rlib.debug import (check_annotation, make_sure_not_resized,
                              NotAListOfChars,
                              check_not_access_directly)
 from rpython.rlib import debug
+from rpython.tool import twothree
 from rpython.rtyper.test.test_llinterp import interpret, gengraph
 
 @pytest.fixture
@@ -87,7 +88,7 @@ def test_check_list_of_chars():
         check_list_of_chars(result)
         result = [chr(x), 'a']
         check_list_of_chars(result)
-        result = [unichr(x)]
+        result = [twothree.unichr(x)]
         check_list_of_chars(result)
         return result
 

@@ -39,6 +39,7 @@ from rpython.rlib.objectmodel import specialize, we_are_translated, not_rpython
 from rpython.rlib.rarithmetic import r_longlong, intmask
 from rpython.rlib import rposix, nonconst, _rsocket_rffi as _c
 from rpython.rlib.rstring import StringBuilder
+from rpython.tool.twothree import unicode_type
 
 from os import O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND
 O_BINARY = getattr(os, "O_BINARY", 0)
@@ -1243,7 +1244,7 @@ class EncodingOutputFilter(Stream):
 
     def write(self, chars):
         if isinstance(chars, str):
-            chars = unicode(chars) # Fail if it's not ASCII
+            chars = unicode_type(chars) # Fail if it's not ASCII
         self.do_write(chars.encode(self.encoding, self.errors))
 
     tell       = PassThrough("tell",      flush_buffers=False)

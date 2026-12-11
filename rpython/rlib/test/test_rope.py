@@ -3,9 +3,10 @@ from __future__ import print_function
 import py
 import random, sys
 from rpython.rlib.rope import *
+from rpython.tool import twothree
 
 def make_random_string(operations=10, slicing=True, print_seed=True,
-                       unicode=False):
+                       use_unicode=False):
     seed = random.randrange(10000)
     if print_seed:
         print(seed)
@@ -17,12 +18,12 @@ def make_random_string(operations=10, slicing=True, print_seed=True,
     else:
         choice = [0, 1]
     for i in range(operations):
-        if not unicode:
+        if not use_unicode:
             a = (chr(random.randrange(ord('a'), ord('z') + 1)) *
                     random.randrange(500))
             node = LiteralStringNode(a)
         else:
-            a = (unichr(random.randrange(sys.maxunicode)) *
+            a = (twothree.unichr(random.randrange(sys.maxunicode)) *
                         random.randrange(500))
             node = LiteralUnicodeNode(a)
         c = random.choice(choice)
@@ -92,7 +93,7 @@ def test_getitem():
             assert s.getint(i) == ord(result[i])
 
 def test_getitem_unicode():
-    s1, result = make_random_string(200, unicode=True)
+    s1, result = make_random_string(200, use_unicode=True)
     s2 = s1.rebalance()
     for i in range(len(result)):
         for s in [s1, s2]:
@@ -210,7 +211,7 @@ def test_iteration_startpos():
         py.test.raises(StopIteration, iter.nextchar)
 
 def test_iteration_unicode():
-    rope, real_st = make_random_string(200, unicode=True)
+    rope, real_st = make_random_string(200, use_unicode=True)
     iter = ItemIterator(rope)
     for c in real_st:
         c2 = iter.nextunichar()
@@ -236,7 +237,7 @@ def test_reverse_iteration():
     py.test.raises(StopIteration, iter.nextchar)
 
 def test_reverse_iteration_unicode():
-    rope, real_st = make_random_string(200, unicode=True)
+    rope, real_st = make_random_string(200, use_unicode=True)
     iter = ReverseItemIterator(rope)
     for c in reversed(real_st):
         c2 = iter.nextunichar()
@@ -311,7 +312,7 @@ def test_join_random():
             assert result1[i] == result2[i]
 
 def test_join_random_unicode():
-    l, strs = zip(*[make_random_string(10 * i, unicode=True) for i in range(1, 5)])
+    l, strs = zip(*[make_random_string(10 * i, use_unicode=True) for i in range(1, 5)])
     l = list(l)
     seps = [(LiteralStringNode("a"), "a"), (LiteralStringNode("abc"), "abc"),
             make_random_string(500)]
@@ -447,7 +448,7 @@ def test_find():
 
 def test_find_random():
     py.test.skip("fix me!")
-    rope, st = make_random_string(unicode=True)
+    rope, st = make_random_string(use_unicode=True)
     rope = getslice_one(rope, 10, 10000)
     st = st[10:10000]
     for i in range(1000):
@@ -630,7 +631,7 @@ def test_hash_part():
             assert s.hash_part() == h
 
 def test_hash_part_unicode():
-    a, st = make_random_string(5, unicode=True)
+    a, st = make_random_string(5, use_unicode=True)
     h = a.hash_part()
     for split in range(1, len(st) - 1):
         s1 = LiteralUnicodeNode(st[:split])
@@ -671,7 +672,7 @@ def test_compare_random():
             c = compare(rope1, rope2)
             if c:
                 c = c // abs(c)
-            assert c == cmp(st1, st2)
+            assert c == twothree.cmp(st1, st2)
 
 def test_compare_random_unicode():
     l = [make_random_string() for i in range(3)]
@@ -681,7 +682,7 @@ def test_compare_random_unicode():
             c = compare(rope1, rope2)
             if c:
                 c = c // abs(c)
-            assert c == cmp(st1, st2)
+            assert c == twothree.cmp(st1, st2)
 
 
 def test_power():
@@ -734,7 +735,7 @@ def test_strip():
     assert r.flatten_string() == "YYYYaabab"
 
 def test_getrope():
-    s1, result = make_random_string(200, unicode=True)
+    s1, result = make_random_string(200, use_unicode=True)
     s2 = s1.rebalance()
     for i in range(len(result)):
         for s in [s1, s2]:

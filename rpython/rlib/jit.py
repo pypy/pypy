@@ -7,6 +7,7 @@ from rpython.rlib.objectmodel import CDefinedIntSymbolic, keepalive_until_here, 
 from rpython.rlib.unroll import unrolling_iterable
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.tool.sourcetools import rpython_wrapper
+from rpython.tool.twothree import builtins, int_types, unicode_type
 
 DEBUG_ELIDABLE_FUNCTIONS = False
 
@@ -712,16 +713,16 @@ class JitDriver(object):
                                    "now, because on 32-bit machines it needs "
                                    "to be ordered as a FLOAT but on 64-bit "
                                    "machines as an INT")
-                    elif isinstance(value, (int, long, r_singlefloat)):
+                    elif isinstance(value, int_types + (r_singlefloat,)):
                         kind = '1:INT'
                     elif isinstance(value, float):
                         kind = '3:FLOAT'
-                    elif isinstance(value, (str, unicode)) and len(value) != 1:
+                    elif isinstance(value, (str, unicode_type)) and len(value) != 1:
                         kind = '2:REF'
                     elif isinstance(value, (list, dict)):
                         kind = '2:REF'
                     elif (hasattr(value, '__class__')
-                          and value.__class__.__module__ != '__builtin__'):
+                          and value.__class__.__module__ != builtins.__name__):
                         if hasattr(value, '_freeze_'):
                             continue   # value._freeze_() is better not called
                         elif getattr(value, '_alloc_flavor_', 'gc') == 'gc':
@@ -889,7 +890,7 @@ class ExtEnterLeaveMarker(ExtRegistryEntry):
         if self.instance.__name__ == 'jit_merge_point':
             self.annotate_hooks(**kwds_s)
 
-        driver = self.instance.im_self
+        driver = self.instance.__self__
         keys = sorted(kwds_s.keys())
         expected = ['s_' + name for name in driver.greens + driver.reds
                                 if '.' not in name]
@@ -922,7 +923,7 @@ class ExtEnterLeaveMarker(ExtRegistryEntry):
         return annmodel.s_None
 
     def annotate_hooks(self, **kwds_s):
-        driver = self.instance.im_self
+        driver = self.instance.__self__
         h = self.annotate_hook
         h(driver.get_printable_location, driver.greens, **kwds_s)
         h(driver.get_location, driver.greens, **kwds_s)
@@ -950,7 +951,7 @@ class ExtEnterLeaveMarker(ExtRegistryEntry):
 
     def specialize_call(self, hop, **kwds_i):
         from rpython.rtyper.lltypesystem import lltype
-        driver = self.instance.im_self
+        driver = self.instance.__self__
         # Use the union collected across all markers, since isinstance()
         # can narrow an argument at can_enter_jit to a subclass of the
         # corresponding jit_merge_point argument.
@@ -1016,7 +1017,7 @@ class ExtLoopHeader(ExtRegistryEntry):
 
     def specialize_call(self, hop):
         from rpython.rtyper.lltypesystem import lltype
-        driver = self.instance.im_self
+        driver = self.instance.__self__
         hop.exception_cannot_occur()
         vlist = [hop.inputconst(lltype.Void, 'loop_header'),
                  hop.inputconst(lltype.Void, driver)]

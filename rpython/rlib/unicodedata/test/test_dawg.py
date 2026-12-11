@@ -147,9 +147,11 @@ def test_generate():
 
 @given(strategies.integers(min_value=0), strategies.binary())
 def test_varint_hypothesis(i, prefix):
+    from rpython.tool.twothree import bytes2str
+    prefix = bytes2str(prefix)
     b = []
     encode_varint_unsigned(i, b)
-    b = b"".join(b)
+    b = "".join(b)
     res, pos = decode_varint_unsigned(b)
     assert res == i
     assert pos == len(b)

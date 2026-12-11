@@ -6,6 +6,7 @@ import time
 from collections import Counter
 
 from rpython.rlib.objectmodel import enforceargs
+from rpython.tool.twothree import unicode_type
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.rlib.objectmodel import we_are_translated, always_inline
 from rpython.rlib.rarithmetic import is_valid_int, r_longlong
@@ -29,7 +30,7 @@ class DebugLog(list):
         self.append(('debug_start', category, time))
 
     def debug_stop(self, category, time=None):
-        for i in xrange(len(self) - 1, -1, -1):
+        for i in range(len(self) - 1, -1, -1):
             if self[i][0] == 'debug_start':
                 assert self[i][1] == category, (
                     "nesting error: starts with %r but stops with %r" %
@@ -481,7 +482,7 @@ def check_list_of_chars(l):
     if not we_are_translated():
         assert isinstance(l, list)
         for x in l:
-            assert isinstance(x, (unicode, str)) and len(x) == 1
+            assert isinstance(x, (unicode_type, str)) and len(x) == 1
     return l
 
 class NotAListOfChars(Exception):

@@ -4,6 +4,7 @@ import re, random, py
 from rpython.rlib.rsre import rsre_char, rsre_constants
 from rpython.rlib.rsre.rpy import get_code, VERSION
 from rpython.rlib.rsre.test.support import match, fullmatch, Position as P
+from rpython.tool import twothree
 
 
 def get_code_and_re(regexp):
@@ -250,14 +251,14 @@ class TestMatch:
 
     def test_bigcharset(self):
         for i in range(100):
-            chars = [unichr(random.randrange(0x100, 0xD000))
+            chars = [twothree.unichr(random.randrange(0x100, 0xD000))
                          for n in range(random.randrange(1, 25))]
             pattern = u'[%s]' % (u''.join(chars),)
             r = get_code(pattern)
             for c in chars:
                 assert match(r, c)
             for i in range(200):
-                c = unichr(random.randrange(0x0, 0xD000))
+                c = twothree.unichr(random.randrange(0x0, 0xD000))
                 res = match(r, c)
                 if c in chars:
                     assert res is not None

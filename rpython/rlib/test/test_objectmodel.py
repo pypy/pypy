@@ -115,8 +115,8 @@ def test_annotate_r_dict_bm():
     a = t.buildannotator()
     a.build_types(func_r_dict_bm, [])
     #t.view()
-    strange_key_eq = Strange.key_eq.im_func
-    strange_key_hash = Strange.key_hash.im_func
+    strange_key_eq = getattr(Strange.key_eq, "__func__", Strange.key_eq)
+    strange_key_hash = getattr(Strange.key_hash, "__func__", Strange.key_hash)
 
     Strange_def = a.bookkeeper.getuniqueclassdef(Strange)
 
@@ -839,28 +839,28 @@ def test_import_from_mixin():
             pass
     class A:    # old-style
         import_from_mixin(M)
-    assert A.f.im_func is not M.f.im_func
+    assert getattr(A.f, "__func__", A.f) is not getattr(M.f, "__func__", M.f)
 
     class M(object):
         def f(self):
             pass
     class A:    # old-style
         import_from_mixin(M)
-    assert A.f.im_func is not M.f.im_func
+    assert getattr(A.f, "__func__", A.f) is not getattr(M.f, "__func__", M.f)
 
     class M:    # old-style
         def f(self):
             pass
     class A(object):
         import_from_mixin(M)
-    assert A.f.im_func is not M.f.im_func
+    assert getattr(A.f, "__func__", A.f) is not getattr(M.f, "__func__", M.f)
 
     class M(object):
         def f(self):
             pass
     class A(object):
         import_from_mixin(M)
-    assert A.f.im_func is not M.f.im_func
+    assert getattr(A.f, "__func__", A.f) is not getattr(M.f, "__func__", M.f)
 
     class MBase(object):
         a = 42
@@ -880,9 +880,9 @@ def test_import_from_mixin():
         import_from_mixin(M)
         c = 88
 
-    assert A.f.im_func is not M.f.im_func
-    assert A.f.im_func is not MBase.f.im_func
-    assert A.g.im_func is not MBase.g.im_func
+    assert getattr(A.f, "__func__", A.f) is not getattr(M.f, "__func__", M.f)
+    assert getattr(A.f, "__func__", A.f) is not getattr(MBase.f, "__func__", MBase.f)
+    assert getattr(A.g, "__func__", A.g) is not getattr(MBase.g, "__func__", MBase.g)
     assert A().f() == "there"
     assert A.a == 84
     assert A.b == 43

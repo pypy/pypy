@@ -214,15 +214,15 @@ class TestCLibffi(BaseFfiTest):
         libm = self.get_libm()
         pow = libm.getrawpointer('pow', [ffi_type_double, ffi_type_double],
                                  ffi_type_double)
-        buffer = lltype.malloc(rffi.DOUBLEP.TO, 3, flavor='raw')
-        buffer[0] = 2.0
-        buffer[1] = 3.0
-        buffer[2] = 43.5
-        pow.call([rffi.cast(rffi.VOIDP, buffer),
-                  rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 1))],
-                 rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 2)))
-        assert buffer[2] == 8.0
-        lltype.free(buffer, flavor='raw')
+        buf = lltype.malloc(rffi.DOUBLEP.TO, 3, flavor='raw')
+        buf[0] = 2.0
+        buf[1] = 3.0
+        buf[2] = 43.5
+        pow.call([rffi.cast(rffi.VOIDP, buf),
+                  rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 1))],
+                 rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 2)))
+        assert buf[2] == 8.0
+        lltype.free(buf, flavor='raw')
         del pow
         del libm
         gc.collect()
@@ -286,15 +286,15 @@ class TestCLibffi(BaseFfiTest):
 
         sum_x_y = lib.getrawpointer('sum_x_y', [tpe.ffistruct], signed)
 
-        buffer = lltype.malloc(rffi.SIGNEDP.TO, 3, flavor='raw')
-        buffer[0] = 200
-        buffer[1] = 220
-        buffer[2] = 666
-        sum_x_y.call([rffi.cast(rffi.VOIDP, buffer)],
-                     rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 2)))
-        assert buffer[2] == 420
+        buf = lltype.malloc(rffi.SIGNEDP.TO, 3, flavor='raw')
+        buf[0] = 200
+        buf[1] = 220
+        buf[2] = 666
+        sum_x_y.call([rffi.cast(rffi.VOIDP, buf)],
+                     rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 2)))
+        assert buf[2] == 420
 
-        lltype.free(buffer, flavor='raw')
+        lltype.free(buf, flavor='raw')
         del sum_x_y
         lltype.free(tpe, flavor='raw')
         del lib
@@ -403,14 +403,14 @@ class TestCLibffi(BaseFfiTest):
         fun = lib.getrawpointer('fun', [signed], signed)
         del lib     # already delete here
 
-        buffer = lltype.malloc(rffi.SIGNEDP.TO, 2, flavor='raw')
-        buffer[0] = 200
-        buffer[1] = -1
-        fun.call([rffi.cast(rffi.VOIDP, buffer)],
-                 rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 1)))
-        assert buffer[1] == 242
+        buf = lltype.malloc(rffi.SIGNEDP.TO, 2, flavor='raw')
+        buf[0] = 200
+        buf[1] = -1
+        fun.call([rffi.cast(rffi.VOIDP, buf)],
+                 rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 1)))
+        assert buf[1] == 242
 
-        lltype.free(buffer, flavor='raw')
+        lltype.free(buf, flavor='raw')
         del fun
 
         gc.collect()
@@ -450,16 +450,16 @@ class TestCLibffi(BaseFfiTest):
         signed = cast_type_to_ffitype(rffi.SIGNED)
         fun = lib.getrawpointer('fun', [signed, signed, signed], signed, variadic_args=2)
 
-        buffer = lltype.malloc(rffi.SIGNEDP.TO, 4, flavor='raw')
-        buffer[0] = 2
-        buffer[1] = 3
-        buffer[2] = 15
-        buffer[3] = 100
-        fun.call([rffi.cast(rffi.VOIDP, buffer), rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 1)),
-                  rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 2))],
-                 rffi.cast(rffi.VOIDP, rffi.ptradd(buffer, 3)))
-        assert buffer[3] == 3 + 15
-        lltype.free(buffer, flavor='raw')
+        buf = lltype.malloc(rffi.SIGNEDP.TO, 4, flavor='raw')
+        buf[0] = 2
+        buf[1] = 3
+        buf[2] = 15
+        buf[3] = 100
+        fun.call([rffi.cast(rffi.VOIDP, buf), rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 1)),
+                  rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 2))],
+                 rffi.cast(rffi.VOIDP, rffi.ptradd(buf, 3)))
+        assert buf[3] == 3 + 15
+        lltype.free(buf, flavor='raw')
 
 class TestWin32Handles(BaseFfiTest):
     def setup_class(cls):

@@ -8,6 +8,7 @@ from rpython.rlib.rstring import ParseStringError, ParseStringOverflowError
 from hypothesis import given, strategies, assume
 import sys
 import py
+from rpython.tool.twothree import long_type
 
 maxint_mask = (sys.maxsize*2 + 1)
 machbits = 0
@@ -59,8 +60,8 @@ class Test_r_int:
     def unary_test(self, f):
         for arg in (-10, -1, 0, 3, 12345):
             res = f(arg)
-            cmp = f(r_int(arg))
-            assert res == cmp
+            expected = f(r_int(arg))
+            assert res == expected
 
     def binary_test(self, f, rargs=None, includes_floats=False):
         if not rargs:
@@ -73,8 +74,8 @@ class Test_r_int:
                 for types in types_list:
                     res = f(larg, rarg)
                     left, right = types
-                    cmp = f(left(larg), right(rarg))
-                    assert res == cmp
+                    expected = f(left(larg), right(rarg))
+                    assert res == expected
 
 class Test_r_uint:
     def test__add__(self):
@@ -123,8 +124,8 @@ class Test_r_uint:
     def unary_test(self, f):
         for arg in (0, 3, 12345):
             res = f(arg) & maxint_mask
-            cmp = f(r_uint(arg))
-            assert res == cmp
+            expected = f(r_uint(arg))
+            assert res == expected
 
     def binary_test(self, f, rargs = None, translated=False):
         mask = maxint_mask
@@ -140,20 +141,20 @@ class Test_r_uint:
                 for types in alltypes:
                     res = f(larg, rarg)
                     left, right = types
-                    cmp = f(left(larg), right(rarg))
+                    expected = f(left(larg), right(rarg))
                     if type(res) is tuple:
                         res = res[0] & mask, res[1] & mask
                     else:
                         res = res & mask
-                    assert res == cmp
+                    assert res == expected
 
     def test_from_float(self):
         assert r_uint(2.3) == 2
-        assert r_uint(sys.maxsize * 1.234) == long(sys.maxsize * 1.234)
+        assert r_uint(sys.maxsize * 1.234) == long_type(sys.maxsize * 1.234)
 
     def test_to_float(self):
         assert float(r_uint(2)) == 2.0
-        val = long(sys.maxsize * 1.234)
+        val = long_type(sys.maxsize * 1.234)
         assert float(r_uint(val)) == float(val)
 
 def test_mixed_types():
@@ -385,12 +386,12 @@ def test_is_signed_integer_type():
 def test_r_ulonglong():
     x = r_longlong(-1)
     y = r_ulonglong(x)
-    assert long(y) == 2**r_ulonglong.BITS - 1
+    assert long_type(y) == 2**r_ulonglong.BITS - 1
 
 def test_highest_bit():
     assert highest_bit(0) == -1
     assert highest_bit(14) == 3
-    for i in xrange(LONG_BIT):
+    for i in range(LONG_BIT):
         power = r_uint(1) << i
         assert highest_bit(power) == i
         assert highest_bit(power - 1) == i - 1
@@ -715,7 +716,7 @@ def test_fallback_paths():
         def method(self, other, *extra):
             if extra:
                 assert extra == (None,)   # for 'pow'
-            if type(other) is long:
+            if type(other) is long_type:
                 return pattern % other
             else:
                 return NotImplemented

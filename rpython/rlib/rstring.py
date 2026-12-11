@@ -10,6 +10,7 @@ from rpython.rlib.objectmodel import newlist_hint, resizelist_hint, specialize, 
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT as BLOOM_WIDTH, intmask
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.tool.pairtype import pairtype
+from rpython.tool.twothree import unicode_type
 
 
 # -------------- public API for string functions -----------------------
@@ -24,7 +25,7 @@ def _isspace(s, pos, isutf8=False):
     if isinstance(char, str):
         return char.isspace()
     else:
-        assert isinstance(char, unicode)
+        assert isinstance(char, unicode_type)
         return unicodedb.isspace(ord(char))
 
 @specialize.ll_and_arg(2)
@@ -86,8 +87,8 @@ def split(value, by=None, maxsplit=-1, isutf8=False):
 
 @specialize.argtype(0)
 def _split_by(value, by, maxsplit):
-    if isinstance(value, unicode):
-        assert isinstance(by, unicode)
+    if isinstance(value, unicode_type):
+        assert isinstance(by, unicode_type)
     if isinstance(value, str):
         assert isinstance(by, str)
     if isinstance(value, list):
@@ -181,8 +182,8 @@ def rsplit(value, by=None, maxsplit=-1, isutf8=False):
 
 @specialize.argtype(0)
 def _rsplit_by(value, by, maxsplit):
-    if isinstance(value, unicode):
-        assert isinstance(by, unicode)
+    if isinstance(value, unicode_type):
+        assert isinstance(by, unicode_type)
     if isinstance(value, str):
         assert isinstance(by, str)
     if isinstance(value, list):
@@ -220,7 +221,7 @@ def replace(input, sub, by, maxcount=-1):
 def replace_count(input, sub, by, maxcount=-1, isutf8=False):
     if isinstance(input, str):
         Builder = StringBuilder
-    elif isinstance(input, unicode):
+    elif isinstance(input, unicode_type):
         Builder = UnicodeBuilder
     else:
         assert isinstance(input, list)
@@ -446,21 +447,21 @@ def endswith(u_self, suffix, start=0, end=sys.maxsize):
 @specialize.argtype(0, 1)
 def find(value, other, start, end):
     if ((isinstance(value, str) and isinstance(other, str)) or
-        (isinstance(value, unicode) and isinstance(other, unicode))):
+        (isinstance(value, unicode_type) and isinstance(other, unicode_type))):
         return value.find(other, start, end)
     return _search(value, other, start, end, SEARCH_FIND)
 
 @specialize.argtype(0, 1)
 def rfind(value, other, start, end):
     if ((isinstance(value, str) and isinstance(other, str)) or
-        (isinstance(value, unicode) and isinstance(other, unicode))):
+        (isinstance(value, unicode_type) and isinstance(other, unicode_type))):
         return value.rfind(other, start, end)
     return _search(value, other, start, end, SEARCH_RFIND)
 
 @specialize.argtype(0, 1)
 def count(value, other, start, end):
     if ((isinstance(value, str) and isinstance(other, str)) or
-        (isinstance(value, unicode) and isinstance(other, unicode))):
+        (isinstance(value, unicode_type) and isinstance(other, unicode_type))):
         return value.count(other, start, end)
     return _search(value, other, start, end, SEARCH_COUNT)
 
@@ -694,7 +695,7 @@ def _default_find(value, base, n, needle, m, mode):
     # Boyer-Moore-Horspool with a bloom filter, operating on
     # value[base:base + n].  Returns a match position relative to base
     # (SEARCH_FIND) or an occurrence count (SEARCH_COUNT), or -1.
-    if isinstance(value, unicode):
+    if isinstance(value, unicode_type):
         NUL = u'\0'
     else:
         NUL = '\0'
@@ -746,7 +747,7 @@ def _adaptive_find(value, base, n, needle, m, mode):
     # Like _default_find, but if we match O(m) characters without finding
     # the whole needle, switch to the two-way algorithm for the rest, to
     # guarantee good worst-case behavior.
-    if isinstance(value, unicode):
+    if isinstance(value, unicode_type):
         NUL = u'\0'
     else:
         NUL = '\0'
@@ -779,7 +780,7 @@ def _adaptive_find(value, base, n, needle, m, mode):
                 i += mlast
             else:
                 hits += j + 1
-                if hits > m / 4 and w - i > 2000:
+                if hits > m // 4 and w - i > 2000:
                     cut, period, gap, is_periodic, table = \
                         _twoway_preprocess(needle, m)
                     if mode != SEARCH_COUNT:
@@ -882,7 +883,7 @@ def _search_normal(value, other, start, end, mode):
     while i - 1 >= start:
         i -= 1
         if value[i] == other[0]:
-            for j in xrange(mlast, 0, -1):
+            for j in range(mlast, 0, -1):
                 if value[i + j] != other[j]:
                     break
             else:
@@ -1131,7 +1132,7 @@ class AbstractStringBuilder(object):
     def append_charpsize(self, s, size):
         assert size >= 0
         l = []
-        for i in xrange(size):
+        for i in range(size):
             l.append(s[i])
         self._l.append(self._tp("").join(l))
         self._grow(size)
@@ -1153,7 +1154,7 @@ class StringBuilder(AbstractStringBuilder):
 
 
 class UnicodeBuilder(AbstractStringBuilder):
-    _tp = unicode
+    _tp = unicode_type
 
 class ByteListBuilder(object):
     def __init__(self, init_size=INIT_SIZE):
@@ -1169,7 +1170,7 @@ class ByteListBuilder(object):
     @specialize.argtype(1)
     def append_slice(self, s, start, end):
         l = self.l
-        for i in xrange(start, end):
+        for i in range(start, end):
             l.append(s[i])
 
     def append_multiple_char(self, c, times):
@@ -1179,7 +1180,7 @@ class ByteListBuilder(object):
     def append_charpsize(self, s, size):
         assert size >= 0
         l = self.l
-        for i in xrange(size):
+        for i in range(size):
             l.append(s[i])
 
     def build(self):

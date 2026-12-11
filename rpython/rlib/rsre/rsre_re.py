@@ -11,6 +11,7 @@ from rpython.rlib.rsre.rpy import get_code as _get_code
 from rpython.rlib.unicodedata import unicodedb
 from rpython.rlib.objectmodel import specialize, we_are_translated
 from rpython.rlib.objectmodel import not_rpython
+from rpython.tool.twothree import unicode_type
 rsre_char.set_unicode_db(unicodedb)
 
 
@@ -110,8 +111,8 @@ class RSREPattern(object):
             filter = re._subx(self, repl)
         start = 0
         sublist = []
-        force_unicode = (isinstance(string, unicode) or
-                         isinstance(repl, unicode))
+        force_unicode = (isinstance(string, unicode_type) or
+                         isinstance(repl, unicode_type))
         n = last_pos = 0
         while not count or n < count:
             match = rsre_core.search(self._code, string, start)
@@ -238,7 +239,7 @@ class RSREMatch(object):
 
     def groupdict(self, default=None):
         d = {}
-        for key, value in self.re.groupindex.iteritems():
+        for key, value in self.re.groupindex.items():
             grp = self.group(value)
             if grp is None: grp = default
             d[key] = grp

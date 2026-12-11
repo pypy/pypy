@@ -12,6 +12,7 @@
 """Internal support module for sre (copied from CPython)"""
 
 import sys
+from rpython.tool.twothree import unicode_type
 from . import _sre, sre_parse
 from .sre_constants import *
 
@@ -527,7 +528,7 @@ def _compile_info(code, pattern, flags):
         code.extend(prefix)
         # generate overlap table
         table = [-1] + ([0]*len(prefix))
-        for i in xrange(len(prefix)):
+        for i in range(len(prefix)):
             table[i+1] = table[i]+1
             while table[i+1] > 0 and prefix[i] != prefix[table[i+1]-1]:
                 table[i+1] = table[table[i+1]-1]+1
@@ -536,12 +537,7 @@ def _compile_info(code, pattern, flags):
         _compile_charset(charset, flags, code)
     code[skip] = len(code) - skip
 
-try:
-    unicode
-except NameError:
-    STRING_TYPES = (type(""),)
-else:
-    STRING_TYPES = (type(""), type(unicode("")))
+STRING_TYPES = (str, unicode_type)
 
 def isstring(obj):
     for tp in STRING_TYPES:

@@ -24,7 +24,7 @@ def read_timestamp():
     # Returns a longlong on 32-bit, and a regular int on 64-bit.
     # When running on top of python, build the result a bit arbitrarily.
     from rpython.rlib import rtime
-    x = long(rtime.clock() * 500000000)
+    x = int(rtime.clock() * 500000000)
     if _is_64_bit:
         return intmask(x)
     else:

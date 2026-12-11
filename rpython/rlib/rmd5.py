@@ -1,4 +1,4 @@
-# -*- coding: iso-8859-1 -*-
+# -*- coding: utf-8 -*-
 """
 RPython implementation of MD5 checksums.
 
@@ -20,7 +20,7 @@ Long history:
 
     Special thanks to Aurelian Coman who fixed some nasty bugs!
 
-    Modernised by J. Hallén and L. Creighton for Pypy.
+    Modernised by J. HallÃ©n and L. Creighton for Pypy.
 
     Converted to RPython by arigo.
 """

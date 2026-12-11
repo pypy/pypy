@@ -3,6 +3,7 @@ from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.rtyper.annlowlevel import hlstr
 from rpython.tool.udir import udir
 from rpython.rlib.rarithmetic import is_valid_int
+from rpython.tool.twothree import long_type
 
 import os, sys
 exec('import %s as posix' % os.name)
@@ -40,7 +41,7 @@ class TestPosix(BaseRtypingTest):
         for i in range(len(stat)):
             #on win32 python2, stat.st_dev is 0
             if stat[i] != 0:
-                assert long(getattr(func, 'item%d' % i)) == stat[i]
+                assert long_type(getattr(func, 'item%d' % i)) == stat[i]
 
 
     def test_stat(self):
@@ -50,7 +51,7 @@ class TestPosix(BaseRtypingTest):
         func = self.interpret(fo,[])
         stat = os.stat(path)
         for i in range(len(stat)):
-            assert long(getattr(func, 'item%d' % i)) == stat[i]
+            assert long_type(getattr(func, 'item%d' % i)) == stat[i]
 
     def test_stat_exception(self):
         def fo():

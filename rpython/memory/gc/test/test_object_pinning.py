@@ -2,7 +2,7 @@ import py
 from rpython.rtyper.lltypesystem import lltype, llmemory, llarena
 from rpython.memory.gc.incminimark import IncrementalMiniMarkGC, WORD
 from rpython.memory.gc.incminimark import GCFLAG_VISITED
-from test_direct import BaseDirectGCTest
+from rpython.memory.gc.test.test_direct import BaseDirectGCTest
 
 T = lltype.GcForwardReference()
 T.become(lltype.GcStruct('pinning_test_struct2',
@@ -67,7 +67,7 @@ class PinningGCTest(BaseDirectGCTest):
         # stackroots and remove from stackroots.
         import random
 
-        for i in xrange(10**3):
+        for i in range(10**3):
             obj = self.malloc(T)
             obj.someInt = 100
             #
@@ -865,7 +865,7 @@ class TestIncminimark(PinningGCTest):
         size = self.gc.fixed_size(typeid) + self.gc.gcheaderbuilder.size_gc_header
         raw_size = llmemory.raw_malloc_usage(size)
         object_mallocs = self.gc.nursery_size // raw_size
-        for instance_nr in xrange(object_mallocs):
+        for instance_nr in range(object_mallocs):
             ptr = self.malloc(T)
             adr = llmemory.cast_ptr_to_adr(ptr)
             ptr.someInt = 100 + instance_nr
@@ -886,7 +886,7 @@ class TestIncminimark(PinningGCTest):
 
     def test_pinning_limit(self):
         assert self.gc.max_number_of_pinned_objects == 5
-        for instance_nr in xrange(self.gc.max_number_of_pinned_objects):
+        for instance_nr in range(self.gc.max_number_of_pinned_objects):
             ptr = self.malloc(T)
             adr = llmemory.cast_ptr_to_adr(ptr)
             ptr.someInt = 100 + instance_nr
@@ -908,7 +908,7 @@ class TestIncminimark(PinningGCTest):
         # just to be sure we do not run into the limit as we test not the limiter
         # but rather the case of a nursery full with pinned objects.
         assert object_mallocs < self.gc.max_number_of_pinned_objects
-        for instance_nr in xrange(object_mallocs):
+        for instance_nr in range(object_mallocs):
             ptr = self.malloc(T)
             adr = llmemory.cast_ptr_to_adr(ptr)
             ptr.someInt = 100 + instance_nr

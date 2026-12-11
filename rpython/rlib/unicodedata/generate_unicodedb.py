@@ -2,6 +2,7 @@
 from __future__ import print_function
 
 import sys, os
+from rpython.tool import twothree
 import itertools
 from collections import defaultdict
 
@@ -740,7 +741,7 @@ def write_character_names(outfile, table, base_mod):
 
 def writeUnicodedata(version, version_tuple, table, outfile, base):
     if base:
-        outfile.print_code('import %s as base_mod' % base)
+        outfile.print_code('from . import %s as base_mod' % base)
         base_mod = __import__(base)
     else:
         outfile.print_code("base_mod = None")
@@ -1009,7 +1010,7 @@ def casefold_lookup(code):
 ''')
 
     # named sequences
-    lst = [(u''.join(unichr(c) for c in chars)).encode("utf-8")
+    lst = [(u''.join(twothree.unichr(c) for c in chars)).encode("utf-8")
         for _, chars in table.named_sequences]
     outfile.print_listlike("_named_sequences", lst)
     lengths = [len(chars) for _, chars in table.named_sequences]

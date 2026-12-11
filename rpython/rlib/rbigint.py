@@ -1442,7 +1442,7 @@ class rbigint(object):
         if selfsign == -1 and not dont_invert:
             return _rshift_negative(self, int_other)
 
-        wordshift = int_other / SHIFT
+        wordshift = int_other // SHIFT
         newsize = self.numdigits() - wordshift
         if newsize <= 0:
             return NULLRBIGINT
@@ -1465,7 +1465,7 @@ class rbigint(object):
 
     @jit.elidable
     def rqshift(self, int_other):
-        wordshift = int_other / SHIFT
+        wordshift = int_other // SHIFT
         loshift = int_other % SHIFT
         newsize = self.numdigits() - wordshift
 
@@ -1493,7 +1493,7 @@ class rbigint(object):
     def abs_rshift_and_mask(self, bigshiftcount, mask):
         assert isinstance(bigshiftcount, r_ulonglong)
         assert mask >= 0
-        wordshift = bigshiftcount / SHIFT
+        wordshift = bigshiftcount // SHIFT
         numdigits = self.numdigits()
         if wordshift >= numdigits:
             return 0
@@ -2464,7 +2464,7 @@ def _x_divrem(v1, w1):
         assert vv >= 0
         assert wm1 >= 1
 
-        q = vv / wm1
+        q = vv // wm1
         r = vv % wm1 # This seems to be slightly faster on widen digits than vv - wm1 * q.
         vj2 = v.digit(abs(j-2))
         while wm2 * q > ((r << SHIFT) | vj2):
@@ -3023,9 +3023,9 @@ def _bigint_true_divide(a, b):
 
     # Catch obvious cases of underflow and overflow
     diff = a_size - b_size
-    if diff > sys.maxsize/SHIFT - 1:
+    if diff > sys.maxsize // SHIFT - 1:
         return _truediv_overflow()           # Extreme overflow
-    elif diff < 1 - sys.maxsize/SHIFT:
+    elif diff < 1 - sys.maxsize // SHIFT:
         return _truediv_result(0.0, negate)  # Extreme underflow
     # Next line is now safe from overflowing integers
     diff = (diff * SHIFT + bits_in_digit(a.digit(a_size - 1)) -

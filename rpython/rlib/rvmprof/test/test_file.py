@@ -2,8 +2,13 @@ from __future__ import print_function
 
 import os
 import json
-import urllib2, py
+import py
 from os.path import join
+try:
+    from urllib.request import urlopen
+except ImportError:
+    from urllib import urlopen
+from rpython.tool.twothree import bytes2str
 
 RVMPROF = py.path.local(__file__).join('..', '..')
 
@@ -11,7 +16,7 @@ def compare_version(package):
     # return the version to compare: 'master' or latest release
     return 'master'
     url = "https://pypi.org/pypi/{}/json".format(package)
-    return json.loads(urllib2.urlopen(url).read())['info']['version']
+    return json.loads(bytes2str(urlopen(url).read()))['info']['version']
 
 def github_raw_file(repo, path, ref):
     url = "https://raw.githubusercontent.com/{repo}/{ref}/{path}"
@@ -47,7 +52,7 @@ def test_same_file():
     for file in files:
         path = file.relto(shared)
         url = github_raw_file("vmprof/vmprof-python", "src/%s" % path, version)
-        source = urllib2.urlopen(url).read()
+        source = bytes2str(urlopen(url).read())
         dest = file.read()
         shortname = file.relto(RVMPROF)
         if source == dest:

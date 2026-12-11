@@ -73,7 +73,7 @@ class GCTest(object):
                 continue
             definefunc = getattr(cls, fullname)
             _, name = fullname.split('_', 1)
-            func_fixup = definefunc.im_func(cls)
+            func_fixup = getattr(definefunc, '__func__', definefunc)(cls)
             cleanup = None
             if isinstance(func_fixup, tuple):
                 func, cleanup, fixup = func_fixup

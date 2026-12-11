@@ -71,11 +71,11 @@ def test_repeated_subbuffer():
     assert buf.getlength() == 10
 
 def test_string_buffer_as_buffer():
-    buf = StringBuffer(b'hello world')
+    buf = StringBuffer('hello world')
     addr = buf.get_raw_address()
-    assert addr[0] == b'h'
-    assert addr[4] == b'o'
-    assert addr[6] == b'w'
+    assert addr[0] == 'h'
+    assert addr[4] == 'o'
+    assert addr[6] == 'w'
 
 def test_setzeros():
     buf = MyRawBuffer('ABCDEFGH', readonly=False)
@@ -208,35 +208,35 @@ def test_typed_read(make_buffer):
 
 def test_getslice_shortcut(make_buffer):
     buf = make_buffer(4)
-    buf.setslice(0, b"data")
+    buf.setslice(0, "data")
     buf.getitem = None
-    assert buf.getslice(0, 1, 2) == b"da"  # no crash!
+    assert buf.getslice(0, 1, 2) == "da"  # no crash!
 
 def test_getslice_slowpath(make_buffer):
     buf = make_buffer(4)
-    buf.setslice(0, b"datu")
-    assert buf.getslice(0, 2, 2) == b"dt"
-    assert buf.getslice(1, 2, 2) == b"au"
-    assert buf.getslice(2, -2, 2) == b"td"
-    assert buf.getslice(3, -2, 2) == b"ua"
+    buf.setslice(0, "datu")
+    assert buf.getslice(0, 2, 2) == "dt"
+    assert buf.getslice(1, 2, 2) == "au"
+    assert buf.getslice(2, -2, 2) == "td"
+    assert buf.getslice(3, -2, 2) == "ua"
 
 def test_getslice_clipped1(make_buffer):
     buf = make_buffer(4)
-    buf.setslice(0, b"data")
+    buf.setslice(0, "data")
     buf.getitem = None
-    assert buf[0:8] == b"data"  # no crash!
+    assert buf[0:8] == "data"  # no crash!
 
 def test_getslice_clipped2(make_buffer):
     buf = make_buffer(4)
-    buf.setslice(0, b"data")
+    buf.setslice(0, "data")
     buf.getitem = None
-    assert buf[1:8] == b"ata"  # no crash!
+    assert buf[1:8] == "ata"  # no crash!
 
 def test_getslice_open(make_buffer):
     buf = make_buffer(4)
-    buf.setslice(0, b"data")
+    buf.setslice(0, "data")
     buf.getitem = None
-    assert buf[:] == b"data"  # no crash!
+    assert buf[:] == "data"  # no crash!
 
 
 class TestJIT(LLJitMixin):

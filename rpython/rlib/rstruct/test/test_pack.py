@@ -2,7 +2,7 @@ import pytest
 from rpython.rlib.rarithmetic import r_uint, r_longlong, r_ulonglong
 from rpython.rlib.rstruct import standardfmttable, nativefmttable
 from rpython.rlib.rstruct.error import StructOverflowError
-from rpython.rlib import buffer
+import rpython.rlib.buffer as rbuffer
 from rpython.rlib.buffer import SubBuffer
 from rpython.rlib.mutbuffer import MutableStringBuffer
 from rpython.rlib import rawstorage
@@ -48,13 +48,13 @@ class PackSupport(object):
         standardfmttable.USE_FASTPATH = self.USE_FASTPATH
         standardfmttable.ALLOW_SLOWPATH = self.ALLOW_SLOWPATH
         standardfmttable.ALLOW_FASTPATH = self.ALLOW_FASTPATH
-        buffer.ALLOW_UNALIGNED_ACCESS = self.ALLOW_UNALIGNED_ACCESS
+        rbuffer.ALLOW_UNALIGNED_ACCESS = self.ALLOW_UNALIGNED_ACCESS
 
     def teardown_method(self, meth):
         standardfmttable.USE_FASTPATH = True
         standardfmttable.ALLOW_SLOWPATH = True
         standardfmttable.ALLOW_FASTPATH = True
-        buffer.ALLOW_UNALIGNED_ACCESS = rawstorage.misaligned_is_fine
+        rbuffer.ALLOW_UNALIGNED_ACCESS = rawstorage.misaligned_is_fine
 
     def mypack(self, fmt, value):
         size = struct.calcsize(fmt)
@@ -144,9 +144,9 @@ class BaseTestPack(PackSupport):
         self.mypack_into('e', wbuf, 6.5e+04)
         got = wbuf.finish()
         if self.bigendian:
-            assert got == b'\x7b\xef'
+            assert got == '\x7b\xef'
         else:
-            assert got == b'\xef\x7b'
+            assert got == '\xef\x7b'
 
     def test_float_overflow(self):
         if self.fmt_prefix == '@':

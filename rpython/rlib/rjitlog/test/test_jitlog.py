@@ -80,44 +80,44 @@ class TestLogger(object):
                          jl.encode_str('jdname') + \
                          (jl.MARK_TRACE) + jl.encode_le_addr(1) + \
                          (jl.MARK_INPUT_ARGS) + jl.encode_str('') + \
-                         (jl.MARK_INIT_MERGE_POINT) + b'\x05\x00\x01s\x00i\x08s\x00i\x10s' + \
+                         (jl.MARK_INIT_MERGE_POINT) + '\x05\x00\x01s\x00i\x08s\x00i\x10s' + \
                          (jl.MARK_MERGE_POINT) + \
-                         b'\xff' + jl.encode_str('/home/pypy/jit.py') + \
-                         b'\x00' + jl.encode_le_64bit(0) + \
-                         b'\xff' + jl.encode_str('enclosed') + \
-                         b'\x00' + jl.encode_le_64bit(99) + \
-                         b'\xff' + jl.encode_str('DEL')
+                         '\xff' + jl.encode_str('/home/pypy/jit.py') + \
+                         '\x00' + jl.encode_le_64bit(0) + \
+                         '\xff' + jl.encode_str('enclosed') + \
+                         '\x00' + jl.encode_le_64bit(99) + \
+                         '\xff' + jl.encode_str('DEL')
 
     def test_common_prefix(self):
         fakelog = FakeLog()
         compressor = jl.PrefixCompressor(1)
         # nothing to compress yet!
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','hello')])
-        assert result == b"\xff\x05\x00\x00\x00hello"
+        assert result == "\xff\x05\x00\x00\x00hello"
         assert fakelog.values == []
         #
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','hello')])
-        assert result == b"\xef"
+        assert result == "\xef"
         assert fakelog.values == [(jl.MARK_COMMON_PREFIX) + "\x00\x05\x00\x00\x00hello"]
         #
         fakelog.values = []
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','heiter')])
-        assert result == b"\x00\x04\x00\x00\x00iter"
+        assert result == "\x00\x04\x00\x00\x00iter"
         assert fakelog.values == [(jl.MARK_COMMON_PREFIX) + "\x00\x02\x00\x00\x00he"]
         #
         fakelog.values = []
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','heute')])
-        assert result == b"\x00\x03\x00\x00\x00ute"
+        assert result == "\x00\x03\x00\x00\x00ute"
         assert fakelog.values == []
         #
         fakelog.values = []
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','welt')])
-        assert result == b"\xff\x04\x00\x00\x00welt"
+        assert result == "\xff\x04\x00\x00\x00welt"
         assert fakelog.values == []
         #
         fakelog.values = []
         result = jl.encode_merge_point(fakelog, compressor, [jl.StringValue(0x0,'s','welle')])
-        assert result == b"\x00\x02\x00\x00\x00le"
+        assert result == "\x00\x02\x00\x00\x00le"
         assert fakelog.values == [(jl.MARK_COMMON_PREFIX) + "\x00\x03\x00\x00\x00wel"]
 
     def test_common_prefix_func(self):

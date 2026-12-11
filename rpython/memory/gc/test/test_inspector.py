@@ -15,7 +15,7 @@ class InspectorTest(BaseDirectGCTest):
         self.write(p, 'next', q)
         self.stackroots.append(p)
         #
-        saved = inspector.HeapDumper.flush.im_func
+        saved = getattr(inspector.HeapDumper.flush, '__func__', inspector.HeapDumper.flush)
         try:
             seen = []
             def my_flush(self):

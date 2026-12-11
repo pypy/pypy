@@ -313,7 +313,7 @@ def FILE_TIME_to_time_t_nsec(filetime):
     """
     ft = make_longlong(filetime.c_dwHighDateTime, filetime.c_dwLowDateTime)
     ft -= hns_between_epochs
-    int_part = ft / 10000000
+    int_part = ft // 10000000
     frac_part = ft - (int_part * 10000000)
     return (int_part, intmask(frac_part) * 100)
 

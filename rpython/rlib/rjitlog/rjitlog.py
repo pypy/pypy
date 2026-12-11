@@ -9,6 +9,7 @@ import platform
 from rpython.rlib import jit
 from rpython.tool.udir import udir
 from rpython.tool.version import rpythonroot
+from rpython.tool.twothree import bytes2str
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.jit.metainterp import resoperation as resoperations
@@ -170,7 +171,7 @@ class StringValue(WrappedValue):
         last_prefix = compressor.get_last_written(i)
         cp = compressor.compress(i, str_value)
         if cp is None:
-            return b'\xff' + encode_str(str_value)
+            return '\xff' + encode_str(str_value)
 
         else:
             cp_len = len(cp)
@@ -180,15 +181,15 @@ class StringValue(WrappedValue):
             else:
                 compressor.write(log, i, cp)
         if len(str_value) == len(cp):
-            return b'\xef'
-        return b'\x00' + encode_str(str_value[len(cp):])
+            return '\xef'
+        return '\x00' + encode_str(str_value[len(cp):])
 
 class IntValue(WrappedValue):
     def __init__(self, sem_type, gen_type, value):
         self.value = value
 
     def encode(self, log, i, prefixes):
-        return b'\x00' + encode_le_64bit(self.value)
+        return '\x00' + encode_le_64bit(self.value)
 
 # note that a ...
 # "semantic_type" is an integer denoting which meaning does a type at a merge point have
@@ -218,7 +219,7 @@ def returns(*args):
     return decor
 
 JITLOG_VERSION = 4
-JITLOG_VERSION_16BIT_LE = struct.pack("<H", JITLOG_VERSION)
+JITLOG_VERSION_16BIT_LE = bytes2str(struct.pack("<H", JITLOG_VERSION))
 
 marks = [
     ('INPUT_ARGS',),

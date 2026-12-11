@@ -398,21 +398,21 @@ class SubBuffer(Buffer):
 
     @signature(types.any(), types.instance(Buffer), types.int(), types.int(),
                returns=types.none())
-    def __init__(self, buffer, offset, size):
-        self.readonly = buffer.readonly
-        if isinstance(buffer, SubBuffer):     # don't nest them
+    def __init__(self, buf, offset, size):
+        self.readonly = buf.readonly
+        if isinstance(buf, SubBuffer):     # don't nest them
             # we want a view (offset, size) over a view
-            # (buffer.offset, buffer.size) over buffer.buffer.
+            # (buf.offset, buf.size) over buf.buffer.
             # Note that either '.size' can be -1 to mean 'up to the end'.
-            at_most = buffer.getlength() - offset
+            at_most = buf.getlength() - offset
             if size > at_most or size < 0:
                 if at_most < 0:
                     at_most = 0
                 size = at_most
-            offset += buffer.offset
-            buffer = buffer.buffer
+            offset += buf.offset
+            buf = buf.buffer
         #
-        self.buffer = buffer
+        self.buffer = buf
         self.offset = offset
         self.size = size
 

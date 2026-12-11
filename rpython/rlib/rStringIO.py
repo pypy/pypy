@@ -57,29 +57,29 @@ class RStringIO(object):
             result += self.__strings.getlength()
         return result
 
-    def write(self, buffer):
+    def write(self, buf):
         # Idea: for the common case of a sequence of write() followed
         # by only getvalue(), self.__bigbuffer remains empty.  It is only
         # used to handle the more complicated cases.
         if self.__pos == AT_END:
-            self.__fast_write(buffer)
+            self.__fast_write(buf)
         else:
-            self.__slow_write(buffer)
+            self.__slow_write(buf)
 
-    def __fast_write(self, buffer):
+    def __fast_write(self, buf):
         if self.__strings is None:
             self.__strings = StringBuilder()
-        self.__strings.append(buffer)
+        self.__strings.append(buf)
 
-    def __slow_write(self, buffer):
-        assert buffer is not None # help annotator
+    def __slow_write(self, buf):
+        assert buf is not None # help annotator
         p = self.__pos
         assert p >= 0
-        endp = p + len(buffer)
+        endp = p + len(buf)
         if self.__bigbuffer is not None and len(self.__bigbuffer) >= endp:
             # semi-fast path: the write is entirely inside self.__bigbuffer
-            for i in range(len(buffer)):
-                self.__bigbuffer[p + i] = buffer[i]
+            for i in range(len(buf)):
+                self.__bigbuffer[p + i] = buf[i]
         else:
             # slow path: collect all data into self.__bigbuffer and
             # handle the various cases
@@ -87,16 +87,16 @@ class RStringIO(object):
             fitting = len(self.__bigbuffer) - p
             if fitting > 0:
                 # the write starts before the end of the data
-                fitting = min(len(buffer), fitting)
+                fitting = min(len(buf), fitting)
                 for i in range(fitting):
-                    self.__bigbuffer[p + i] = buffer[i]
-                if len(buffer) > fitting:
+                    self.__bigbuffer[p + i] = buf[i]
+                if len(buf) > fitting:
                     # the write extends beyond the end of the data
-                    self.__bigbuffer += buffer[fitting:]
+                    self.__bigbuffer += buf[fitting:]
                     endp = AT_END
             else:
                 # the write starts at or beyond the end of the data
-                self.__bigbuffer += '\x00' * (-fitting) + buffer
+                self.__bigbuffer += '\x00' * (-fitting) + buf
                 endp = AT_END
         self.__pos = endp
 

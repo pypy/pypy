@@ -14,6 +14,7 @@
 from __future__ import print_function
 
 import sys
+from rpython.tool import twothree
 
 from .sre_constants import *
 
@@ -773,7 +774,7 @@ def parse_template(source, pattern):
     if type(sep) is type(""):
         makechar = chr
     else:
-        makechar = unichr
+        makechar = twothree.unichr
     while 1:
         this = sget()
         if this is None:

@@ -33,8 +33,10 @@ def bool():
     return model.SomeBool()
 
 
-def unicode():
+def _unicode():
     return model.SomeUnicodeString()
+
+globals()['unicode'] = _unicode
 
 
 def unicode0():

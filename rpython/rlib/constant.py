@@ -41,5 +41,5 @@ CM_SQRT_DBL_MIN = math.sqrt(DBL_MIN)
 # CM_SCALE_DOWN is (-(CM_SCALE_UP+1)/2).  These scalings are used to compute
 # square roots accurately when the real and imaginary parts of the argument
 # are subnormal.
-CM_SCALE_UP = (2*(DBL_MANT_DIG/2) + 1)
-CM_SCALE_DOWN = -(CM_SCALE_UP+1)/2
+CM_SCALE_UP = (2*(DBL_MANT_DIG//2) + 1)
+CM_SCALE_DOWN = -(CM_SCALE_UP+1)//2

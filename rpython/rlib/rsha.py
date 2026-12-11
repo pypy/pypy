@@ -1,4 +1,4 @@
-# -*- coding: iso-8859-1 -*-
+# -*- coding: utf-8 -*-
 
 """A sample implementation of SHA-1 in RPython.
 
@@ -6,10 +6,10 @@
    or might not be faster than this one on top of CPython.
 
    Framework adapted from Dinu Gherman's MD5 implementation by
-   J. Hallén and L. Creighton. SHA-1 implementation based directly on
+   J. HallÃ©n and L. Creighton. SHA-1 implementation based directly on
    the text of the NIST standard FIPS PUB 180-1.
 
-   Modernised by J. Hallén and L. Creighton for Pypy,
+   Modernised by J. HallÃ©n and L. Creighton for Pypy,
    converted to RPython by arigo.
 """
 

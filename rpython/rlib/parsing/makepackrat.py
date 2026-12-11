@@ -374,7 +374,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
         self.emit("_status.error = _error")
         self.emit("return _status")
         self.end_block("try")
-        with self.block("except BacktrackException, _exc:"):
+        with self.block("except BacktrackException as _exc:"):
             self.emit("_status.pos = -1")
             self.emit("_status.result = None")
             self.combine_error('_exc.error')
@@ -469,7 +469,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
             with self.block("try:"):
                 self.dispatch(p)
                 self.emit("break")
-            with self.block("except BacktrackException, _exc:"):
+            with self.block("except BacktrackException as _exc:"):
                 self.combine_error('_exc.error')
                 self.revert(c)
                 if i == len(possibilities) - 1:
@@ -502,7 +502,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
             with self.block("try:"):
                 self.dispatch(t.children[1])
                 self.emit("%s.append(_result)" % (name, ))
-            with self.block("except BacktrackException, _exc:"):
+            with self.block("except BacktrackException as _exc:"):
                 self.combine_error('_exc.error')
                 self.revert(c)
                 self.emit("break")
@@ -572,7 +572,7 @@ class ParserBuilder(RPythonVisitor, Codebuilder):
             with self.block("try:"):
                 self.dispatch(t.children[2])
                 self.emit("break")
-            with self.block("except BacktrackException, _exc:"):
+            with self.block("except BacktrackException as _exc:"):
                 self.combine_error('_exc.error')
         with self.block("else:"):
             self.emit("raise BacktrackException(_error)")
@@ -625,8 +625,8 @@ class MetaPackratParser(type):
     def __new__(cls, name_, bases, dct):
         if '__doc__' not in dct or dct['__doc__'] is None:
             return type.__new__(cls, name_, bases, dct)
-        from pypackrat import PyPackratSyntaxParser
-        import sys, new, inspect
+        from rpython.rlib.parsing.pypackrat import PyPackratSyntaxParser
+        import sys, types, inspect
         frame = sys._getframe(1)
         source = dct['__doc__']
         p = PyPackratSyntaxParser(source)
@@ -665,7 +665,7 @@ class MetaPackratParser(type):
             if isinstance(value, type):
                 value.__module__ = result.__module__ #XXX help the annotator
             if isinstance(value, type(lambda: None)):
-                value = new.function(value.__code__, frame.f_globals)
+                value = types.FunctionType(value.__code__, frame.f_globals)
             if not hasattr(result, key) and key not in forbidden:
                 setattr(result, key, value)
         if result.__init__ == object.__init__:
@@ -674,8 +674,9 @@ class MetaPackratParser(type):
         result._code = visitor.get_code()
         return result
 
-class PackratParser(object):
-    __metaclass__ = MetaPackratParser
+from rpython.tool.twothree import with_metaclass
+
+class PackratParser(with_metaclass(MetaPackratParser, object)):
 
     _ErrorInformation = ErrorInformation
     _BacktrackException = BacktrackException
@@ -722,7 +723,7 @@ class PackratParser(object):
 
 def test_generate():
     f = py.path.local(__file__).dirpath().join("pypackrat.py")
-    from pypackrat import PyPackratSyntaxParser
+    from rpython.rlib.parsing.pypackrat import PyPackratSyntaxParser
     p = PyPackratSyntaxParser(syntax)
     t = p.file()
     t = t.visit(TreeOptimizer())
@@ -731,7 +732,7 @@ def test_generate():
     code = visitor.get_code()
     content = """
 from rpython.rlib.parsing.tree import Nonterminal, Symbol
-from makepackrat import PackratParser, BacktrackException, Status
+from rpython.rlib.parsing.makepackrat import PackratParser, BacktrackException, Status
 %s
 class PyPackratSyntaxParser(PackratParser):
     def __init__(self, stream):

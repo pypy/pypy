@@ -456,7 +456,7 @@ class MMap(object):
 
     def readline(self):
         data = self.data
-        for pos in xrange(self.pos, self.size):
+        for pos in range(self.pos, self.size):
             if data[pos] == '\n':
                 eol = pos + 1 # we're interested in the position after new line
                 break

@@ -27,11 +27,12 @@ from rpython.rtyper.test.test_llinterp import interpret
 from rpython.translator.c.test.test_standalone import StandaloneTests
 from rpython.rtyper.tool.rfficache import platform
 from rpython.rlib.rstring import StringBuilder
+from rpython.tool.twothree import long_type
 
 from hypothesis import given, strategies, example, settings, assume, HealthCheck
 
 longs = strategies.builds(
-    long, strategies.integers())
+    long_type, strategies.integers())
 ints = strategies.integers(-sys.maxsize-1, sys.maxsize)
 _BIG_INT_MAX = 10000 if sys.maxsize > 2 ** 32 else 2000
 
@@ -697,16 +698,16 @@ class Test_rbigint(object):
     def test_tofloat_precision(self):
         assert rbigint.fromlong(0).tofloat() == 0.0
         for sign in [1, -1]:
-            for p in xrange(100):
-                x = long(2**p * (2**53 + 1) + 1) * sign
-                y = long(2**p * (2**53+ 2)) * sign
+            for p in range(100):
+                x = long_type(2**p * (2**53 + 1) + 1) * sign
+                y = long_type(2**p * (2**53+ 2)) * sign
                 rx = rbigint.fromlong(x)
                 rxf = rx.tofloat()
                 assert rxf == float(y)
                 assert rbigint.fromfloat(rxf).tolong() == y
                 #
-                x = long(2**p * (2**53 + 1)) * sign
-                y = long(2**p * 2**53) * sign
+                x = long_type(2**p * (2**53 + 1)) * sign
+                y = long_type(2**p * 2**53) * sign
                 rx = rbigint.fromlong(x)
                 rxf = rx.tofloat()
                 assert rxf == float(y)
@@ -716,7 +717,7 @@ class Test_rbigint(object):
         x = 1234567890.1234567890
         f1 = rbigint.fromfloat(x)
         y = f1.tofloat()
-        assert f1.tolong() == long(x)
+        assert f1.tolong() == long_type(x)
         # check overflow
         #x = 12345.6789e10000000000000000000000000000
         # XXX don't use such consts. marshal doesn't handle them right.
@@ -807,7 +808,7 @@ class Test_rbigint(object):
 
     def test_conversions(self):
         for v in (0, 1, -1, sys.maxsize, -sys.maxsize-1):
-            assert rbigint.fromlong(long(v)).tolong() == long(v)
+            assert rbigint.fromlong(long_type(v)).tolong() == long_type(v)
             l = rbigint.fromint(v)
             assert l.toint() == v
             if v >= 0:
@@ -1228,8 +1229,8 @@ def test_frombytes_int():
 
     # unsigned value with high bit set (e.g. 2**63 on 64-bit) must overflow,
     # not silently wrap to a negative int via intmask
-    s_big = b'\x80' + b'\x00' * (nbytes - 1)
-    s_little = b'\x00' * (nbytes - 1) + b'\x80'
+    s_big = '\x80' + '\x00' * (nbytes - 1)
+    s_little = '\x00' * (nbytes - 1) + '\x80'
     with pytest.raises(OverflowError):
         frombytes_int(s_big, byteorder='big', signed=False)
     with pytest.raises(OverflowError):
@@ -1311,7 +1312,7 @@ class TestInternalFunctions(object):
     def test__x_divrem(self):
         x = 12345678901234567890
         for i in range(100):
-            y = long(randint(1, 1 << 60))
+            y = long_type(randint(1, 1 << 60))
             y <<= 60
             y += randint(1, 1 << 60)
             if y > x:
@@ -1330,8 +1331,8 @@ class TestInternalFunctions(object):
         Ry = 1 << 127
         Ry2 = 1 << 150
         for i in range(10):
-            x = long(randint(Rx, Rx2))
-            y = long(randint(Ry, Ry2))
+            x = long_type(randint(Rx, Rx2))
+            y = long_type(randint(Ry, Ry2))
             f1 = rbigint.fromlong(x)
             f2 = rbigint.fromlong(y)
             div, rem = lobj._x_divrem(f1, f2)
@@ -1342,7 +1343,7 @@ class TestInternalFunctions(object):
     def test_divmod(self):
         x = 12345678901234567890
         for i in range(100):
-            y = long(randint(0, 1 << 60))
+            y = long_type(randint(0, 1 << 60))
             y <<= 60
             y += randint(0, 1 << 60)
             for sx, sy in (1, 1), (1, -1), (-1, -1), (-1, 1):
@@ -1516,7 +1517,7 @@ class TestInternalFunctions(object):
             assert x.eq(rbigint.fromlong(num))
             num = num * 36 + i
         x = parse_digit_string(Parser(16, -1, range(15,-1,-1)*99))
-        assert x.eq(rbigint.fromlong(long('-0x' + 'FEDCBA9876543210'*99, 16)))
+        assert x.eq(rbigint.fromlong(long_type('-0x' + 'FEDCBA9876543210'*99, 16)))
         assert x.tobool() is True
         x = parse_digit_string(Parser(7, 1, [0, 0, 0]))
         assert x.tobool() is False
@@ -1640,7 +1641,7 @@ class TestTranslatable(object):
             if not signed:
                 values = [x & mask for x in values]
             values = [r(x) for x in values]
-            results = [str(long(x)) for x in values]
+            results = [str(long_type(x)) for x in values]
             cases.append((values, results, str(r)))
         cases = unrolling_iterable(cases)
         def fn():

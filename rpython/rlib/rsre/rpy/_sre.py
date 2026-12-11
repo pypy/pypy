@@ -1,6 +1,7 @@
 from rpython.rlib.rsre import rsre_char, rsre_core, rsre_constants
 from rpython.rlib.rarithmetic import intmask
 from rpython.rlib.objectmodel import we_are_translated
+from rpython.tool.twothree import unicode_type
 
 VERSION = "2.7.6"
 MAGIC = 20031017
@@ -13,7 +14,7 @@ class GotIt(Exception):
     pass
 
 def compile(pattern, flags, code, *args):
-    if not we_are_translated() and isinstance(pattern, unicode):
+    if not we_are_translated() and isinstance(pattern, unicode_type):
         flags |= rsre_constants.SRE_FLAG_UNICODE   # for rsre_re.py
     raise GotIt(rsre_core.CompiledPattern([intmask(i) for i in code], flags), flags, args)
 

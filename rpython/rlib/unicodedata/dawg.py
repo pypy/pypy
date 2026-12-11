@@ -346,17 +346,18 @@ class Dawg(object):
             if not changed:
                 break
 
+        from rpython.tool.twothree import str2bytes
         result = bytearray()
         result_pp = bytearray()
         for node, chunk in zip(order, chunks):
             assert len(result) == node.packed_offset
             result.extend(chunk)
-            result_pp.extend("%r\n" % (bytes(chunk), ))
+            result_pp.extend(str2bytes("%r\n" % (bytes(chunk), )))
             padding_size = node.packed_size - len(chunk)
             if padding_size:
                 padding = b"\x00" * padding_size
                 result.extend(padding)
-                result_pp.extend("%r\n" % (padding, ))
+                result_pp.extend(str2bytes("%r\n" % (padding, )))
         self.packed = result
         self.packed_pp = result_pp
         return bytes(result)

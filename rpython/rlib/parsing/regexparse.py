@@ -7,6 +7,7 @@ from rpython.rlib.parsing.regex import StringExpression, RangeExpression
 from rpython.rlib.parsing.lexer import Lexer, DummyLexer
 from rpython.rlib.parsing.deterministic import compress_char_set, DFA
 import string
+from functools import reduce
 
 set = py.builtin.set
 
@@ -28,7 +29,8 @@ for i in range(256):
     #     Then bit 6 of the character (hex 40) is inverted.
     #     Thus, \cz => 0x1A, \c{ => 0x3B, \c; => 0x7B.
     escaped = "c%s" % chr(i)
-    ESCAPES[escaped] = chr(ord(chr(i).upper()) ^ 0x40)
+    upper = i - 32 if ord('a') <= i <= ord('z') else i
+    ESCAPES[escaped] = chr(upper ^ 0x40)
 
 def unescape_muncher(string):
     """Return a tuple, representing the first character of the string
@@ -1973,8 +1975,8 @@ def test_generate():
     s = "# GENERATED CODE BETWEEN THIS LINE AND ITS OTHER OCCURENCE\n".lower()
     pre, gen, after = oldcontent.split(s)
 
-    from pypackrat import PyPackratSyntaxParser
-    from makepackrat import TreeOptimizer, ParserBuilder
+    from rpython.rlib.parsing.pypackrat import PyPackratSyntaxParser
+    from rpython.rlib.parsing.makepackrat import TreeOptimizer, ParserBuilder
     p = PyPackratSyntaxParser(syntax)
     t = p.file()
     t = t.visit(TreeOptimizer())

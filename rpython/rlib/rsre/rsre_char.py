@@ -303,7 +303,7 @@ def set_bigcharset(ctx, pattern, index, char_code):
         # So the 256 blockindices are packed in 64 bytecodes, but
         # we need to unpack it as a byte.
         if char_code >= 65536:
-            index += 256 / CODESIZE + count * (32 / CODESIZE)
+            index += 256 // CODESIZE + count * (32 // CODESIZE)
             return False, index
         shift = 5
 
@@ -315,11 +315,11 @@ def set_bigcharset(ctx, pattern, index, char_code):
     block_shift &= (CODESIZE - 1) * 8
     block = (block >> block_shift) & 0xFF
 
-    index += 256 / CODESIZE
-    block_value = pattern.pattern[index+(block * (32 / CODESIZE)
+    index += 256 // CODESIZE
+    block_value = pattern.pattern[index+(block * (32 // CODESIZE)
                              + ((char_code & 255) >> shift))]
     match = (block_value & (1 << (char_code & ((8 * CODESIZE) - 1))))
-    index += count * (32 / CODESIZE)  # skip blocks
+    index += count * (32 // CODESIZE)  # skip blocks
     return match, index
 
 def set_unicode_general_category(ctx, pattern, index, char_code):

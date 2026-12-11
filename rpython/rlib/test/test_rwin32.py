@@ -8,6 +8,7 @@ if os.name != 'nt':
 from rpython.rlib import rwin32
 from rpython.tool.udir import udir
 from rpython.rlib.rarithmetic import is_emulated_long
+from rpython.tool.twothree import unicode_type
 
 arch = '_64' if is_emulated_long else '_32'
 loadtest_dir = os.path.dirname(__file__) + '/loadtest'
@@ -123,18 +124,18 @@ def test_loadlibraryA():
 
 def test_loadlibraryW():
     # test0 can be loaded alone, but test1 requires the modified search path
-    hdll = rwin32.LoadLibraryW(unicode(test0))
+    hdll = rwin32.LoadLibraryW(unicode_type(test0))
     assert hdll
     faddr = rwin32.GetProcAddress(hdll, 'internal_sum')
     assert faddr
     assert rwin32.FreeLibrary(hdll)
 
-    hdll = rwin32.LoadLibraryW(unicode(test1))
+    hdll = rwin32.LoadLibraryW(unicode_type(test1))
     assert not hdll
 
-    assert os.path.exists(unicode(test1))
+    assert os.path.exists(unicode_type(test1))
 
-    hdll = rwin32.LoadLibraryExW(unicode(test1), rwin32.LOAD_WITH_ALTERED_SEARCH_PATH)
+    hdll = rwin32.LoadLibraryExW(unicode_type(test1), rwin32.LOAD_WITH_ALTERED_SEARCH_PATH)
     assert hdll
     faddr = rwin32.GetProcAddress(hdll, 'sum')
     assert faddr
@@ -142,7 +143,7 @@ def test_loadlibraryW():
 
 def test_loadlibrary_unicode():
     import shutil
-    test0u = unicode(udir.join(u'load\u03betest' + arch + '.dll'))
+    test0u = unicode_type(udir.join(u'load\u03betest' + arch + '.dll'))
     shutil.copyfile(test0, test0u)
     hdll = rwin32.LoadLibraryW(test0u)
     assert hdll

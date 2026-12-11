@@ -3,6 +3,7 @@ Helpers to pack and unpack a unicode character into raw bytes.
 """
 
 import sys
+from rpython.tool import twothree
 
 UNICODE_SIZE = 4
 BIGENDIAN = sys.byteorder == "big"
@@ -53,4 +54,4 @@ def unpack_codepoint(rawstring):
     return n
 
 def unpack_unichar(rawstring):
-    return unichr(unpack_codepoint(rawstring))
+    return twothree.unichr(unpack_codepoint(rawstring))

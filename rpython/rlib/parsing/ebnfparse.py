@@ -61,7 +61,7 @@ def parse_ebnf(s):
     rules, changes = visitor.get_rules_and_changes()
     maker = TransformerMaker(rules, changes)
     ToAstVisitor = maker.make_transformer()
-    return zip(visitor.names, visitor.regexs), rules, ToAstVisitor
+    return list(zip(visitor.names, visitor.regexs)), rules, ToAstVisitor
 
 def check_for_missing_names(names, regexs, rules):
     known_names = dict.fromkeys(names, True)

@@ -6,6 +6,7 @@ from rpython.translator.c.test.test_genc import compile
 from rpython.tool.pytest.expecttest import ExpectTest
 from rpython.tool.udir import udir
 from rpython.rlib import rposix, rposix_stat, rstring
+from rpython.tool.twothree import unicode_type
 import os, sys
 import errno
 import py
@@ -498,7 +499,7 @@ class BasePosixUnicodeOrAscii:
 
 class TestPosixAscii(BasePosixUnicodeOrAscii):
     def _get_filename(self):
-        return unicode(udir.join('test_open_ascii'))
+        return unicode_type(udir.join('test_open_ascii'))
 
     @rposix_requires('openat')
     def test_openat(self):
@@ -574,7 +575,7 @@ class TestPosixAscii(BasePosixUnicodeOrAscii):
 
 class TestPosixUnicode(BasePosixUnicodeOrAscii):
     def _get_filename(self):
-        return (unicode(udir.join('test_open')) +
+        return (unicode_type(udir.join('test_open')) +
                 u'\u65e5\u672c.txt') # "Japan"
 
 class TestRegisteredFunctions:
@@ -798,7 +799,7 @@ def test_pread():
         assert fd >= 0
         os.write(fd, b'Hello world')
         os.lseek(fd, 0, 0)
-        assert rposix.pread(fd, 2, 1) == b'el'
+        assert rposix.pread(fd, 2, 1) == 'el'
     finally:
         os.close(fd)
     py.test.raises(OSError, rposix.pread, fd, 2, 1)
@@ -811,11 +812,11 @@ def test_pwrite():
         assert fd >= 0
         os.write(fd, b'Hello world')
         os.lseek(fd, 0, 0)
-        rposix.pwrite(fd, b'ea', 1)
+        rposix.pwrite(fd, 'ea', 1)
         assert os.read(fd, 4) == b'Heal'
     finally:
         os.close(fd)
-    py.test.raises(OSError, rposix.pwrite, fd, b'ea', 1)
+    py.test.raises(OSError, rposix.pwrite, fd, 'ea', 1)
 
 @rposix_requires('posix_fadvise')
 def test_posix_fadvise():

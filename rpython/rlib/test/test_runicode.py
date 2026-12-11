@@ -3,7 +3,11 @@
 import py
 import sys, random
 import struct
+import pytest
 from rpython.rlib import runicode
+from rpython.tool import twothree
+
+pytestmark = pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode")
 
 from hypothesis import given, settings, strategies
 
@@ -64,7 +68,7 @@ class UnicodeTests(object):
     def checkencode(self, s, encoding):
         encoder = self.getencoder(encoding)
         try:
-            if isinstance(s, unicode):
+            if isinstance(s, twothree.unicode_type):
                 trueresult = s.encode(encoding)
             else:
                 trueresult = s
@@ -147,7 +151,7 @@ class TestDecoding(UnicodeTests):
 
     def test_fast_str_decode_ascii(self):
         u = runicode.fast_str_decode_ascii("abc\x00\x7F")
-        assert type(u) is unicode
+        assert type(u) is twothree.unicode_type
         assert u == u"abc\x00\x7F"
         py.test.raises(ValueError, runicode.fast_str_decode_ascii, "ab\x80")
 
@@ -155,7 +159,7 @@ class TestDecoding(UnicodeTests):
         for i in range(256):
             for encoding in ("utf-7 utf-8 latin-1 utf-16 utf-16-be utf-16-le "
                              "utf-32 utf-32-be utf-32-le").split():
-                self.checkdecode(unichr(i), encoding)
+                self.checkdecode(twothree.unichr(i), encoding)
 
     def test_first_10000(self):
         for i in range(10000):
@@ -164,14 +168,14 @@ class TestDecoding(UnicodeTests):
                 if encoding == 'utf-8' and 0xd800 <= i <= 0xdfff:
                     # Don't try to encode lone surrogates
                     continue
-                self.checkdecode(unichr(i), encoding)
+                self.checkdecode(twothree.unichr(i), encoding)
 
     def test_random(self):
         for i in range(10000):
             v = random.randrange(sys.maxunicode)
             if 0xd800 <= v <= 0xdfff:
                 continue
-            uni = unichr(v)
+            uni = twothree.unichr(v)
             if sys.version >= "2.7":
                 self.checkdecode(uni, "utf-7")
             for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "
@@ -190,7 +194,7 @@ class TestDecoding(UnicodeTests):
             self.checkdecode(uni, encoding)
 
     def test_maxunicode(self):
-        uni = unichr(sys.maxunicode)
+        uni = twothree.unichr(sys.maxunicode)
         if sys.version >= "2.7":
             self.checkdecode(uni, "utf-7")
         for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "
@@ -263,9 +267,9 @@ class TestDecoding(UnicodeTests):
         assert replace_with(None, '\xca\xfe\xca\xfe') == '\x00\x00\x00<\xca\xfe\xca\xfe\x00\x00\x00>'
         #
         assert runicode.str_decode_utf_32_be(
-            b"\x00\x00\xdc\x80", 4, None) == (u'\udc80', 4)
+            "\x00\x00\xdc\x80", 4, None) == (u'\udc80', 4)
         py.test.raises(UnicodeDecodeError, runicode.py3k_str_decode_utf_32_be,
-                       b"\x00\x00\xdc\x80", 4, None)
+                       "\x00\x00\xdc\x80", 4, None)
 
     def test_utf7_bugs(self):
         u = u'A\u2262\u0391.'
@@ -752,32 +756,32 @@ class TestEncoding(UnicodeTests):
     def test_all_ascii(self):
         for i in range(128):
             if sys.version >= "2.7":
-                self.checkencode(unichr(i), "utf-7")
+                self.checkencode(twothree.unichr(i), "utf-7")
             for encoding in "utf-8 latin-1 ascii".split():
-                self.checkencode(unichr(i), encoding)
+                self.checkencode(twothree.unichr(i), encoding)
 
     def test_all_first_256(self):
         for i in range(256):
             if sys.version >= "2.7":
-                self.checkencode(unichr(i), "utf-7")
+                self.checkencode(twothree.unichr(i), "utf-7")
             for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "
                              "utf-32 utf-32-be utf-32-le").split():
-                self.checkencode(unichr(i), encoding)
+                self.checkencode(twothree.unichr(i), encoding)
 
     def test_first_10000(self):
         for i in range(10000):
             if sys.version >= "2.7":
-                self.checkencode(unichr(i), "utf-7")
+                self.checkencode(twothree.unichr(i), "utf-7")
             for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "
                              "utf-32 utf-32-be utf-32-le").split():
-                self.checkencode(unichr(i), encoding)
+                self.checkencode(twothree.unichr(i), encoding)
 
     def test_random(self):
         for i in range(10000):
             v = random.randrange(sys.maxunicode)
             if 0xd800 <= v <= 0xdfff:
                 continue
-            uni = unichr(v)
+            uni = twothree.unichr(v)
             if sys.version >= "2.7":
                 self.checkencode(uni, "utf-7")
             for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "
@@ -785,7 +789,7 @@ class TestEncoding(UnicodeTests):
                 self.checkencode(uni, encoding)
 
     def test_maxunicode(self):
-        uni = unichr(sys.maxunicode)
+        uni = twothree.unichr(sys.maxunicode)
         if sys.version >= "2.7":
             self.checkencode(uni, "utf-7")
         for encoding in ("utf-8 utf-16 utf-16-be utf-16-le "

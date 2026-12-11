@@ -14,12 +14,24 @@ class Position(object):
         self._p = p
     def __repr__(self):
         return '<Position %d>' % (self._p)
-    def __cmp__(self, other):
+    def _key(self, other):
         if isinstance(other, Position):
-            return cmp(self._p, other._p)
+            return other._p
         if type(other) is int and other == -1:
-            return cmp(self._p, -1)
+            return -1
         raise TypeError("cannot compare %r with %r" % (self, other))
+    def __eq__(self, other):
+        return self._p == self._key(other)
+    def __ne__(self, other):
+        return self._p != self._key(other)
+    def __lt__(self, other):
+        return self._p < self._key(other)
+    def __le__(self, other):
+        return self._p <= self._key(other)
+    def __gt__(self, other):
+        return self._p > self._key(other)
+    def __ge__(self, other):
+        return self._p >= self._key(other)
 
 
 class MatchContextForTests(StrMatchContext):

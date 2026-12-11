@@ -108,7 +108,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
         def binarysort(self, a, sorted=1):
             abase = a.base
             alist = a.list
-            for start in xrange(a.base + sorted, a.base + a.len):
+            for start in range(a.base + sorted, a.base + a.len):
                 # set l to where list[start] belongs
                 l = abase
                 r = start
@@ -129,7 +129,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                 # that if there are elements equal to pivot, l points to the
                 # first slot after them -- that's why this sort is stable.
                 # Slide over to make room.
-                for p in xrange(start, l, -1):
+                for p in range(start, l, -1):
                     setitem(alist, p, getitem(alist, p-1))
                 setitem(alist, l, pivot)
 
@@ -157,14 +157,14 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                 n = 2
                 if self.lt(a.getitem(a.base + 1), a.getitem(a.base)):
                     descending = True
-                    for p in xrange(a.base + 2, a.base + a.len):
+                    for p in range(a.base + 2, a.base + a.len):
                         if self.lt(a.getitem(p), a.getitem(p-1)):
                             n += 1
                         else:
                             break
                 else:
                     descending = False
-                    for p in xrange(a.base + 2, a.base + a.len):
+                    for p in range(a.base + 2, a.base + a.len):
                         if self.lt(a.getitem(p), a.getitem(p-1)):
                             break
                         else:
@@ -350,7 +350,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
 
                         acount = self.gallop(b.getitem(b.base), a, hint=0,
                                              rightmost=True)
-                        for p in xrange(a.base, a.base + acount):
+                        for p in range(a.base, a.base + acount):
                             self.setitem(dest, a.getitem(p))
                             dest += 1
                         a.advance(acount)
@@ -367,7 +367,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
 
                         bcount = self.gallop(a.getitem(a.base), b, hint=0,
                                              rightmost=False)
-                        for p in xrange(b.base, b.base + bcount):
+                        for p in range(b.base, b.base + bcount):
                             self.setitem(dest, b.getitem(p))
                             dest += 1
                         b.advance(bcount)
@@ -389,10 +389,10 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                 # The last element of a belongs at the end of the merge, so we copy
                 # the remaining elements of b before the remaining elements of a.
                 assert a.len >= 0 and b.len >= 0
-                for p in xrange(b.base, b.base + b.len):
+                for p in range(b.base, b.base + b.len):
                     self.setitem(dest, b.getitem(p))
                     dest += 1
-                for p in xrange(a.base, a.base + a.len):
+                for p in range(a.base, a.base + a.len):
                     self.setitem(dest, a.getitem(p))
                     dest += 1
 
@@ -458,7 +458,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                         nextb = b.getitem(b.base + b.len - 1)
                         k = self.gallop(nextb, a, hint=a.len-1, rightmost=True)
                         acount = a.len - k
-                        for p in xrange(a.base + a.len - 1, a.base + k - 1, -1):
+                        for p in range(a.base + a.len - 1, a.base + k - 1, -1):
                             dest -= 1
                             self.setitem(dest, a.getitem(p))
                         a.len -= acount
@@ -473,7 +473,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                         nexta = a.getitem(a.base + a.len - 1)
                         k = self.gallop(nexta, b, hint=b.len-1, rightmost=False)
                         bcount = b.len - k
-                        for p in xrange(b.base + b.len - 1, b.base + k - 1, -1):
+                        for p in range(b.base + b.len - 1, b.base + k - 1, -1):
                             dest -= 1
                             self.setitem(dest, b.getitem(p))
                         b.len -= bcount
@@ -498,10 +498,10 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
                 # The last element of a belongs at the end of the merge, so we copy
                 # the remaining elements of a and then the remaining elements of b.
                 assert a.len >= 0 and b.len >= 0
-                for p in xrange(a.base + a.len - 1, a.base - 1, -1):
+                for p in range(a.base + a.len - 1, a.base - 1, -1):
                     dest -= 1
                     self.setitem(dest, a.getitem(p))
-                for p in xrange(b.base + b.len - 1, b.base - 1, -1):
+                for p in range(b.base + b.len - 1, b.base - 1, -1):
                     dest -= 1
                     self.setitem(dest, b.getitem(p))
 

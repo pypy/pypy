@@ -1,6 +1,7 @@
 import sys, os, py
 from rpython.rlib.rsre.test.test_match import get_code
 from rpython.rlib.rsre import rsre_re as re
+from rpython.tool import twothree
 
 
 class TestRe:
@@ -72,22 +73,23 @@ class TestRe:
         # re.sub(x, y, unicode(x)) should return unicode(y), and
         # re.sub(x, y, str(x)) should return
         #     str(y) if isinstance(y, str) else unicode(y).
-        for x in 'x', u'x':
-            for y in 'y', u'y':
-                z = re.sub(x, y, u'')
-                assert z == u''
-                assert type(z) == unicode
-                #
-                z = re.sub(x, y, '')
-                assert z == ''
-                assert type(z) == str
-                #
-                z = re.sub(x, y, unicode(x))
-                assert z == y
-                assert type(z) == unicode
-                #
-                z = re.sub(x, y, str(x))
-                assert z == y
+        if twothree.PY2:
+            for x in 'x', u'x':
+                for y in 'y', u'y':
+                    z = re.sub(x, y, u'')
+                    assert z == u''
+                    assert type(z) == twothree.unicode_type
+                    #
+                    z = re.sub(x, y, '')
+                    assert z == ''
+                    assert type(z) == str
+                    #
+                    z = re.sub(x, y, twothree.unicode_type(x))
+                    assert z == y
+                    assert type(z) == twothree.unicode_type
+                    #
+                    z = re.sub(x, y, str(x))
+                    assert z == y
                 assert type(z) == type(y)
 
     def test_sub_template_numeric_escape(self):
@@ -555,11 +557,9 @@ class TestRe:
 
     def test_bug_764548(self):
         # bug 764548, re.compile() barfs on str/unicode subclasses
-        try:
-            unicode
-        except NameError:
+        if twothree.PY3:
             return  # no problem if we have no unicode
-        class my_unicode(unicode): pass
+        class my_unicode(twothree.unicode_type): pass
         pat = re.compile(my_unicode("abc"))
         assert pat.match("xyz") == None
 
@@ -569,18 +569,12 @@ class TestRe:
                          [":", "::", ":::"])
 
     def test_bug_926075(self):
-        try:
-            unicode
-        except NameError:
+        if twothree.PY3:
             return # no problem if we have no unicode
         assert (re.compile('bug_926075') is not
                      re.compile(eval("u'bug_926075'")))
 
     def test_bug_931848(self):
-        try:
-            unicode
-        except NameError:
-            pass
         pattern = eval('u"[\u002E\u3002\uFF0E\uFF61]"')
         assert re.compile(pattern).split("a.b.c") == (
                          ['a','b','c'])
@@ -615,8 +609,8 @@ class TestRe:
         if rsre_constants.V37:
             py.test.skip("the py2 sre_compile in rpy/ does not emit the "
                          "*_UNI_IGNORE opcodes needed for >=3.7")
-        upper_char = unichr(0x1ea0) # Latin Capital Letter A with Dot Bellow
-        lower_char = unichr(0x1ea1) # Latin Small Letter A with Dot Bellow
+        upper_char = twothree.unichr(0x1ea0) # Latin Capital Letter A with Dot Bellow
+        lower_char = twothree.unichr(0x1ea1) # Latin Small Letter A with Dot Bellow
 
         p = re.compile(upper_char, re.I | re.U)
         q = p.match(lower_char)

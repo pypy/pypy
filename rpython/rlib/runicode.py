@@ -1,4 +1,5 @@
 import sys
+from rpython.tool import twothree
 from rpython.rlib.objectmodel import specialize, we_are_translated, enforceargs
 from rpython.rlib.rstring import StringBuilder, UnicodeBuilder
 from rpython.rlib.rarithmetic import r_uint, intmask, widen
@@ -27,14 +28,14 @@ assert BYTEORDER2 in ('le', 'be')
 
 def unichr_returns_surrogate(c):
     if c <= 0xffff or c > 0x10ffff:
-        return unichr(c)
+        return twothree.unichr(c)
     else:
         c -= 0x10000
-        return (unichr(0xD800 + (c >> 10)) +
-                unichr(0xDC00 + (c & 0x03FF)))
+        return (twothree.unichr(0xD800 + (c >> 10)) +
+                twothree.unichr(0xDC00 + (c & 0x03FF)))
 
 def ord_accepts_surrogate(u):
-    if isinstance(u, unicode) and len(u) == 2:
+    if isinstance(u, twothree.unicode_type) and len(u) == 2:
         ch1 = ord(u[0])
         ch2 = ord(u[1])
         if 0xD800 <= ch1 <= 0xDBFF and 0xDC00 <= ch2 <= 0xDFFF:
@@ -55,7 +56,7 @@ if MAXUNICODE > sys.maxunicode:
     def UNICHR(c):
         assert not we_are_translated()
         return unichr_returns_surrogate(c)
-    UNICHR._flowspace_rewrite_directly_as_ = unichr
+    UNICHR._flowspace_rewrite_directly_as_ = twothree.unichr
     # ^^^ NB.: for translation, it's essential to use this hack instead
     # of calling unichr() from UNICHR(), because unichr() detects if there
     # is a "try:except ValueError" immediately around it.
@@ -66,7 +67,7 @@ if MAXUNICODE > sys.maxunicode:
     ORD._flowspace_rewrite_directly_as_ = ord
 
 else:
-    UNICHR = unichr
+    UNICHR = twothree.unichr
     ORD = ord
 
 if MAXUNICODE > 0xFFFF:
@@ -78,7 +79,7 @@ if MAXUNICODE > 0xFFFF:
             # 0xffff via cast_int_to_unichar, so generate surrogates.
             return unichr_returns_surrogate(code)
         else:
-            return unichr(code)
+            return twothree.unichr(code)
 else:
     def code_to_unichr(code):
         # generate surrogates for large codes
@@ -174,7 +175,7 @@ def str_decode_utf_8_impl(s, size, errors, final, errorhandler,
         # fast path for ASCII
         # XXX maybe use a while loop here
         if ordch1 < 0x80:
-            result.append(unichr(ordch1))
+            result.append(twothree.unichr(ordch1))
             pos += 1
             continue
 
@@ -255,7 +256,7 @@ def str_decode_utf_8_impl(s, size, errors, final, errorhandler,
                 result.append(r)
                 continue
             # 110yyyyy 10zzzzzz -> 00000000 00000yyy yyzzzzzz
-            result.append(unichr(((ordch1 & 0x1F) << 6) +    # 0b00011111
+            result.append(twothree.unichr(((ordch1 & 0x1F) << 6) +    # 0b00011111
                                  (ordch2 & 0x3F)))           # 0b00111111
             pos += 2
 
@@ -275,7 +276,7 @@ def str_decode_utf_8_impl(s, size, errors, final, errorhandler,
                 result.append(r)
                 continue
             # 1110xxxx 10yyyyyy 10zzzzzz -> 00000000 xxxxyyyy yyzzzzzz
-            result.append(unichr(((ordch1 & 0x0F) << 12) +     # 0b00001111
+            result.append(twothree.unichr(((ordch1 & 0x0F) << 12) +     # 0b00001111
                                  ((ordch2 & 0x3F) << 6) +      # 0b00111111
                                  (ordch3 & 0x3F)))             # 0b00111111
             pos += 3
@@ -314,9 +315,9 @@ def str_decode_utf_8_impl(s, size, errors, final, errorhandler,
                 # translate from 10000..10FFFF to 0..FFFF
                 c -= 0x10000
                 # high surrogate = top 10 bits added to D800
-                result.append(unichr(0xD800 + (c >> 10)))
+                result.append(twothree.unichr(0xD800 + (c >> 10)))
                 # low surrogate = bottom 10 bits added to DC00
-                result.append(unichr(0xDC00 + (c & 0x03FF)))
+                result.append(twothree.unichr(0xDC00 + (c & 0x03FF)))
             pos += 4
 
     return result.build(), pos
@@ -411,7 +412,7 @@ def unicode_encode_utf_8_impl(s, size, errors, errorhandler,
                 _encodeUCS4(result, ch)
     return result.build()
 unicode_encode_utf_8_elidable = jit.elidable(
-    enforceargs(s=unicode, allow_surrogates=bool)(
+    enforceargs(s=twothree.unicode_type, allow_surrogates=bool)(
     func_with_new_name(unicode_encode_utf_8_impl,
                        "unicode_encode_utf_8_elidable")))
 
@@ -587,7 +588,7 @@ def str_decode_utf_16_helper(s, size, errors, final=True,
         ch = (ord(s[pos + ihi]) << 8) | ord(s[pos + ilo])
         pos += 2
         if ch < 0xD800 or ch > 0xDFFF:
-            result.append(unichr(ch))
+            result.append(twothree.unichr(ch))
             continue
         # UTF-16 code pair:
         if len(s) - pos < 2:
@@ -605,8 +606,8 @@ def str_decode_utf_16_helper(s, size, errors, final=True,
             pos += 2
             if 0xDC00 <= ch2 <= 0xDFFF:
                 if MAXUNICODE < 65536:
-                    result.append(unichr(ch))
-                    result.append(unichr(ch2))
+                    result.append(twothree.unichr(ch))
+                    result.append(twothree.unichr(ch2))
                 else:
                     result.append(UNICHR((((ch & 0x3FF)<<10) |
                                            (ch2 & 0x3FF)) + 0x10000))
@@ -845,8 +846,8 @@ def str_decode_utf_32_helper(s, size, errors, final=True,
 
         if MAXUNICODE < 65536 and ch >= 0x10000:
             ch -= 0x10000
-            result.append(unichr(0xD800 + (ch >> 10)))
-            result.append(unichr(0xDC00 + (ch & 0x03FF)))
+            result.append(twothree.unichr(0xD800 + (ch >> 10)))
+            result.append(twothree.unichr(0xDC00 + (ch & 0x03FF)))
         else:
             result.append(UNICHR(ch))
         pos += 4
@@ -1079,8 +1080,8 @@ def str_decode_utf_7(s, size, errors, final=False,
                         # expecting a second surrogate
                         if outCh >= 0xDC00 and outCh <= 0xDFFF:
                             if MAXUNICODE < 65536:
-                                result.append(unichr(surrogate))
-                                result.append(unichr(outCh))
+                                result.append(twothree.unichr(surrogate))
+                                result.append(twothree.unichr(outCh))
                             else:
                                 result.append(
                                     UNICHR((((surrogate & 0x3FF)<<10) |
@@ -1088,14 +1089,14 @@ def str_decode_utf_7(s, size, errors, final=False,
                             surrogate = 0
                             continue
                         else:
-                            result.append(unichr(surrogate))
+                            result.append(twothree.unichr(surrogate))
                             surrogate = 0
                             # Not done with outCh: falls back to next line
                     if outCh >= 0xD800 and outCh <= 0xDBFF:
                         # first surrogate
                         surrogate = outCh
                     else:
-                        result.append(unichr(outCh))
+                        result.append(twothree.unichr(outCh))
 
             else:
                 # now leaving a base-64 section
@@ -1121,7 +1122,7 @@ def str_decode_utf_7(s, size, errors, final=False,
                             continue
 
                 if surrogate and _utf7_DECODE_DIRECT(ord(ch)):
-                    result.append(unichr(surrogate))
+                    result.append(twothree.unichr(surrogate))
                 surrogate = 0
 
                 if ch == '-':
@@ -1143,7 +1144,7 @@ def str_decode_utf_7(s, size, errors, final=False,
                 base64buffer = 0
 
         elif _utf7_DECODE_DIRECT(ord(ch)): # character decodes at itself
-            result.append(unichr(ord(ch)))
+            result.append(twothree.unichr(ord(ch)))
             pos += 1
         else:
             startinpos = pos
@@ -1232,7 +1233,7 @@ def str_decode_latin_1(s, size, errors, final=False,
     pos = 0
     result = UnicodeBuilder(size)
     while pos < size:
-        result.append(unichr(ord(s[pos])))
+        result.append(twothree.unichr(ord(s[pos])))
         pos += 1
     return result.build(), pos
 
@@ -1247,7 +1248,7 @@ def str_decode_ascii(s, size, errors, final=False,
     while pos < size:
         c = s[pos]
         if ord(c) < 128:
-            result.append(unichr(ord(c)))
+            result.append(twothree.unichr(ord(c)))
             pos += 1
         else:
             r, pos = errorhandler(errors, "ascii", "ordinal not in range(128)",
@@ -1262,7 +1263,7 @@ def fast_str_decode_ascii(s):
     for c in s:
         if ord(c) >= 128:
             raise ValueError
-        result.append(unichr(ord(c)))
+        result.append(twothree.unichr(ord(c)))
     return result.build()
 
 
@@ -1426,8 +1427,8 @@ def hexescape(builder, s, pos, digits,
 
             elif chr <= 0x10ffff:
                 chr -= 0x10000
-                builder.append(unichr(0xD800 + (chr >> 10)))
-                builder.append(unichr(0xDC00 + (chr & 0x03FF)))
+                builder.append(twothree.unichr(0xD800 + (chr >> 10)))
+                builder.append(twothree.unichr(0xDC00 + (chr & 0x03FF)))
                 pos += digits
             else:
                 message = "illegal Unicode character"
@@ -1452,7 +1453,7 @@ def str_decode_unicode_escape(s, size, errors, final=False,
 
         # Non-escape characters are interpreted as Unicode ordinals
         if ch != '\\':
-            builder.append(unichr(ord(ch)))
+            builder.append(twothree.unichr(ord(ch)))
             pos += 1
             continue
 
@@ -1491,7 +1492,7 @@ def str_decode_unicode_escape(s, size, errors, final=False,
                         if '0' <= ch <= '7':
                             pos += 1
                             x = (x<<3) + ord(ch) - ord('0')
-            builder.append(unichr(x))
+            builder.append(twothree.unichr(x))
         # hex escapes
         # \xXX
         elif ch == 'x':
@@ -1538,8 +1539,8 @@ def str_decode_unicode_escape(s, size, errors, final=False,
                         builder.append(UNICHR(code))
                     else:
                         code -= 0x10000
-                        builder.append(unichr(0xD800 + (code >> 10)))
-                        builder.append(unichr(0xDC00 + (code & 0x03FF)))
+                        builder.append(twothree.unichr(0xD800 + (code >> 10)))
+                        builder.append(twothree.unichr(0xDC00 + (code & 0x03FF)))
                 else:
                     res, pos = errorhandler(errors, "unicodeescape",
                                             message, s, pos-1, look+1)
@@ -1550,7 +1551,7 @@ def str_decode_unicode_escape(s, size, errors, final=False,
                 builder.append(res)
         else:
             builder.append(u'\\')
-            builder.append(unichr(ord(ch)))
+            builder.append(twothree.unichr(ord(ch)))
 
     return builder.build(), pos
 
@@ -1564,7 +1565,7 @@ def make_unicode_escape_function(pass_printable=False, unicode_output=False,
 
     if unicode_output:
         STRING_BUILDER = UnicodeBuilder
-        STR = unicode
+        STR = twothree.unicode_type
         CHR = UNICHR
     else:
         STRING_BUILDER = StringBuilder
@@ -1686,7 +1687,7 @@ def str_decode_raw_unicode_escape(s, size, errors, final=False,
 
         # Non-escape characters are interpreted as Unicode ordinals
         if ch != '\\':
-            result.append(unichr(ord(ch)))
+            result.append(twothree.unichr(ord(ch)))
             pos += 1
             continue
 
@@ -1708,7 +1709,7 @@ def str_decode_raw_unicode_escape(s, size, errors, final=False,
             pos >= size or
             (s[pos] != 'u' and s[pos] != 'U')):
             result.append(u'\\')
-            result.append(unichr(ord(s[pos])))
+            result.append(twothree.unichr(ord(s[pos])))
             pos += 1
             continue
 

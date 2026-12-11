@@ -7,6 +7,7 @@ from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.translator.platform import platform as target_platform
 
 from rpython.rlib.rarithmetic import intmask, r_uint, widen
+from rpython.tool.twothree import int_types
 import os,sys
 from textwrap import dedent
 
@@ -1254,7 +1255,7 @@ if not _HAS_AF_PACKET and 'AF_PACKET' in constants:
 
 constants['has_ipv6'] = True # This is a configuration option in CPython
 for name, value in constants.items():
-    if isinstance(value, long):
+    if not isinstance(value, bool) and isinstance(value, int_types):
         if r_uint(value) == value:
             constants[name] = intmask(value)
 

@@ -1,4 +1,5 @@
-import sys, py
+import sys, py, pytest
+from rpython.tool.twothree import PY2, PY3, buffer_type, unicode_type
 
 from rpython.rlib.rstring import StringBuilder, UnicodeBuilder, split, rsplit
 from rpython.rlib.rstring import replace, startswith, endswith, replace_count
@@ -17,7 +18,8 @@ def test_split():
         list_result = [list(i) for i in result]
         assert split(list(value), sub, *args) == list_result
 
-        assert split(buffer(value), sub, *args) == result
+        if PY2:
+            assert split(buffer_type(value), sub, *args) == result
 
     check_split("", 'x', res=[''])
     check_split("a", "a", 1, res=['', ''])
@@ -65,7 +67,8 @@ def test_rsplit():
         list_result = [list(i) for i in result]
         assert rsplit(list(value), sub, *args) == list_result
 
-        assert rsplit(buffer(value), sub, *args) == result
+        if PY2:
+            assert rsplit(buffer_type(value), sub, *args) == result
 
     check_rsplit("a", "a", 1, res=['', ''])
     check_rsplit(" ", " ", 1, res=['', ''])
@@ -233,6 +236,7 @@ def test_string_builder():
     s.append("x")
     assert s.build() == result + "x"
 
+@pytest.mark.skipif(PY3, reason="legacy RPython unicode")
 def test_unicode_builder():
     s = UnicodeBuilder()
     s.append(u'a')
@@ -242,7 +246,7 @@ def test_unicode_builder():
     s.append_multiple_char(u'd', 4)
     result = s.build()
     assert result == 'aabcbdddd'
-    assert isinstance(result, unicode)
+    assert isinstance(result, unicode_type)
 
 def test_search():
     def check_search(func, value, sub, *args, **kwargs):
@@ -405,8 +409,8 @@ def test_search_two_way_utf8():
     # strings; multi-byte characters just look like more bytes (and these two
     # share a lead byte, making the byte stream adversarially periodic).
     for N in (10, 600, 1500):
-        A = b'\xc4\x81'   # 'a with macron'
-        B = b'\xc4\x82'   # 'A with breve'
+        A = '\xc4\x81'   # 'a with macron'
+        B = '\xc4\x82'   # 'A with breve'
         haystack = A + A + B + A + A
         needle = A + B + B + A
         _check_find_count(haystack, needle)

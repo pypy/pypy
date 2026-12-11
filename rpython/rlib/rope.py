@@ -1,5 +1,6 @@
 import py
 import sys
+from rpython.tool import twothree
 import math
 
 from rpython.rlib.rarithmetic import intmask, ovfcheck
@@ -191,7 +192,7 @@ class LiteralStringNode(LiteralNode):
         return self.s[index]
 
     def getunichar(self, index):
-        return unichr(ord(self.s[index]))
+        return twothree.unichr(ord(self.s[index]))
 
     def getint(self, index):
         return ord(self.s[index])
@@ -242,7 +243,7 @@ LiteralStringNode.PREBUILT = [LiteralStringNode(chr(i)) for i in range(256)]
 
 class LiteralUnicodeNode(LiteralNode):
     def __init__(self, u):
-        assert isinstance(u, unicode)
+        assert isinstance(u, twothree.unicode_type)
         self.u = u
 
     def length(self):
@@ -291,7 +292,7 @@ class LiteralUnicodeNode(LiteralNode):
             return LiteralStringNode.PREBUILT[ch]
         if len(self.u) == 1:
             return self
-        return LiteralUnicodeNode(unichr(ch))
+        return LiteralUnicodeNode(twothree.unichr(ch))
 
     def can_contain_int(self, value):
         return (1 << (value & 0x1f)) & self.charbitmask()
@@ -303,7 +304,7 @@ class LiteralUnicodeNode(LiteralNode):
     def find_int(self, what, start, stop):
         if not self.can_contain_int(what):
             return -1
-        return self.u.find(unichr(what), start, stop)
+        return self.u.find(twothree.unichr(what), start, stop)
 
     def _concat(self, other):
         if (isinstance(other, LiteralUnicodeNode) and
@@ -368,7 +369,7 @@ class BinaryConcatNode(StringNode):
         if not self.left.check_balanced() or not self.right.check_balanced():
             balanced = False
         else:
-            balanced = (find_fib_index(self.len // (NEW_NODE_WHEN_LENGTH / 2)) >=
+            balanced = (find_fib_index(self.len // (NEW_NODE_WHEN_LENGTH // 2)) >=
                         self._depth)
         self.balanced = balanced
         self.balance_known = True
@@ -475,7 +476,7 @@ def concatenate(node1, node2):
 def getslice(node, start, stop, step, slicelength=-1):
     if slicelength == -1:
         # XXX for testing only
-        slicelength = len(xrange(start, stop, step))
+        slicelength = len(range(start, stop, step))
     start, stop, node = find_straddling(node, start, stop)
     if step != 1:
         iter = SeekableItemIterator(node)
@@ -664,7 +665,7 @@ def rope_from_unicharlist(charlist):
             c = ord(charlist[i])
             if c < 256:
                 break
-            unichunk.append(unichr(c))
+            unichunk.append(twothree.unichr(c))
             i += 1
         if unichunk:
             nodelist.append(LiteralUnicodeNode(u"".join(unichunk)))

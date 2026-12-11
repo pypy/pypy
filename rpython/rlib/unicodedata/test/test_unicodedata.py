@@ -4,6 +4,7 @@ import unicodedata
 
 import py
 import pytest
+from rpython.tool import twothree
 
 from rpython.rlib.unicodedata import (
     unicodedb_3_2_0, unicodedb_5_2_0,
@@ -17,7 +18,7 @@ class TestUnicodeData(object):
             py.test.skip('Needs python with unicode 5.2.0 database.')
 
         for i in range(65536):
-            chr = unichr(i)
+            chr = twothree.unichr(i)
             try:
                 name = unicodedata.name(chr)
             except ValueError:
@@ -56,7 +57,7 @@ class TestUnicodeData(object):
                 return -1
 
         for code in range(0x10000):
-            char = unichr(code)
+            char = twothree.unichr(code)
             assert unicodedata.digit(char, -1) == getX('digit', code)
             assert unicodedata.numeric(char, -1) == getX('numeric', code)
             assert unicodedata.decimal(char, -1) == getX('decimal', code)
@@ -78,7 +79,7 @@ class TestUnicodeData(object):
 
     def test_compare_methods(self):
         for code in range(0x10000):
-            char = unichr(code)
+            char = twothree.unichr(code)
             assert char.isalnum() == unicodedb_5_2_0.isalnum(code)
             assert char.isalpha() == unicodedb_5_2_0.isalpha(code)
             assert char.isdecimal() == unicodedb_5_2_0.isdecimal(code)
@@ -89,9 +90,9 @@ class TestUnicodeData(object):
             assert char.istitle() == (unicodedb_5_2_0.isupper(code) or unicodedb_5_2_0.istitle(code)), code
             assert char.isupper() == unicodedb_5_2_0.isupper(code)
 
-            assert char.lower() == unichr(unicodedb_5_2_0.tolower(code))
-            assert char.upper() == unichr(unicodedb_5_2_0.toupper(code))
-            assert char.title() == unichr(unicodedb_5_2_0.totitle(code)), hex(code)
+            assert char.lower() == twothree.unichr(unicodedb_5_2_0.tolower(code))
+            assert char.upper() == twothree.unichr(unicodedb_5_2_0.toupper(code))
+            assert char.title() == twothree.unichr(unicodedb_5_2_0.totitle(code)), hex(code)
 
     def test_hangul_difference_520(self):
         assert unicodedb_5_2_0.name(40874) == 'CJK UNIFIED IDEOGRAPH-9FAA'
@@ -247,7 +248,7 @@ def test_named_sequence():
         unicodedb_13_0_0.lookup("KEYCAP DIGIT FIVE", with_named_sequence=False)
     assert unicodedb_13_0_0.lookup("KEYCAP DIGIT FIVE", with_named_sequence=True)
     code = unicodedb_13_0_0.lookup("KEYCAP DIGIT FIVE", with_named_sequence=True)
-    assert unicodedb_13_0_0.lookup_named_sequence(code) == b'5\xef\xb8\x8f\xe2\x83\xa3'
+    assert unicodedb_13_0_0.lookup_named_sequence(code) == '5\xef\xb8\x8f\xe2\x83\xa3'
     assert unicodedb_13_0_0.lookup_named_sequence_length(code) == 3
 
 def test_cjk_13_missing_range_bug():

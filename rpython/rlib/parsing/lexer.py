@@ -179,6 +179,7 @@ class AbstractLexingDFARunner(deterministic.DFARunner):
         return self.matcher(self, i)
 
     next = find_next_token
+    __next__ = next
 
     def __iter__(self):
         return self

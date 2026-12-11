@@ -5,6 +5,7 @@ from __future__ import print_function
 from rpython.rtyper.test.test_llinterp import gengraph, interpret
 from rpython.rlib.rsre import rsre_core
 from rpython.rlib.rsre.rsre_re import compile
+from rpython.tool import twothree
 
 def main(n):
     assert n >= 0
@@ -12,7 +13,7 @@ def main(n):
     string = chr(n) * n
     rsre_core.search(pattern, string)
     #
-    unicodestr = unichr(n) * n
+    unicodestr = twothree.unichr(n) * n
     pattern = rsre_core.CompiledPattern(pattern)
     ctx = rsre_core.UnicodeMatchContext(pattern, unicodestr,
                                         0, len(unicodestr), 0)

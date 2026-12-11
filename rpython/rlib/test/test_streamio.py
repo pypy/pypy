@@ -9,6 +9,7 @@ import random
 import pytest
 
 from rpython.rlib import streamio
+from rpython.tool.twothree import unicode_type
 from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.tool.udir import udir
 
@@ -987,7 +988,7 @@ class TestDecodingInputFilter:
         for n in range(1, 11):
             while 1:
                 c = filter.read(n)
-                assert type(c) == unicode
+                assert type(c) == unicode_type
                 if not c:
                     break
                 bufs.append(c)
