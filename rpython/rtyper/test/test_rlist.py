@@ -1,3 +1,4 @@
+from rpython.tool.twothree import unicode_type
 import sys
 import re
 
@@ -494,7 +495,7 @@ class TestRlist(BaseRtypingTest):
 
     def test_bltn_list_from_unicode(self):
         def dummyfn(n):
-            l1 = list(unicode(str(n)))
+            l1 = list(unicode_type(str(n)))
             return ord(l1[0])
         res = self.interpret(dummyfn, [71234])
         assert res == ord('7')
@@ -509,7 +510,7 @@ class TestRlist(BaseRtypingTest):
 
     def test_bltn_list_from_unicode_resize(self):
         def dummyfn(n):
-            l1 = list(unicode(str(n)))
+            l1 = list(unicode_type(str(n)))
             l1.append(u'X')
             return ord(l1[0])
         res = self.interpret(dummyfn, [71234])

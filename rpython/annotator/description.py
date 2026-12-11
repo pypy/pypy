@@ -6,6 +6,7 @@ from rpython.flowspace.model import FunctionGraph
 from rpython.annotator.argument import rawshape, ArgErr, simple_args
 from rpython.tool.sourcetools import valid_identifier
 from rpython.tool.pairtype import extendabletype
+from rpython.tool.twothree import with_metaclass
 from rpython.annotator.model import AnnotatorError, s_ImpossibleValue, unionof
 
 class CallFamily(object):
@@ -129,9 +130,7 @@ class ClassAttrFamily(object):
 
 # ____________________________________________________________
 
-class Desc(object):
-    __metaclass__ = extendabletype
-
+class Desc(with_metaclass(extendabletype, object)):
     def __init__(self, bookkeeper, pyobj=None):
         self.bookkeeper = bookkeeper
         # 'pyobj' is non-None if there is an associated underlying Python obj

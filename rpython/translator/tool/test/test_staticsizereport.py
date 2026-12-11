@@ -32,7 +32,7 @@ class TestStaticSizeReport(object):
         reverse_dict = dict((y, x) for (x, y) in test_dict.items())
         class wrap:
             pass
-        for x in xrange(100):
+        for x in range(100):
             i = wrap()
             i.x = x
             d[x] = i

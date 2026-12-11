@@ -1,5 +1,6 @@
 from __future__ import with_statement
 
+from rpython.tool.twothree import unicode_type
 import py
 
 from rpython.rlib.rstring import StringBuilder, UnicodeBuilder
@@ -168,7 +169,7 @@ class TestStringBuilder(BaseRtypingTest):
             return s.build()
         res = self.ll_to_unicode(self.interpret(func, []))
         assert res == u'aabcabcdefb' + u'u' * 40
-        assert isinstance(res, unicode)
+        assert isinstance(res, unicode_type)
 
     def test_string_getlength(self):
         def func():

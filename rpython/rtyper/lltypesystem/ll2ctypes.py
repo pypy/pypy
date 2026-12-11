@@ -11,7 +11,8 @@ if not hasattr(ctypes, 'c_longdouble'):
 import os
 import platform as host_platform
 from rpython.rtyper.lltypesystem import lltype, llmemory
-from rpython.tool.twothree import reraise
+from rpython.tool import twothree
+from rpython.tool.twothree import reraise, int_types, long_type, unicode_type
 from rpython.rtyper.extfunc import ExtRegistryEntry
 from rpython.rlib.objectmodel import Symbolic, ComputedIntSymbolic
 from rpython.tool.uid import fixid
@@ -649,7 +650,8 @@ class _fixedsizedarray_mixin(_parentable_mixin):
 
     def __getattr__(self, field_name):
         if hasattr(self, '_items'):
-            obj = lltype._fixedsizearray.__getattr__.im_func(self, field_name)
+            obj = getattr(lltype._fixedsizearray.__getattr__, '__func__',
+                          lltype._fixedsizearray.__getattr__)(self, field_name)
             return obj
         else:
             cobj = getattr(self._storage.contents, field_name)
@@ -662,15 +664,17 @@ class _fixedsizedarray_mixin(_parentable_mixin):
         else:
             cobj = lltype2ctypes(value)
             if hasattr(self, '_items'):
-                lltype._fixedsizearray.__setattr__.im_func(self, field_name, cobj)
+                getattr(lltype._fixedsizearray.__setattr__, '__func__',
+                        lltype._fixedsizearray.__setattr__)(self, field_name, cobj)
             else:
                 setattr(self._storage.contents, field_name, cobj)
 
 
     def getitem(self, index, uninitialized_ok=False):
         if hasattr(self, '_items'):
-            obj = lltype._fixedsizearray.getitem.im_func(self,
-                                     index, uninitialized_ok=uninitialized_ok)
+            obj = getattr(lltype._fixedsizearray.getitem, '__func__',
+                          lltype._fixedsizearray.getitem)(
+                              self, index, uninitialized_ok=uninitialized_ok)
             return obj
         else:
             return getattr(self, 'item%d' % index)
@@ -678,7 +682,8 @@ class _fixedsizedarray_mixin(_parentable_mixin):
     def setitem(self, index, value):
         cobj = lltype2ctypes(value)
         if hasattr(self, '_items'):
-            lltype._fixedsizearray.setitem.im_func(self, index, value)
+            getattr(lltype._fixedsizearray.setitem, '__func__',
+                    lltype._fixedsizearray.setitem)(self, index, value)
         else:
             setattr(self, 'item%d' % index, cobj)
 
@@ -929,7 +934,7 @@ def lltype2ctypes(llobj, normalize=True):
                     if T.TO != lltype.RuntimeTypeInfo:
                         cbuf = ctypes.create_string_buffer(T.TO._hints['getsize']())
                     else:
-                        cbuf = ctypes.create_string_buffer("\x00")
+                        cbuf = ctypes.create_string_buffer(b"\x00")
                     cbuf = ctypes.cast(cbuf, ctypes.c_void_p)
                     add_storage(container, _parentable_mixin, cbuf)
                 else:
@@ -1076,7 +1081,7 @@ def ctypes2lltype(T, cobj, force_real_ctypes_function=False):
             llobj = chr(cobj)
         elif T is lltype.UniChar:
             try:
-                llobj = unichr(cobj)
+                llobj = twothree.unichr(cobj)
             except (ValueError, OverflowError):
                 for tc in 'HIL':
                     if array(tc).itemsize == array('u').itemsize:
@@ -1410,14 +1415,14 @@ def force_cast(RESTYPE, value):
             cvalue = ctypes.cast(cvalue, ctypes.c_void_p).value
             if cvalue is None:
                 cvalue = 0
-        elif isinstance(cvalue, (str, unicode)):
+        elif isinstance(cvalue, (str, unicode_type)):
             cvalue = ord(cvalue)     # character -> integer
         elif hasattr(RESTYPE, "_type") and issubclass(RESTYPE._type, base_int):
             cvalue = int(cvalue)
         elif isinstance(cvalue, r_longfloat):
             cvalue = cvalue.value
 
-        if not isinstance(cvalue, (int, long, float)):
+        if not isinstance(cvalue, int_types + (float,)):
             raise NotImplementedError("casting %r to %r" % (TYPE1, RESTYPE))
 
         if isinstance(RESTYPE, lltype.Ptr):
@@ -1487,13 +1492,13 @@ class ForcePtrAddEntry(ExtRegistryEntry):
         return hop.genop('direct_ptradd', [v_ptr, v_n],
                          resulttype = v_ptr.concretetype)
 
-class _lladdress(long):
+class _lladdress(long_type):
     _TYPE = llmemory.Address
 
     def __new__(cls, void_p):
-        if isinstance(void_p, (int, long)):
+        if isinstance(void_p, int_types):
             void_p = ctypes.c_void_p(void_p)
-        self = long.__new__(cls, intmask(void_p.value))
+        self = long_type.__new__(cls, intmask(void_p.value))
         self.void_p = void_p
         self.intval = intmask(void_p.value)
         return self
@@ -1505,7 +1510,7 @@ class _lladdress(long):
         return '<_lladdress %s>' % (self.void_p,)
 
     def __eq__(self, other):
-        if not isinstance(other, (int, long)):
+        if not isinstance(other, int_types):
             other = cast_adr_to_int(other)
         return intmask(other) == self.intval
 
@@ -1518,7 +1523,7 @@ class _llgcopaque(lltype._container):
     _read_directly_intval = True     # for _ptr._cast_to_int()
 
     def __init__(self, void_p):
-        if isinstance(void_p, (int, long)):
+        if isinstance(void_p, int_types):
             self.intval = intmask(void_p)
         else:
             self.intval = intmask(void_p.value)

@@ -8,6 +8,7 @@ from rpython.rlib.objectmodel import ComputedIntSymbolic
 from rpython.rtyper.error import TyperError
 from rpython.rtyper.rmodel import getgcflavor
 from rpython.tool.sourcetools import valid_identifier
+from rpython.tool import twothree
 from rpython.annotator.classdesc import ClassDesc
 
 
@@ -308,11 +309,29 @@ class TotalOrderSymbolic(ComputedIntSymbolic):
         self._with_subclasses = None    # unknown
         peers.append(self)
 
-    def __cmp__(self, other):
+    def _compare(self, other):
         if not isinstance(other, TotalOrderSymbolic):
-            return cmp(self.compute_fn(), other)
+            return twothree.cmp(self.compute_fn(), other)
         else:
-            return cmp(self.orderwitness, other.orderwitness)
+            return twothree.cmp(self.orderwitness, other.orderwitness)
+
+    def __lt__(self, other):
+        return self._compare(other) < 0
+
+    def __le__(self, other):
+        return self._compare(other) <= 0
+
+    def __eq__(self, other):
+        return self._compare(other) == 0
+
+    def __ne__(self, other):
+        return self._compare(other) != 0
+
+    def __gt__(self, other):
+        return self._compare(other) > 0
+
+    def __ge__(self, other):
+        return self._compare(other) >= 0
 
     # support for implementing int_between: (a<=b<c) with (b-a<c-a)
     # see rpython.jit.metainterp.pyjitpl.opimpl_int_between

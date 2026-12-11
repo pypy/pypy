@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 from rpython.translator.backendopt.merge_if_blocks import merge_if_blocks_once
 from rpython.translator.backendopt.merge_if_blocks import merge_if_blocks
 from rpython.translator.backendopt.all import backend_optimizations
@@ -56,7 +57,7 @@ def test_merge1():
     do_test_merge(merge_chr, range(96, 101))
 
     def merge_uchr(n):
-        c = unichr(n + 1)
+        c = twothree.unichr(n + 1)
         if c == u'a':
             return u'a'
         elif c == u'b':

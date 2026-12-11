@@ -15,6 +15,7 @@ from rpython.rlib.debug import ll_assert
 from rpython.rtyper.llannotation import lltype_to_annotation
 from rpython.rtyper.annlowlevel import MixLevelHelperAnnotator
 from rpython.tool.sourcetools import func_with_new_name
+from rpython.tool import twothree
 
 # ~~~ NOTE ~~~
 # The exact value returned by a function is NOT DEFINED. The returned value is
@@ -37,7 +38,7 @@ PrimitiveErrorValue = {lltype.Signed: -1,
                        lltype.SingleFloat: r_singlefloat(-1.0),
                        lltype.LongFloat: r_longfloat(-1.0),
                        lltype.Char: chr(255),
-                       lltype.UniChar: unichr(0xFFFF), # XXX is this always right?
+                       lltype.UniChar: twothree.unichr(0xFFFF), # XXX is this always right?
                        lltype.Bool: True,
                        llmemory.Address: llmemory.NULL,
                        lltype.Void: None}

@@ -17,6 +17,7 @@ from rpython.annotator.bookkeeper import immutablevalue, getbookkeeper
 from rpython.flowspace.model import Variable, Constant, const
 from rpython.flowspace.operation import op
 from rpython.rlib import rarithmetic
+from rpython.tool import twothree
 from rpython.annotator.model import AnnotatorError, TLS
 
 BINARY_OPERATIONS = set([oper.opname for oper in op.__dict__.values()
@@ -140,13 +141,6 @@ class __extend__(pairtype(SomeObject, SomeObject)):
     inplace_floordiv.can_only_throw = [ZeroDivisionError]
     inplace_mod.can_only_throw = [ZeroDivisionError]
 
-    def cmp(args):
-        obj1, obj2 = args
-        if obj1.is_immutable_constant() and obj2.is_immutable_constant():
-            return immutablevalue(cmp(obj1.const, obj2.const))
-        else:
-            return SomeInteger()
-
     def divmod(args):
         obj1, obj2 = args
         return SomeTuple([pair(obj1, obj2).div(), pair(obj1, obj2).mod()])
@@ -174,6 +168,14 @@ class __extend__(pairtype(SomeObject, SomeObject)):
         else:
             return obj
 
+# named after a Python 2 built-in
+def _op_cmp(args):
+    obj1, obj2 = args
+    if obj1.is_immutable_constant() and obj2.is_immutable_constant():
+        return immutablevalue(twothree.cmp(obj1.const, obj2.const))
+    else:
+        return SomeInteger()
+setattr(pairtype(SomeObject, SomeObject), 'cmp', _op_cmp)
 
 
 class __extend__(pairtype(SomeType, SomeType),
@@ -247,6 +249,7 @@ class __extend__(pairtype(SomeInteger, SomeInteger)):
     truediv_ovf = _clone(truediv, [ZeroDivisionError, OverflowError])
 
     inplace_div = div
+    inplace_floordiv = floordiv
     inplace_truediv = truediv
 
     def sub(args):

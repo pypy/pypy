@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+from rpython.tool import twothree
 import py, pytest
 import sys, struct
 import ctypes
@@ -52,7 +53,7 @@ class TestLL2Ctypes(object):
         assert lltype2ctypes(5) == 5
         assert lltype2ctypes('?') == ord('?')
         assert lltype2ctypes('\xE0') == 0xE0
-        assert lltype2ctypes(unichr(1234)) == 1234
+        assert lltype2ctypes(twothree.unichr(1234)) == 1234
         assert ctypes2lltype(lltype.Signed, 5) == 5
         assert ctypes2lltype(lltype.Char, ord('a')) == 'a'
         assert ctypes2lltype(lltype.UniChar, ord(u'x')) == u'x'
@@ -566,7 +567,7 @@ class TestLL2Ctypes(object):
             p1 = rffi.cast(SIGNEDPTR, p1)
             p2 = rffi.cast(SIGNEDPTR, p2)
             print('my_compar:', p1[0], p2[0])
-            return rffi.cast(rffi.INT, cmp(p1[0], p2[0]))
+            return rffi.cast(rffi.INT, twothree.cmp(p1[0], p2[0]))
 
         qsort(rffi.cast(rffi.VOIDP, a),
               rffi.cast(rffi.SIZE_T, 10),
@@ -786,16 +787,16 @@ class TestLL2Ctypes(object):
         os_write = rffi.llexternal(UNDERSCORE_ON_WIN32 + 'write',
                                    [rffi.INT, rffi.CCHARP, rffi.SIZE_T],
                                    rffi.SIZE_T, save_err=rffi.RFFI_SAVE_ERRNO)
-        buffer = lltype.malloc(rffi.CCHARP.TO, 5, flavor='raw')
-        written = os_write(12312312, buffer, 5)
+        buf = lltype.malloc(rffi.CCHARP.TO, 5, flavor='raw')
+        written = os_write(12312312, buf, 5)
         if sys.platform.startswith('win'):
             ctypes.windll.kernel32.SetErrorMode(old_err_mode)
         assert rffi.cast(rffi.LONG, written) < 0
         # the next line is a different external function call
         # without RFFI_SAVE_ERRNO, to check that it doesn't reset errno
-        buffer[0] = '\n'
-        os_write_no_errno(2, buffer, 1)
-        lltype.free(buffer, flavor='raw')
+        buf[0] = '\n'
+        os_write_no_errno(2, buf, 1)
+        lltype.free(buf, flavor='raw')
         err = rposix.get_saved_errno()
         import errno
         assert err == errno.EBADF
@@ -823,9 +824,9 @@ class TestLL2Ctypes(object):
         s.a = lltype.malloc(A, len(data), flavor='raw')
         # the storage for the array should not be freed by lltype even
         # though the _ptr object appears to go away here
-        for i in xrange(len(data)):
+        for i in range(len(data)):
             s.a[i] = data[i]
-        for i in xrange(len(data)):
+        for i in range(len(data)):
             assert s.a[i] == data[i]
         lltype.free(s.a, flavor='raw')
         lltype.free(s, flavor='raw')

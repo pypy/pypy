@@ -687,11 +687,11 @@ class UsingFrameworkTest(object):
         mylist = ['a', 'bc', '84139871', 'ajkdh', '876']
         def f():
             result = 0
-            buffer = ""
+            buf = ""
             for j in range(100):
                 for s in mylist:
-                    buffer += s
-                    addr = rffi.cast(lltype.Signed, buffer)
+                    buf += s
+                    addr = rffi.cast(lltype.Signed, buf)
                     result |= addr
             return result
 

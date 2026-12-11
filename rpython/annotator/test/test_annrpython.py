@@ -1,4 +1,6 @@
 from __future__ import with_statement, print_function
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 import py.test
 import sys
 from collections import OrderedDict
@@ -472,7 +474,7 @@ class TestAnnotateTestCase:
             g(0)
             return u''.join(g(n))
         s = a.build_types(f, [int])
-        assert s.knowntype == unicode
+        assert s.knowntype == unicode_type
         assert s.no_nul
 
     def test_str_split(self):
@@ -3434,7 +3436,7 @@ class TestAnnotateTestCase:
     def test_unicode(self):
         def g(n):
             if n > 0:
-                return unichr(1234)
+                return twothree.unichr(1234)
             else:
                 return u"x\xe4x"
 
@@ -3451,7 +3453,7 @@ class TestAnnotateTestCase:
 
     def test_unicode_from_string(self):
         def f(x):
-            return unicode(x)
+            return unicode_type(x)
 
         a = self.RPythonAnnotator()
         s = a.build_types(f, [str])
@@ -3459,10 +3461,10 @@ class TestAnnotateTestCase:
 
     def test_unicode_add(self):
         def f(x):
-            return unicode(x) + unichr(1234)
+            return unicode_type(x) + twothree.unichr(1234)
 
         def g(x):
-            return unichr(x) + unichr(2)
+            return twothree.unichr(x) + twothree.unichr(2)
 
         a = self.RPythonAnnotator()
         s = a.build_types(f, [str])
@@ -3476,7 +3478,7 @@ class TestAnnotateTestCase:
             return u'xxxx'.replace(x, u'z')
 
         a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode])
+        s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
     def test_unicode_buildtypes(self):
@@ -3484,7 +3486,7 @@ class TestAnnotateTestCase:
             return x
 
         a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode])
+        s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
     def test_replace_annotations(self):
@@ -3500,28 +3502,28 @@ class TestAnnotateTestCase:
             return u'a'.replace(x, u'b')
 
         a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode])
+        s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
         assert s.no_nul
 
     def test_strformatting_unicode(self):
         def f(x):
-            return '%s' % unichr(x)
+            return '%s' % twothree.unichr(x)
 
         a = self.RPythonAnnotator()
         py.test.raises(AnnotatorError, a.build_types, f, [int])
         def f(x):
-            return '%s' % (unichr(x) * 3)
+            return '%s' % (twothree.unichr(x) * 3)
 
         a = self.RPythonAnnotator()
         py.test.raises(AnnotatorError, a.build_types, f, [int])
         def f(x):
-            return '%s%s' % (1, unichr(x))
+            return '%s%s' % (1, twothree.unichr(x))
 
         a = self.RPythonAnnotator()
         py.test.raises(AnnotatorError, a.build_types, f, [int])
         def f(x):
-            return '%s%s' % (1, unichr(x) * 15)
+            return '%s%s' % (1, twothree.unichr(x) * 15)
 
         a = self.RPythonAnnotator()
         py.test.raises(AnnotatorError, a.build_types, f, [int])
@@ -3545,7 +3547,7 @@ class TestAnnotateTestCase:
             return u'%s' % x
 
         a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode])
+        s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
     def test_unicodeformatting_tuple(self):
@@ -3553,7 +3555,7 @@ class TestAnnotateTestCase:
             return u'%s' % (x,)
 
         a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode])
+        s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
     def test_extended_slice(self):

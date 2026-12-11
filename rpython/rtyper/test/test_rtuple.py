@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 import py
 from rpython.rtyper.rtuple import TUPLE_TYPE, TupleRepr
 from rpython.rtyper.lltypesystem.lltype import Signed, Bool
@@ -91,7 +92,7 @@ class TestRtuple(BaseRtypingTest):
 
     def test_constant_unichar_tuple_contains(self):
         def f(i):
-            return unichr(i) in (u'1', u'9')
+            return twothree.unichr(i) in (u'1', u'9')
         res = self.interpret(f, [49])
         assert res is True
         res = self.interpret(f, [50])

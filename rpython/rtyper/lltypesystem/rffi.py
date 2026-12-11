@@ -22,6 +22,8 @@ from rpython.rtyper.lltypesystem import llmemory
 from rpython.rlib.rarithmetic import maxint, LONG_BIT
 from rpython.translator.platform import CompilationError
 import os, sys
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 
 class CConstant(Symbolic):
     """ A C-level constant, maybe #define, rendered directly.
@@ -292,13 +294,13 @@ def llexternal(name, args, result, _callable=None,
                     tup = get_nonmovingbuffer_ll_final_null(arg)
                     to_free = to_free + tup
                     arg = tup[0]
-                elif isinstance(arg, unicode):
+                elif isinstance(arg, unicode_type):
                     _oops()
             elif TARGET == CWCHARP:
                 if arg is None:
                     arg = lltype.nullptr(CWCHARP.TO)   # None => (wchar_t*)NULL
                     to_free = to_free + (arg,)
-                elif isinstance(arg, unicode):
+                elif isinstance(arg, unicode_type):
                     arg = unicode2wcharp(arg)
                     to_free = to_free + (arg,)
             elif _isfunctype(TARGET) and not _isllptr(arg):
@@ -330,7 +332,7 @@ def llexternal(name, args, result, _callable=None,
             elif TARGET == CWCHARP:
                 if arg is None:
                     to_free = to_free[1:]
-                elif isinstance(arg, unicode):
+                elif isinstance(arg, unicode_type):
                     free_wcharp(to_free[0])
                     to_free = to_free[1:]
         assert len(to_free) == 0
@@ -378,7 +380,7 @@ def _make_wrapper_for(TP, callable, callbackholder, use_gil):
             llop.gc_stack_bottom(lltype.Void)   # marker to enter RPython from C
             try:
                 result = callable(%(args)s)
-            except Exception, e:
+            except Exception as e:
                 os.write(2,
                     "Warning: uncaught exception in callback: %%s %%s\n" %%
                     (callable_name, str(e)))
@@ -1074,7 +1076,7 @@ def make_string_mappings(strtype):
  get_nonmoving_unicodebuffer_ll, free_nonmoving_unicodebuffer_ll, __not_usable,
  alloc_unicodebuffer, unicode_from_buffer, keep_unicodebuffer_alive_until_here,
  wcharp2unicoden, wcharpsize2unicode, unicode2wchararray, unicode2rawmem,
- ) = make_string_mappings(unicode)
+ ) = make_string_mappings(unicode_type)
 
 
 
@@ -1169,9 +1171,9 @@ def utf82wcharp(utf8, utf8len, track_allocation=True):
         w = lltype.malloc(CWCHARP.TO, utf8len + 2, flavor='raw', track_allocation=False)
     index = 0
     for ch in rutf8.Utf8StringIterator(utf8):
-        w[index] = unichr(ch)
+        w[index] = twothree.unichr(ch)
         index += 1
-    w[index] = unichr(0)
+    w[index] = twothree.unichr(0)
     return w
 utf82wcharp._annenforceargs_ = [str, int, bool]
 
@@ -1198,13 +1200,13 @@ def utf82wcharp_ex(utf8, unilen, track_allocation=True):
     index = 0
     for ch in rutf8.Utf8StringIterator(utf8):
         if ch > 0xffff:
-            w[index] = unichr(0xD800 | ((ch - 0x10000) >> 10))
+            w[index] = twothree.unichr(0xD800 | ((ch - 0x10000) >> 10))
             index += 1
-            w[index] = unichr(0xDC00 | ((ch - 0x10000) & 0x3FF))
+            w[index] = twothree.unichr(0xDC00 | ((ch - 0x10000) & 0x3FF))
         else:
-            w[index] = unichr(ch)
+            w[index] = twothree.unichr(ch)
         index += 1
-    w[index] = unichr(0)
+    w[index] = twothree.unichr(0)
     assert wlen == index
     return w
 utf82wcharp_ex._annenforceargs_ = [str, int, bool]
@@ -1280,11 +1282,11 @@ def sizeof(tp):
         return size
     if (tp is lltype.Signed or isinstance(tp, lltype.Ptr)
                             or tp is llmemory.Address):
-        return LONG_BIT/8
+        return LONG_BIT // 8
     if tp is lltype.Char or tp is lltype.Bool:
         return 1
     if tp is lltype.UniChar:
-        return r_wchar_t.BITS/8
+        return r_wchar_t.BITS // 8
     if tp is lltype.Float:
         return 8
     if tp is lltype.SingleFloat:
@@ -1293,7 +1295,7 @@ def sizeof(tp):
         # :-/
         return sizeof_c_type("long double")
     assert isinstance(tp, lltype.Number)
-    return tp._type.BITS/8
+    return tp._type.BITS // 8
 sizeof._annspecialcase_ = 'specialize:memo'
 
 def offsetof(STRUCT, fieldname):

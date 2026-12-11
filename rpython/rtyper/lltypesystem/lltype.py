@@ -14,6 +14,8 @@ from rpython.rlib.rarithmetic import (
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.tool import leakfinder
 from rpython.tool.identity_dict import identity_dict
+from rpython.tool import twothree
+from rpython.tool.twothree import int_types, long_type, unicode_type
 
 class State(_local):
     pass
@@ -813,9 +815,7 @@ def typeOf(val):
             raise UninitializedMemoryAccess("typeOf uninitialized value")
         if tp is NoneType:
             return Void   # maybe
-        if tp is int:
-            return Signed
-        if tp is long:
+        if tp in int_types:
             if -maxint-1 <= val <= maxint:
                 return Signed
             elif longlongmask(val) == val:
@@ -837,7 +837,7 @@ def typeOf(val):
         if tp is str:
             assert len(val) == 1
             return Char
-        if tp is unicode:
+        if tp is unicode_type:
             assert len(val) == 1
             return UniChar
         if issubclass(tp, Symbolic):
@@ -856,7 +856,7 @@ def ann_typeOf(s_val):
 
 _to_primitive = {
     Char: chr,
-    UniChar: unichr,
+    UniChar: twothree.unichr,
     Float: float,
     Bool: bool,
 }
@@ -874,7 +874,7 @@ def cast_primitive(TGT, value):
             return r_singlefloat(value)
         elif TGT == LongFloat:
             return r_longfloat(value)
-        value = long(value)
+        value = long_type(value)
     cast = _to_primitive.get(TGT)
     if cast is not None:
         return cast(value)
@@ -1542,9 +1542,9 @@ class SomePtr(SomeObject):
             return ll_to_annotation(v)
         else:
             if isinstance(v, MethodType):
-                ll_ptrtype = typeOf(v.im_self)
+                ll_ptrtype = typeOf(v.__self__)
                 assert isinstance(ll_ptrtype, (Ptr, InteriorPtr))
-                return SomeLLADTMeth(ll_ptrtype, v.im_func)
+                return SomeLLADTMeth(ll_ptrtype, v.__func__)
             return immutablevalue(v)
     getattr.can_only_throw = []
 

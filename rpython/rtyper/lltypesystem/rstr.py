@@ -19,6 +19,7 @@ from rpython.rtyper.rstr import (AbstractStringRepr, AbstractCharRepr,
     AbstractUniCharRepr, AbstractStringIteratorRepr, AbstractLLHelpers,
     AbstractUnicodeRepr)
 from rpython.tool.sourcetools import func_with_new_name
+from rpython.tool.twothree import basestring_type
 
 # ____________________________________________________________
 #
@@ -246,7 +247,7 @@ class StringRepr(BaseLLStringRepr, AbstractStringRepr):
 
 class UnicodeRepr(BaseLLStringRepr, AbstractUnicodeRepr):
     lowleveltype = Ptr(UNICODE)
-    basetype = basestring
+    basetype = basestring_type
     base = UniChar
     CACHE = CONST_UNICODE_CACHE
 

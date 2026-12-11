@@ -285,7 +285,7 @@ def _ll_append_multiple_char(ll_builder, char, times):
     if times > part1:
         times -= part1
         buf = ll_builder.current_buf
-        for i in xrange(ll_builder.current_pos, ll_builder.current_end):
+        for i in range(ll_builder.current_pos, ll_builder.current_end):
             buf.chars[i] = char
         ll_grow_by(ll_builder, times)
     #
@@ -293,7 +293,7 @@ def _ll_append_multiple_char(ll_builder, char, times):
     pos = ll_builder.current_pos
     end = pos + times
     ll_builder.current_pos = end
-    for i in xrange(pos, end):
+    for i in range(pos, end):
         buf.chars[i] = char
 
 @jit.unroll_safe

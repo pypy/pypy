@@ -62,7 +62,7 @@ class TestRrange(BaseRtypingTest):
     def test_xrange(self):
         def dummyfn(N):
             total = 0
-            for i in xrange(N):
+            for i in range(N):
                 total += i
             return total
         res = self.interpret(dummyfn, [10])

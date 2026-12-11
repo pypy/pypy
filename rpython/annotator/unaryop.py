@@ -172,9 +172,6 @@ class __extend__(SomeObject):
     def str(self):
         return SomeString()
 
-    def unicode(self):
-        return SomeUnicodeString()
-
     def repr(self):
         return SomeString()
 
@@ -251,7 +248,13 @@ class __extend__(SomeObject):
 
     def pos(self):
         return s_ImpossibleValue
-    neg = abs = ord = invert = long = iter = next = pos
+    neg = abs = ord = invert = iter = next = pos
+
+# these operations are named after Python 2 built-ins
+def _op_unicode(self):
+    return SomeUnicodeString()
+setattr(SomeObject, 'unicode', _op_unicode)
+setattr(SomeObject, 'long', SomeObject.pos)
 
 
 class __extend__(SomeFloat):
@@ -948,7 +951,7 @@ class __extend__(SomeBuiltin):
 
 class __extend__(SomeBuiltinMethod):
     def _can_only_throw(self, *args):
-        analyser_func = getattr(self.analyser, 'im_func', None)
+        analyser_func = getattr(self.analyser, 'im_func', self.analyser)
         can_only_throw = getattr(analyser_func, 'can_only_throw', None)
         if can_only_throw is None or isinstance(can_only_throw, list):
             return can_only_throw

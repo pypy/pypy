@@ -1,3 +1,4 @@
+from rpython.tool.twothree import long_type
 import math
 import sys
 from rpython.translator.translator import TranslationContext
@@ -94,7 +95,7 @@ class TestRfloat(BaseRtypingTest):
         assert res == 12
         bigval = sys.maxsize * 1.234
         res = self.interpret(fn, [bigval])
-        assert long(res) == long(bigval)
+        assert long_type(res) == long_type(bigval)
 
     def test_from_r_uint(self):
         def fn(n):
@@ -112,7 +113,7 @@ class TestRfloat(BaseRtypingTest):
         assert res == 12
         bigval = sys.maxsize * 1.234
         res = self.interpret(fn, [bigval])
-        assert long(res) == long(bigval)
+        assert long_type(res) == long_type(bigval)
 
     def test_from_r_ulonglong(self):
         def fn(n):

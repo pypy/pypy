@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+from rpython.tool import twothree
 import sys
 
 import py
@@ -1146,7 +1147,7 @@ class TestRclass(BaseRtypingTest):
             a = A()
             a.as_int = n
             a.as_char = chr(n)
-            a.as_unichar = unichr(n)
+            a.as_unichar = twothree.unichr(n)
             a.as_double = n + 0.5
             a.as_bool = bool(n)
             a.as_void = None

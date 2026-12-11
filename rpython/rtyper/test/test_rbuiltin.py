@@ -1,3 +1,4 @@
+from rpython.tool.twothree import unicode_type
 import math
 import os
 import sys
@@ -415,7 +416,7 @@ class TestRbuiltin(BaseRtypingTest):
             else:
                 l = None
             g()
-            return isinstance(l, unicode)
+            return isinstance(l, unicode_type)
         res = self.interpret(f, [0])
         assert res is True
         res = self.interpret(f, [1])

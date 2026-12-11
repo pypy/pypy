@@ -1,9 +1,10 @@
 import os
+from rpython.tool import twothree
 
 def main(iterations=1):
     source = os.open('/dev/zero', os.O_RDWR, 0o777)
     
-    for x in xrange(1024 * 1024 * iterations):
+    for x in twothree.xrange(1024 * 1024 * iterations):
         payload = os.read(source, 1024)
 
     os.close(source)

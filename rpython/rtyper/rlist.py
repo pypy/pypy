@@ -14,6 +14,7 @@ from rpython.rtyper.rmodel import Repr, IteratorRepr
 from rpython.rtyper.rint import IntegerRepr
 from rpython.rtyper.rstr import AbstractStringRepr, AbstractCharRepr
 from rpython.tool.pairtype import pairtype, pair
+from rpython.tool import twothree
 
 
 ADTIFixedList = ADTInterface(None, {
@@ -826,7 +827,7 @@ def ll_extend_with_str_slice_startonly(lst, s, getstrlen, getstritem, start):
     while i < len2:
         c = getstritem(s, i)
         if listItemType(lst) is UniChar:
-            c = unichr(ord(c))
+            c = twothree.unichr(ord(c))
         lst.ll_setitem_fast(j, c)
         i += 1
         j += 1
@@ -852,7 +853,7 @@ def ll_extend_with_str_slice_startstop(lst, s, getstrlen, getstritem,
     while i < stop:
         c = getstritem(s, i)
         if listItemType(lst) is UniChar:
-            c = unichr(ord(c))
+            c = twothree.unichr(ord(c))
         lst.ll_setitem_fast(j, c)
         i += 1
         j += 1
@@ -872,7 +873,7 @@ def ll_extend_with_str_slice_minusone(lst, s, getstrlen, getstritem):
     while i < len2m1:
         c = getstritem(s, i)
         if listItemType(lst) is UniChar:
-            c = unichr(ord(c))
+            c = twothree.unichr(ord(c))
         lst.ll_setitem_fast(j, c)
         i += 1
         j += 1
@@ -889,7 +890,7 @@ def ll_extend_with_char_count(lst, char, count):
     lst._ll_resize_ge(newlength)
     j = len1
     if listItemType(lst) is UniChar:
-        char = unichr(ord(char))
+        char = twothree.unichr(ord(char))
     while j < newlength:
         lst.ll_setitem_fast(j, char)
         j += 1

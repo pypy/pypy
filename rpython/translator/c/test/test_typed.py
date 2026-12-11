@@ -1,5 +1,6 @@
 from __future__ import with_statement, print_function
 
+from rpython.tool import twothree
 import math
 import sys, os
 import py
@@ -173,7 +174,7 @@ class TestTypedTestCase(object):
     def test_unichr(self):
         def f(x):
             try:
-                return ord(unichr(x))
+                return ord(twothree.unichr(x))
             except ValueError:
                 return -42
         fn = self.getcompiled(f, [int])
@@ -452,7 +453,7 @@ class TestTypedTestCase(object):
     def test_unichr_unichr(self):
         l = list(u'Hello world')
         def f(i, j):
-            return l[i] == unichr(j)
+            return l[i] == twothree.unichr(j)
         fn = self.getcompiled(f, [int, int])
         for i in range(len(l)):
             for j in range(len(l)):

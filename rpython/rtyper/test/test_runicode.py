@@ -1,5 +1,7 @@
 # -*- encoding: utf-8 -*-
 
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 from rpython.rtyper.lltypesystem.lltype import malloc
 from rpython.rtyper.lltypesystem.rstr import LLHelpers, UNICODE
 from rpython.rtyper.test.tool import BaseRtypingTest
@@ -9,12 +11,12 @@ import py
 # ====> test_rstr.py
 
 class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
-    const = unicode
-    constchar = unichr
+    const = unicode_type
+    constchar = twothree.unichr
 
     def test_unicode_explicit_conv(self):
         def f(x):
-            return unicode(x)
+            return unicode_type(x)
 
         for v in ['x', u'x']:
             res = self.interpret(f, [v])
@@ -25,7 +27,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
                 y = const('yxx')
             else:
                 y = const('xx')
-            return unicode(y)
+            return unicode_type(y)
 
         const = str
         assert self.ll_to_unicode(self.interpret(f, [1])) == f(1)
@@ -35,11 +37,11 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
                 y = const('yxx')
             else:
                 y = const('xx')
-            return unicode(y)
+            return unicode_type(y)
 
         # a copy, because llinterp caches functions
 
-        const = unicode
+        const = unicode_type
         assert self.ll_to_unicode(self.interpret(f, [1])) == f(1)
 
     def test_str_unicode_const(self):
@@ -50,14 +52,14 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
 
     def test_unicode_of_unicode(self):
         def f(x):
-            return len(unicode(unichr(x) * 3))
+            return len(unicode_type(twothree.unichr(x) * 3))
         assert self.interpret(f, [ord('a')]) == 3
         assert self.interpret(f, [128]) == 3
         assert self.interpret(f, [1000]) == 3
 
     def test_unicode_of_unichar(self):
         def f(x):
-            return len(unicode(unichr(x)))
+            return len(unicode_type(twothree.unichr(x)))
         assert self.interpret(f, [ord('a')]) == 1
         assert self.interpret(f, [128]) == 1
         assert self.interpret(f, [1000]) == 1
@@ -78,7 +80,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
             else:
                 return -1
             try:
-                unicode(string)
+                unicode_type(string)
             except UnicodeDecodeError:
                 return len(string) + len(uni)
             else:
@@ -91,7 +93,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
 
     def test_str_unicode_nonconst(self):
         def f(x):
-            y = u'xxx' + unichr(x)
+            y = u'xxx' + twothree.unichr(x)
             return str(y)
 
         assert self.ll_to_string(self.interpret(f, [38])) == f(38)
@@ -99,15 +101,15 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
 
     def test_unicode_encode(self):
         def f(n):
-            x = u'xxx' + unichr(n)
-            y = u'àèì' + unichr(n)
-            z = u'美' + unichr(n)
+            x = u'xxx' + twothree.unichr(n)
+            y = u'àèì' + twothree.unichr(n)
+            z = u'美' + twothree.unichr(n)
             return x.encode('ascii') + y.encode('latin-1') + z.encode('utf-8')
 
         assert self.ll_to_string(self.interpret(f, [38])) == f(38)
 
         def g(n):
-            x = u'\ud800' + unichr(n)
+            x = u'\ud800' + twothree.unichr(n)
             return x.encode('utf-8')
 
         # used to raise in RPython, but not when run as plain Python,
@@ -124,7 +126,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
                          startingpos, endingpos):
             raise UnicodeEncodeError(encoding, u, startingpos, endingpos, msg)
         def f(n):
-            x = u'àèì' + unichr(n)
+            x = u'àèì' + twothree.unichr(n)
             if x:
                 y = u'ìòé'
             else:
@@ -140,14 +142,14 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
             if which:
                 y = u'xxx'
                 try:
-                    x = (y + unichr(x)).encode('ascii')
+                    x = (y + twothree.unichr(x)).encode('ascii')
                     return len(x)
                 except UnicodeEncodeError:
                     return -1
             else:
                 y = u'xxx'
                 try:
-                    x = (y + unichr(x)).encode('latin-1')
+                    x = (y + twothree.unichr(x)).encode('latin-1')
                     return len(x)
                 except UnicodeEncodeError:
                     return -1
@@ -253,7 +255,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
         const = self.const
         def percentS(ch):
             x = "%s" % (ch + "bc")
-            y = u"%s" % (unichr(ord(ch)) + u"bc")
+            y = u"%s" % (twothree.unichr(ord(ch)) + u"bc")
             return len(x) + len(y)
         #
         res = self.interpret(percentS, ["a"])
@@ -282,7 +284,7 @@ class TestRUnicode(AbstractTestRstr, BaseRtypingTest):
             s = malloc(UNICODE, n)
             s.hash = 0
             for i in range(n):
-                s.chars[i] = unichr(ord('A') + i)
+                s.chars[i] = twothree.unichr(ord('A') + i)
             return s.gethash() - compute_hash(u'ABCDE')
 
         res = self.interpret(f, [5])

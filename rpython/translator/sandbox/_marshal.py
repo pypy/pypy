@@ -10,10 +10,8 @@ This module contains functions that can read and write Python values in a binary
 import types
 from _codecs import utf_8_decode, utf_8_encode
 
-try:
-    intern
-except NameError:
-    from sys import intern
+from rpython.tool import twothree
+from rpython.tool.twothree import PY2, long_type, unicode_type
 
 try: from __pypy__ import builtinify
 except ImportError: builtinify = lambda f: f
@@ -128,12 +126,7 @@ class _Marshaller:
         self.w_long(len(digits) * sign)
         for d in digits:
             self.w_short(d)
-    try:
-        long
-    except NameError:
-        dispatch[int] = dump_long
-    else:
-        dispatch[long] = dump_long
+    dispatch[long_type] = dump_long
 
     def dump_float(self, x):
         write = self._write
@@ -171,12 +164,10 @@ class _Marshaller:
         s, len_s = utf_8_encode(x)
         self.w_long(len_s)
         self._write(s)
-    try:
-        unicode
-    except NameError:
-        dispatch[str] = dump_unicode
+    if PY2:
+        dispatch[unicode_type] = dump_unicode
     else:
-        dispatch[unicode] = dump_unicode
+        dispatch[str] = dump_unicode
 
     def dump_tuple(self, x):
         self._write(TYPE_TUPLE)
@@ -374,7 +365,7 @@ class _Unmarshaller:
 
     def load_interned(self):
         n = self.r_long()
-        ret = intern(self._read(n))
+        ret = twothree.intern(self._read(n))
         self._stringtable.append(ret)
         return ret
     dispatch[TYPE_INTERNED] = load_interned
@@ -505,8 +496,8 @@ class _FastUnmarshaller:
 
     dispatch = {}
 
-    def __init__(self, buffer):
-        self.bufstr = buffer
+    def __init__(self, bufstr):
+        self.bufstr = bufstr
         self.bufpos = 0
         self._stringtable = []
 
@@ -590,7 +581,7 @@ class _FastUnmarshaller:
 
     def load_interned(self):
         n = _r_long(self)
-        ret = intern(_read(self, n))
+        ret = twothree.intern(_read(self, n))
         self._stringtable.append(ret)
         return ret
     dispatch[TYPE_INTERNED] = load_interned
@@ -684,10 +675,10 @@ def load(f):
 @builtinify
 def dumps(x, version=version):
     # XXX 'version' is ignored, we always dump in a version-0-compatible format
-    buffer = []
-    m = _Marshaller(buffer.append)
+    chunks = []
+    m = _Marshaller(chunks.append)
     m.dump(x)
-    return ''.join(buffer)
+    return ''.join(chunks)
 
 @builtinify
 def loads(s):

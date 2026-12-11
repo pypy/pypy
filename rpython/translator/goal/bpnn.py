@@ -159,7 +159,7 @@ class NN:
     def train(self, patterns, iterations=2000, N=0.5, M=0.1):
         # N: learning rate
         # M: momentum factor
-        for i in xrange(iterations):
+        for i in range(iterations):
             error = 0.0
             for p in patterns:
                 inputs = p[0]

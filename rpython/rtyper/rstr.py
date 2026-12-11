@@ -8,6 +8,8 @@ from rpython.rtyper.rmodel import IteratorRepr, inputconst, Repr
 from rpython.rtyper.rint import IntegerRepr
 from rpython.rtyper.rfloat import FloatRepr
 from rpython.tool.pairtype import pairtype, pair
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 
 def str_decode_utf8(s):
     from rpython.rlib.rstring import UnicodeBuilder
@@ -24,7 +26,7 @@ def str_decode_utf8(s):
         # fast path for ASCII
         # XXX maybe use a while loop here
         if ordch1 < 0x80:
-            result.append(unichr(ordch1))
+            result.append(twothree.unichr(ordch1))
             pos += 1
             continue
 
@@ -45,7 +47,7 @@ def str_decode_utf8(s):
                 raise UnicodeDecodeError('utf8', s, pos, pos + 1,
                                          'whatever')
             # 110yyyyy 10zzzzzz -> 00000000 00000yyy yyzzzzzz
-            result.append(unichr(((ordch1 & 0x1F) << 6) +    # 0b00011111
+            result.append(twothree.unichr(((ordch1 & 0x1F) << 6) +    # 0b00011111
                                  (ordch2 & 0x3F)))           # 0b00111111
             pos += 2
 
@@ -57,7 +59,7 @@ def str_decode_utf8(s):
                 raise UnicodeDecodeError('utf8', s, pos, pos + 1,
                                          'whatever')
             # 1110xxxx 10yyyyyy 10zzzzzz -> 00000000 xxxxyyyy yyzzzzzz
-            result.append(unichr(((ordch1 & 0x0F) << 12) +     # 0b00001111
+            result.append(twothree.unichr(((ordch1 & 0x0F) << 12) +     # 0b00001111
                                  ((ordch2 & 0x3F) << 6) +      # 0b00111111
                                  (ordch3 & 0x3F)))             # 0b00111111
             pos += 3
@@ -85,9 +87,9 @@ def str_decode_utf8(s):
                 # translate from 10000..10FFFF to 0..FFFF
                 c -= 0x10000
                 # high surrogate = top 10 bits added to D800
-                result.append(unichr(0xD800 + (c >> 10)))
+                result.append(twothree.unichr(0xD800 + (c >> 10)))
                 # low surrogate = bottom 10 bits added to DC00
-                result.append(unichr(0xDC00 + (c & 0x03FF)))
+                result.append(twothree.unichr(0xDC00 + (c & 0x03FF)))
             pos += 4
 
     return result.build()
@@ -560,10 +562,10 @@ class AbstractUniCharRepr(BaseCharReprMixin, AbstractStringRepr):
 
     def ll_str(self, ch):
         # xxx suboptimal, maybe
-        return str(unicode(ch))
+        return str(unicode_type(ch))
 
     def ll_unicode(self, ch):
-        return unicode(ch)
+        return unicode_type(ch)
 
 
 class __extend__(annmodel.SomeString):
@@ -774,8 +776,8 @@ class __extend__(AbstractUniCharRepr):
 
     def convert_const(self, value):
         if isinstance(value, str):
-            value = unicode(value)
-        if not isinstance(value, unicode) or len(value) != 1:
+            value = unicode_type(value)
+        if not isinstance(value, unicode_type) or len(value) != 1:
             raise TyperError("not a unicode character: %r" % (value,))
         return value
 

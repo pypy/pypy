@@ -4,6 +4,8 @@ from rpython.rlib import debug
 from rpython.rlib.rarithmetic import is_valid_int
 from rpython.rtyper.lltypesystem import lltype, llmemory
 from rpython.tool.sourcetools import func_with_new_name
+from rpython.tool import twothree
+from rpython.tool.twothree import int_types, long_type, unicode_type
 
 # ____________________________________________________________
 # Implementation of the 'canfold' operations
@@ -21,8 +23,8 @@ from rpython.rlib.rarithmetic import r_int, r_uint, r_longlong, r_ulonglong, r_l
 from rpython.rtyper.lltypesystem.llmemory import AddressAsInt
 
 if r_longlong is r_int:
-    r_longlong_arg = (r_longlong, int, long)
-    r_longlong_result = long # XXX was int
+    r_longlong_arg = (r_longlong,) + int_types
+    r_longlong_result = long_type # XXX was int
 else:
     r_longlong_arg = r_longlong
     r_longlong_result = r_longlong
@@ -32,7 +34,7 @@ r_longlonglong_arg = r_longlonglong
 r_longlonglong_result = r_longlonglong
 
 argtype_by_name = {
-    'int': (int, long),
+    'int': int_types,
     'float': float,
     'uint': r_uint,
     'llong': r_longlong_arg,
@@ -105,12 +107,12 @@ def checkadr(adr):
 
 
 def op_int_eq(x, y):
-    if not isinstance(x, (int, long)):
+    if not isinstance(x, int_types):
         from rpython.rtyper.lltypesystem import llgroup
         assert isinstance(x, llgroup.CombinedSymbolic), (
             "'int_eq' arg 1 must be int-like, got %r instead" % (
                 type(x).__name__,))
-    if not isinstance(y, (int, long)):
+    if not isinstance(y, int_types):
         from rpython.rtyper.lltypesystem import llgroup
         assert isinstance(y, llgroup.CombinedSymbolic), (
             "'int_eq' arg 2 must be int-like, got %r instead" % (
@@ -206,10 +208,10 @@ def op_bool_not(b):
     return not b
 
 def op_int_add(x, y):
-    if not isinstance(x, (int, long, llmemory.AddressOffset)):
+    if not isinstance(x, int_types + (llmemory.AddressOffset,)):
         from rpython.rtyper.lltypesystem import llgroup
         assert isinstance(x, llgroup.CombinedSymbolic)
-    assert isinstance(y, (int, long, llmemory.AddressOffset))
+    assert isinstance(y, int_types + (llmemory.AddressOffset,))
     return intmask(x + y)
 
 def op_int_sub(x, y):
@@ -221,14 +223,14 @@ def op_int_sub(x, y):
 
 def op_int_ge(x, y):
     # special case for 'AddressOffset >= 0'
-    assert isinstance(x, (int, long, llmemory.AddressOffset))
+    assert isinstance(x, int_types + (llmemory.AddressOffset,))
     assert is_valid_int(y)
     return x >= y
 
 def op_int_lt(x, y):
     # special case for 'AddressOffset < 0'
     # hack for win64
-    assert isinstance(x, (int, long, llmemory.AddressOffset))
+    assert isinstance(x, int_types + (llmemory.AddressOffset,))
     assert is_valid_int(y)
     return x < y
 
@@ -267,8 +269,8 @@ def op_int_xor(x, y):
     return x ^ y
 
 def op_int_mul(x, y):
-    assert isinstance(x, (int, long, llmemory.AddressOffset))
-    assert isinstance(y, (int, long, llmemory.AddressOffset))
+    assert isinstance(x, int_types + (llmemory.AddressOffset,))
+    assert isinstance(y, int_types + (llmemory.AddressOffset,))
     return intmask(x * y)
 
 def op_int_rshift(x, y):
@@ -280,16 +282,16 @@ def op_int_rshift(x, y):
 
 def op_int_floordiv(x, y):
     # hack for win64
-    assert isinstance(x, (int, long, llmemory.AddressOffset))
-    assert isinstance(y, (int, long, llmemory.AddressOffset))
+    assert isinstance(x, int_types + (llmemory.AddressOffset,))
+    assert isinstance(y, int_types + (llmemory.AddressOffset,))
     r = x//y
     if x^y < 0 and x%y != 0:
         r += 1
     return r
 
 def op_int_mod(x, y):
-    assert isinstance(x, (int, long, llmemory.AddressOffset))
-    assert isinstance(y, (int, long, llmemory.AddressOffset))
+    assert isinstance(x, int_types + (llmemory.AddressOffset,))
+    assert isinstance(y, int_types + (llmemory.AddressOffset,))
     r = x%y
     if x^y < 0 and x%y != 0:
         r -= y
@@ -431,7 +433,7 @@ def op_cast_float_to_int(f):
 
 def op_cast_float_to_uint(f):
     assert type(f) is float
-    return r_uint(long(f))
+    return r_uint(long_type(f))
 
 def op_cast_float_to_longlong(f):
     assert type(f) is float
@@ -443,19 +445,19 @@ def op_cast_float_to_longlong(f):
 
 def op_cast_float_to_ulonglong(f):
     assert type(f) is float
-    return r_ulonglong(long(f))
+    return r_ulonglong(long_type(f))
 
 def op_cast_char_to_int(b):
     assert type(b) is str and len(b) == 1
     return ord(b)
 
 def op_cast_unichar_to_int(b):
-    assert type(b) is unicode and len(b) == 1
+    assert type(b) is unicode_type and len(b) == 1
     return ord(b)
 
 def op_cast_int_to_unichar(b):
     assert is_valid_int(b)
-    return unichr(b)
+    return twothree.unichr(b)
 
 def op_cast_int_to_uint(b):
     # assert type(b) is int
@@ -497,13 +499,13 @@ def op_convert_longlong_bytes_to_float(a):
 
 
 def op_unichar_eq(x, y):
-    assert isinstance(x, unicode) and len(x) == 1
-    assert isinstance(y, unicode) and len(y) == 1
+    assert isinstance(x, unicode_type) and len(x) == 1
+    assert isinstance(y, unicode_type) and len(y) == 1
     return x == y
 
 def op_unichar_ne(x, y):
-    assert isinstance(x, unicode) and len(x) == 1
-    assert isinstance(y, unicode) and len(y) == 1
+    assert isinstance(x, unicode_type) and len(x) == 1
+    assert isinstance(y, unicode_type) and len(y) == 1
     return x != y
 
 

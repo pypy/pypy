@@ -17,6 +17,8 @@ from rpython.flowspace.model import Constant
 import rpython.rlib.rarithmetic
 import rpython.rlib.objectmodel
 from rpython.annotator.model import AnnotatorError
+from rpython.tool import twothree
+from rpython.tool.twothree import builtins, unicode_type
 
 
 def constpropagate(func, args_s, s_result):
@@ -67,7 +69,7 @@ def builtin_range(*args):
             raise AnnotatorError("range() with step zero")
         if s_start.is_constant() and s_stop.is_constant():
             try:
-                if len(xrange(s_start.const, s_stop.const, step)) == 0:
+                if len(twothree.xrange(s_start.const, s_stop.const, step)) == 0:
                     empty = True
             except TypeError:   # if one of the .const is a Symbolic
                 pass
@@ -121,10 +123,10 @@ def builtin_chr(s_int):
     return constpropagate(chr, [s_int], SomeChar())
 
 def builtin_unichr(s_int):
-    return constpropagate(unichr, [s_int], SomeUnicodeCodePoint())
+    return constpropagate(twothree.unichr, [s_int], SomeUnicodeCodePoint())
 
 def builtin_unicode(s_unicode):
-    return constpropagate(unicode, [s_unicode], SomeUnicodeString())
+    return constpropagate(unicode_type, [s_unicode], SomeUnicodeString())
 
 def builtin_bytearray(s_str):
     return SomeByteArray()
@@ -188,17 +190,12 @@ def builtin_max(*s_values):
         return s
 
 # collect all functions
-from rpython.tool.twothree import builtins
 # list(): the loop variables are globals too, so on Python 3 the first
 # iteration would change the dict being iterated over
 for name, value in list(globals().items()):
-    if name.startswith('builtin_'):
-        # unicode and unichr are not built-ins on Python 3
-        if (name[8:] in ('unicode', 'unichr')
-                and not hasattr(builtins, 'unicode')):
-            continue
-        original = getattr(builtins, name[8:])
-        BUILTIN_ANALYZERS[original] = value
+    # unicode, unichr and xrange are not built-ins on Python 3
+    if name.startswith('builtin_') and hasattr(builtins, name[8:]):
+        BUILTIN_ANALYZERS[getattr(builtins, name[8:])] = value
 
 
 @analyzer_for(getattr(object.__init__, 'im_func', object.__init__))

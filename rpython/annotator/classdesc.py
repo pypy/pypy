@@ -8,6 +8,7 @@ from rpython.flowspace.model import Constant
 from rpython.tool.flattenrec import FlattenRecursion
 from rpython.tool.sourcetools import func_with_new_name
 from rpython.tool.uid import Hashable
+from rpython.tool.twothree import basestring_type, builtins
 from rpython.annotator.model import (
     SomePBC, s_ImpossibleValue, unionof, s_None, AnnotatorError, SomeInteger,
     SomeString, SomeImpossibleValue, SomeList, HarmlesslyBlocked)
@@ -473,7 +474,7 @@ def is_mixin(cls):
 
 def is_primitive_type(cls):
     from rpython.rlib.rarithmetic import base_int
-    return cls.__module__ == '__builtin__' or issubclass(cls, base_int)
+    return cls.__module__ == builtins.__name__ or issubclass(cls, base_int)
 
 
 class BuiltinTypeDesc(object):
@@ -514,7 +515,7 @@ class ClassDesc(Desc):
             raise AnnotatorError("cannot use directly the class %r because "
                                  "it is a _mixin_" % (cls,))
 
-        assert cls.__module__ != '__builtin__'
+        assert cls.__module__ != builtins.__name__
         baselist = list(cls.__bases__)
 
         # special case: skip BaseException, and pretend
@@ -528,7 +529,7 @@ class ClassDesc(Desc):
         immutable_fields = cls.__dict__.get('_immutable_fields_', [])
         # To prevent confusion, we forbid strings. Any other bona fide sequence
         # of strings is OK.
-        if isinstance(immutable_fields, basestring):
+        if isinstance(immutable_fields, basestring_type):
             raise AnnotatorError(
                 "In class %s, '_immutable_fields_' must be a sequence of "
                 "attribute names, not a string." % cls)
@@ -628,7 +629,7 @@ class ClassDesc(Desc):
             # pretend that built-in exceptions have no __init__,
             # unless explicitly specified in builtin.py
             from rpython.annotator.builtin import BUILTIN_ANALYZERS
-            value = getattr(value, 'im_func', value)
+            value = getattr(value, '__func__', value)
             if value not in BUILTIN_ANALYZERS:
                 return
         self.classdict[name] = Constant(value)

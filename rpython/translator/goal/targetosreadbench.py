@@ -13,7 +13,7 @@ def entry_point(argv):
         length = 100
     fname = argv[1]
     l = []
-    for i in xrange(100000):
+    for i in range(100000):
         f = os.open(fname, 0o666, os.O_RDONLY)
         l.append(os.read(f, length))
         os.close(f)

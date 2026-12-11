@@ -70,7 +70,7 @@ def tree_size(i):
 
 def num_iters(i):
     "Number of iterations to use for a given tree depth"
-    return 2 * tree_size(kStretchTreeDepth) / tree_size(i);
+    return 2 * tree_size(kStretchTreeDepth) // tree_size(i);
 
 def populate(depth, node):
     "Build tree top down, assigning to older objects."
@@ -146,7 +146,7 @@ def main(depths=DEFAULT_DEPTHS, threads=0):
     print(" Creating a long-lived array of %d doubles" % kArraySize)
     array = [0.0] * kArraySize
     i = 1
-    while i < kArraySize/2:
+    while i < kArraySize // 2:
         array[i] = 1.0/i
         i += 1
     print_diagnostics()

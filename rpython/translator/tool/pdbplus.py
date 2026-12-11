@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+import inspect
 import pdb, bdb
 import types
 import code
@@ -180,13 +181,13 @@ if obj is a class or ClassDef the class definition graph is shown"""
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = obj.im_func
+        if hasattr(obj, '__func__'):
+            obj = obj.__func__
         if isinstance(obj, types.FunctionType):
             page = graphpage.LocalizedCallGraphPage(translator, self._allgraphs(obj))
         elif isinstance(obj, FunctionGraph):
             page = graphpage.FlowGraphPage(translator, [obj])
-        elif isinstance(obj, (type, types.ClassType)):
+        elif inspect.isclass(obj):
             classdef = self._getcdef(obj)
             if classdef is None:
                 return
@@ -235,7 +236,7 @@ find a stack frame that has a certain variable (the default is "graph")
             obj = [obj]
         clsdefs = []
         for x in obj:
-            if isinstance(x, (type, types.ClassType)):
+            if inspect.isclass(x):
                 cdef = self._getcdef(x)
                 if cdef is None:
                     continue
@@ -245,7 +246,7 @@ find a stack frame that has a certain variable (the default is "graph")
 
         def longname(c):
             return c.name
-        clsdefs.sort(lambda x,y: cmp(longname(x), longname(y)))
+        clsdefs.sort(key=longname)
         flt = self._make_flt(expr)
         if flt is None:
             return
@@ -312,7 +313,7 @@ the list of the read positions functions is set to var or _."""
         obj = self._getobj(arg)
         if obj is None:
             return
-        if isinstance(obj, (type, types.ClassType)):
+        if inspect.isclass(obj):
             obj = self._getcdef(obj)
             if obj is None:
                 return
@@ -362,8 +363,8 @@ show flow graph for function obj, obj can be an expression or a dotted name
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = obj.im_func
+        if hasattr(obj, '__func__'):
+            obj = obj.__func__
         if isinstance(obj, types.FunctionType):
             graphs = self._allgraphs(obj)
         elif isinstance(obj, FunctionGraph):
@@ -392,8 +393,8 @@ show localized call-graph for function obj, obj can be an expression or a dotted
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = obj.im_func
+        if hasattr(obj, '__func__'):
+            obj = obj.__func__
         if isinstance(obj, types.FunctionType):
             graphs = self._allgraphs(obj)
         elif isinstance(obj, FunctionGraph):

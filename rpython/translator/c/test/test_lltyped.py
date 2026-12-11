@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+from rpython.tool.twothree import long_type
 import py, random
 from rpython.rtyper.lltypesystem.lltype import *
 from rpython.rtyper.lltypesystem import rffi
@@ -449,7 +450,7 @@ class TestLowLevelType(object):
             else:
                 return cls(cls.MASK)
         getmax._annspecialcase_ = 'specialize:memo'
-        maxlonglong = long(getmax(r_longlong))
+        maxlonglong = long_type(getmax(r_longlong))
 
         classes = unrolling_iterable([int, r_uint, r_longlong, r_ulonglong])
         operators = unrolling_iterable([operator.add,
@@ -554,11 +555,11 @@ class TestLowLevelType(object):
         def llf():
             data = "hello, world!"
             a = malloc(ARRAY_OF_CHAR, len(data), flavor='raw')
-            for i in xrange(len(data)):
+            for i in range(len(data)):
                 a[i] = data[i]
             a2 = rffi.ptradd(a, 2)
             assert typeOf(a2) == typeOf(a) == Ptr(ARRAY_OF_CHAR)
-            for i in xrange(len(data) - 2):
+            for i in range(len(data) - 2):
                 assert a2[i] == a[i + 2]
             free(a, flavor='raw')
 

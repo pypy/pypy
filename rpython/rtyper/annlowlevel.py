@@ -15,6 +15,7 @@ from rpython.flowspace.model import Constant
 from rpython.rlib.objectmodel import specialize
 from rpython.rtyper import extregistry
 from rpython.rtyper.rmodel import warning
+from rpython.tool.twothree import unicode_type
 
 
 class KeyComp(object):
@@ -378,7 +379,7 @@ class LLHelperEntry(extregistry.ExtRegistryEntry):
 # ____________________________________________________________
 
 def make_string_entries(strtype):
-    assert strtype in (str, unicode)
+    assert strtype in (str, unicode_type)
 
     def hlstr(ll_s):
         if not ll_s:
@@ -446,7 +447,7 @@ def make_string_entries(strtype):
     return hlstr, llstr
 
 hlstr, llstr = make_string_entries(str)
-hlunicode, llunicode = make_string_entries(unicode)
+hlunicode, llunicode = make_string_entries(unicode_type)
 
 # ____________________________________________________________
 

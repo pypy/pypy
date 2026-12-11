@@ -300,7 +300,8 @@ class TranslatorPage(BaseTranslatorPage):
         if len(graphs) > huge:
             assert graphs, "no graph to show!"
             graphs = [center_graph or graphs[0]]
-            LocalizedCallGraphPage.do_compute.im_func(self, dotgen, graphs)
+            getattr(LocalizedCallGraphPage.do_compute, '__func__',
+                    LocalizedCallGraphPage.do_compute)(self, dotgen, graphs)
             return
 
         blocked_graphs = self.get_blocked_graphs(graphs)

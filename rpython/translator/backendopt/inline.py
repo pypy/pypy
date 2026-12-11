@@ -480,9 +480,9 @@ def block_weight(block, weights=OP_WEIGHTS):
     total = 0
     for op in block.operations:
         if op.opname == "direct_call":
-            total += 1.5 + len(op.args) / 2
+            total += 1.5 + len(op.args) // 2
         elif op.opname == "indirect_call":
-            total += 2 + len(op.args) / 2
+            total += 2 + len(op.args) // 2
         total += weights.get(op.opname, 1)
     if block.exitswitch is not None:
         total += 1

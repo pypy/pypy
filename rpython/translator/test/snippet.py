@@ -7,6 +7,8 @@ We define argument types as default arguments to the snippet
 functions.
 """
 
+from rpython.tool.twothree import long_type
+
 numtype = (int, float)
 anytype = (int, float, str)
 seqtype = (list, tuple)
@@ -927,9 +929,9 @@ def one_thing1():
     return thing1
 
 
-class Thing2(long):
+class Thing2(long_type):
     def __new__(t, v):
-        return long.__new__(t, v * 2)
+        return long_type.__new__(t, v * 2)
 
 thing2 = Thing2(2)
 

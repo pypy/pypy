@@ -5,6 +5,7 @@ import py, os, sys, re, shutil
 
 from rpython.translator.platform import CompilationError
 from rpython.translator.platform import log, _run_subprocess
+from rpython.tool.twothree import str2bytes, bytes2str
 from rpython.translator.platform import Platform, posix
 
 import rpython
@@ -25,7 +26,7 @@ def _get_vcver0():
     if msc_pos != -1:
         msc_ver = int(sys.version[msc_pos+6:msc_pos+10])
         # 1500 -> 90, 1900 -> 140
-        vsver = (msc_ver / 10) - 60
+        vsver = (msc_ver // 10) - 60
         return vsver
     return None
 
@@ -85,6 +86,8 @@ def _get_msvc_env(vsver, x64flag):
                                  stderr=subprocess.PIPE)
 
             stdout, stderr = popen.communicate()
+            stdout = bytes2str(stdout)
+            stderr = bytes2str(stderr)
             if popen.wait() != 0 or stdout[:5].lower() == 'error':
                 log.msg('Running "%s" errored: \n\nstdout:\n%s\n\nstderr:\n%s' % (
                     vcvars, stdout.split()[0], stderr))
@@ -309,7 +312,7 @@ class MsvcPlatform(Platform):
             # Microsoft compilers write compilation errors to stdout
             stderr = stdout + stderr
             errorfile = outname.new(ext='errors')
-            errorfile.write(stderr, mode='wb')
+            errorfile.write(str2bytes(stderr), mode='wb')
             if self.log_errors:
                 stderrlines = stderr.splitlines()
                 for line in stderrlines:

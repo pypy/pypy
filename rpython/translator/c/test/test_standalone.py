@@ -1,5 +1,7 @@
 from __future__ import print_function
 
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 import py
 import sys, os, re
 import textwrap
@@ -1170,11 +1172,11 @@ class TestStandalone(StandaloneTestsVerified):
                     if x < 1000:
                         b = UnicodeBuilder(32)
                 elif x < 20000:
-                    b.append(unichr(32 + (x & 63)))
+                    b.append(twothree.unichr(32 + (x & 63)))
                 elif x < 30000:
-                    b.append_multiple_char(unichr(32 + (x & 63)), x % 93)
+                    b.append_multiple_char(twothree.unichr(32 + (x & 63)), x % 93)
                 else:
-                    b.append(unicode(str(x)))
+                    b.append(unicode_type(str(x)))
             return 0
 
         t, cbuilder = self.compile(entry_point)

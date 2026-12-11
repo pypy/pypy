@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 import py
 from rpython.rlib.objectmodel import r_dict
 from rpython.rtyper.test.tool import BaseRtypingTest
@@ -32,7 +33,7 @@ class TestRconstantdict(BaseRtypingTest):
     def test_unichar_dict(self):
         d = {u'a': 5, u'b': 123, u'?': 321}
         def func(i):
-            return d[unichr(i)]
+            return d[twothree.unichr(i)]
         res = self.interpret(func, [97])
         assert res == 5
         res = self.interpret(func, [98])

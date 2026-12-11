@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 import gc
 from rpython.rlib.rarithmetic import r_uint, r_longlong, r_ulonglong
 from rpython.translator.c.test.test_typed import TestTypedTestCase as _TestTypedTestCase
@@ -195,7 +196,7 @@ class TestTypedOptimizedSwitchTestCase:
 
     def test_unichr_switch(self):
         def f(y):
-            x = unichr(y)
+            x = twothree.unichr(y)
             if x == u'a':
                 return 'b'
             elif x == u'b':

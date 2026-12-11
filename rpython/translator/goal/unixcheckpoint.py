@@ -1,6 +1,7 @@
 from __future__ import print_function
 
 import os, sys
+from rpython.tool import twothree
 
 def restart_process():
     import sys
@@ -18,7 +19,7 @@ def restartable_point_fork(auto=None, extra_msg=None):
                 auto = None
             else:
                 try:
-                    line = raw_input().strip().lower()
+                    line = twothree.raw_input().strip().lower()
                 except (KeyboardInterrupt, EOFError) as e:
                     print('(%s ignored)' % e.__class__.__name__)
                     continue
@@ -84,4 +85,4 @@ if __name__ == '__main__':
     restartable_point()
     print('doing more stuff')
     print('press Enter to quit...')
-    raw_input()
+    twothree.raw_input()

@@ -5,7 +5,7 @@ import os
 import sys
 import traceback
 
-from rpython.tool.twothree import reraise
+from rpython.tool.twothree import reraise, int_types, builtins
 
 import py
 
@@ -1198,8 +1198,8 @@ class LLFrame(object):
     # Overflow-detecting variants
 
     def op_int_add_ovf(self, x, y):
-        assert isinstance(x, (int, long, llmemory.AddressOffset))
-        assert isinstance(y, (int, long, llmemory.AddressOffset))
+        assert isinstance(x, int_types + (llmemory.AddressOffset,))
+        assert isinstance(y, int_types + (llmemory.AddressOffset,))
         try:
             return ovfcheck(x + y)
         except OverflowError:
@@ -1211,16 +1211,16 @@ class LLFrame(object):
         return self.op_int_add_ovf(x, y)
 
     def op_int_sub_ovf(self, x, y):
-        assert isinstance(x, (int, long))
-        assert isinstance(y, (int, long))
+        assert isinstance(x, int_types)
+        assert isinstance(y, int_types)
         try:
             return ovfcheck(x - y)
         except OverflowError:
             self.make_llexception()
 
     def op_int_mul_ovf(self, x, y):
-        assert isinstance(x, (int, long, llmemory.AddressOffset))
-        assert isinstance(y, (int, long, llmemory.AddressOffset))
+        assert isinstance(x, int_types + (llmemory.AddressOffset,))
+        assert isinstance(y, int_types + (llmemory.AddressOffset,))
         try:
             return ovfcheck(x * y)
         except OverflowError:
@@ -1323,13 +1323,9 @@ class Tracer(object):
              '''\n<div id="div%d" style="display: %s">\t''')
     LEAVE = '''\n</div>\t'''
 
-    def htmlquote(self, s, text_to_html={}):
-        # HTML quoting, lazily initialized
-        if not text_to_html:
-            import htmlentitydefs
-            for key, value in htmlentitydefs.entitydefs.items():
-                text_to_html[value] = '&' + key + ';'
-        return ''.join([text_to_html.get(c, c) for c in s])
+    def htmlquote(self, s):
+        from xml.sax.saxutils import escape
+        return escape(s, {'"': '&quot;'})
 
     def start(self):
         # start of a dump file
@@ -1430,7 +1426,6 @@ def wrap_graph(llinterpreter, graph, self_arg):
 
 
 def enumerate_exceptions_top_down():
-    import exceptions
     result = []
     seen = {}
     def addcls(cls):
@@ -1442,7 +1437,7 @@ def enumerate_exceptions_top_down():
                 addcls(base)
             result.append(cls)
             seen[cls] = True
-    for cls in exceptions.__dict__.values():
+    for cls in builtins.__dict__.values():
         addcls(cls)
     return result
 

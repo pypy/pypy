@@ -112,7 +112,7 @@ def test_gctransformed():
     relevant = check(f_graph, 'f')        
     for p in relevant:
         in_between = False
-        reload = 0
+        reloads = 0
         for spaceop in p:
             if spaceop.opname == 'direct_call':
                 target = direct_target(spaceop)
@@ -121,9 +121,9 @@ def test_gctransformed():
                 elif target == FASTPATH_SENTINEL:
                     in_between = True
             if in_between and spaceop.opname == 'gc_reload_possibly_moved':
-                reload += 1
+                reloads += 1
                 
-        assert reload == 0
+        assert reloads == 0
 
 def all_direct_calls(g):
     """Return all direct_call target names across every block in the graph."""

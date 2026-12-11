@@ -25,6 +25,8 @@ from rpython.annotator.signature import annotationoftype
 from rpython.annotator.argument import simple_args
 from rpython.annotator.specialize import memo
 from rpython.rlib.objectmodel import r_dict, r_ordereddict, Symbolic
+from rpython.rlib.rarithmetic import is_valid_int
+from rpython.tool.twothree import builtins, int_types, unicode_type
 from rpython.tool.algo.unionfind import UnionFind
 from rpython.rtyper import extregistry
 
@@ -215,9 +217,9 @@ class Bookkeeper(object):
         """The most precise SomeValue instance that contains the
         immutable value x."""
         # convert unbound methods to the underlying function
-        if hasattr(x, 'im_self') and x.im_self is None:
-            x = x.im_func
-            assert not hasattr(x, 'im_self')
+        if hasattr(x, '__func__') and x.__self__ is None:
+            x = x.__func__
+            assert not hasattr(x, '__self__')
         tp = type(x)
         if issubclass(tp, Symbolic): # symbolic constants support
             result = x.annotation()
@@ -225,22 +227,19 @@ class Bookkeeper(object):
             return result
         if tp is bool:
             result = SomeBool()
-        elif tp is int:
-            result = SomeInteger(nonneg = x>=0)
-        elif tp is long:
-            if -sys.maxsize-1 <= x <= sys.maxsize:
-                x = int(x)
-                result = SomeInteger(nonneg = x>=0)
-            else:
+        elif tp in int_types:
+            if not is_valid_int(x):
                 # XXX: better error reporting?
                 raise ValueError("seeing a prebuilt long (value %s)" % hex(x))
+            x = int(x)
+            result = SomeInteger(nonneg = x>=0)
         elif issubclass(tp, str): # py.lib uses annotated str subclasses
             no_nul = not '\x00' in x
             if len(x) == 1:
                 result = SomeChar(no_nul=no_nul)
             else:
                 result = SomeString(no_nul=no_nul)
-        elif tp is unicode:
+        elif tp is unicode_type:
             no_nul = not u'\x00' in x
             if len(x) == 1:
                 result = SomeUnicodeCodePoint(no_nul=no_nul)
@@ -315,16 +314,17 @@ class Bookkeeper(object):
         elif tp is type:
             result = SomeConstantType(x, self)
         elif callable(x):
-            if hasattr(x, 'im_self') and hasattr(x, 'im_func'):
-                # on top of PyPy, for cases like 'l.append' where 'l' is a
-                # global constant list, the find_method() returns non-None
-                s_self = self.immutablevalue(x.im_self)
-                result = s_self.find_method(x.im_func.__name__)
-            elif hasattr(x, '__self__') and x.__self__ is not None:
-                # for cases like 'l.append' where 'l' is a global constant list
-                s_self = self.immutablevalue(x.__self__)
-                result = s_self.find_method(x.__name__)
-                assert result is not None
+            if hasattr(x, '__self__') and x.__self__ is not None:
+                if hasattr(x, '__func__'):
+                    # on top of PyPy, for cases like 'l.append' where 'l' is a
+                    # global constant list, the find_method() returns non-None
+                    s_self = self.immutablevalue(x.__self__)
+                    result = s_self.find_method(x.__func__.__name__)
+                else:
+                    # for cases like 'l.append' where 'l' is a global constant list
+                    s_self = self.immutablevalue(x.__self__)
+                    result = s_self.find_method(x.__name__)
+                    assert result is not None
             else:
                 result = None
             if result is None:
@@ -337,7 +337,7 @@ class Bookkeeper(object):
             # a SomePBC().  Otherwise it's just SomeInstance().
             result = SomePBC([self.getdesc(x)])
         elif hasattr(x, '__class__') \
-                 and x.__class__.__module__ != '__builtin__':
+                 and x.__class__.__module__ != builtins.__name__:
             if hasattr(x, '_cleanup_'):
                 x._cleanup_()
             classdef = self.getuniqueclassdef(x.__class__)
@@ -364,33 +364,34 @@ class Bookkeeper(object):
         except KeyError:
             if isinstance(pyobj, types.FunctionType):
                 result = self.newfuncdesc(pyobj)
-            elif isinstance(pyobj, (type, types.ClassType)):
+            elif inspect.isclass(pyobj):
                 if pyobj is object:
                     raise AnnotatorError("ClassDesc for object not supported")
-                if pyobj.__module__ == '__builtin__': # avoid making classdefs for builtin types
+                if pyobj.__module__ == builtins.__name__: # avoid making classdefs for builtin types
                     result = self.getfrozen(pyobj)
                 else:
                     result = ClassDesc(self, pyobj)
             elif isinstance(pyobj, types.MethodType):
-                if pyobj.im_self is None:   # unbound
-                    return self.getdesc(pyobj.im_func)
-                if hasattr(pyobj.im_self, '_cleanup_'):
-                    pyobj.im_self._cleanup_()
-                if hasattr(pyobj.im_self, '_freeze_'):  # method of frozen
-                    assert pyobj.im_self._freeze_() is True
+                if pyobj.__self__ is None:   # unbound
+                    return self.getdesc(pyobj.__func__)
+                if hasattr(pyobj.__self__, '_cleanup_'):
+                    pyobj.__self__._cleanup_()
+                if hasattr(pyobj.__self__, '_freeze_'):  # method of frozen
+                    assert pyobj.__self__._freeze_() is True
                     result = description.MethodOfFrozenDesc(self,
-                        self.getdesc(pyobj.im_func),            # funcdesc
-                        self.getdesc(pyobj.im_self))            # frozendesc
+                        self.getdesc(pyobj.__func__),           # funcdesc
+                        self.getdesc(pyobj.__self__))           # frozendesc
                 else: # regular method
                     origincls, name = origin_of_meth(pyobj)
-                    classdef = self.getuniqueclassdef(pyobj.im_class)
-                    classdef.see_instance(pyobj.im_self)
-                    assert pyobj == getattr(pyobj.im_self, name), (
-                        "%r is not %s.%s ??" % (pyobj, pyobj.im_self, name))
+                    im_class = getattr(pyobj, 'im_class', type(pyobj.__self__))
+                    classdef = self.getuniqueclassdef(im_class)
+                    classdef.see_instance(pyobj.__self__)
+                    assert pyobj == getattr(pyobj.__self__, name), (
+                        "%r is not %s.%s ??" % (pyobj, pyobj.__self__, name))
                     # emulate a getattr to make sure it's on the classdef
                     classdef.find_attribute(name)
                     result = self.getmethoddesc(
-                        self.getdesc(pyobj.im_func),            # funcdesc
+                        self.getdesc(pyobj.__func__),           # funcdesc
                         self.getuniqueclassdef(origincls),      # originclassdef
                         classdef,                               # selfclassdef
                         name)
@@ -580,9 +581,10 @@ class Bookkeeper(object):
         return self.annotator.warning(msg)
 
 def origin_of_meth(boundmeth):
-    func = boundmeth.im_func
+    func = boundmeth.__func__
     candname = func.__name__
-    for cls in inspect.getmro(boundmeth.im_class):
+    im_class = getattr(boundmeth, 'im_class', type(boundmeth.__self__))
+    for cls in inspect.getmro(im_class):
         dict = cls.__dict__
         if dict.get(candname) is func:
             return cls, candname

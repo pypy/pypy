@@ -39,6 +39,7 @@ import rpython
 from rpython.tool import descriptor
 from rpython.tool.pairtype import pair, extendabletype, doubledispatch
 from rpython.rlib.rarithmetic import r_uint, base_int, r_singlefloat, r_longfloat
+from rpython.tool.twothree import with_metaclass, unicode_type
 
 
 class State(object):
@@ -48,10 +49,9 @@ class State(object):
     allow_int_to_float = True
 TLS = State()
 
-class SomeObject(object):
+class SomeObject(with_metaclass(extendabletype, object)):
     """The set of all objects.  Each instance stands
     for an arbitrary object about which nothing is known."""
-    __metaclass__ = extendabletype
     immutable = False
     knowntype = object
 
@@ -294,7 +294,7 @@ class SomeString(SomeStringOrUnicode):
 
 class SomeUnicodeString(SomeStringOrUnicode):
     "Stands for an object which is known to be an unicode string"
-    knowntype = unicode
+    knowntype = unicode_type
 
     def noneify(self):
         return SomeUnicodeString(can_be_None=True, no_nul=self.no_nul)
@@ -633,9 +633,9 @@ class SomeBuiltin(SomeObject):
     def __init__(self, analyser, s_self=None, methodname=None):
         if isinstance(analyser, MethodType):
             analyser = descriptor.InstanceMethod(
-                analyser.im_func,
-                analyser.im_self,
-                analyser.im_class)
+                analyser.__func__,
+                analyser.__self__,
+                getattr(analyser, 'im_class', type(analyser.__self__)))
         self.analyser = analyser
         self.s_self = s_self
         self.methodname = methodname
@@ -650,9 +650,9 @@ class SomeBuiltinMethod(SomeBuiltin):
     def __init__(self, analyser, s_self, methodname):
         if isinstance(analyser, MethodType):
             analyser = descriptor.InstanceMethod(
-                analyser.im_func,
-                analyser.im_self,
-                analyser.im_class)
+                analyser.__func__,
+                analyser.__self__,
+                getattr(analyser, 'im_class', type(analyser.__self__)))
         self.analyser = analyser
         self.s_self = s_self
         self.methodname = methodname

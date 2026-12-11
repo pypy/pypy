@@ -15,7 +15,7 @@ running = MonitorList()
 def f(name, count, modulus):
     running.append(name)
     print("starting %s %d %d\n" % (name, count, modulus), end='')
-    for i in xrange(count):
+    for i in range(count):
         if i % modulus == 0:
             print("%s %d\n" % (name, i), end='')
     running.remove(name)

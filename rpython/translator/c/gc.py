@@ -292,7 +292,8 @@ class FrameworkGcRuntimeTypeInfo_OpaqueNode(BoehmGcRuntimeTypeInfo_OpaqueNode):
 
 class NoneGcPolicy(BoehmGcPolicy):
 
-    gc_startup_code = RefcountingGcPolicy.gc_startup_code.im_func
+    gc_startup_code = getattr(RefcountingGcPolicy.gc_startup_code, '__func__',
+                              RefcountingGcPolicy.gc_startup_code)
 
     def compilation_info(self):
         eci = BasicGcPolicy.compilation_info(self)

@@ -2,9 +2,11 @@
 from rpython.rlib import rutf8
 from rpython.rlib.rstring import StringBuilder, UnicodeBuilder
 from rpython.rlib.unicodedata import unicodedb_5_2_0 as unicodedb
+from rpython.tool import twothree
+from rpython.tool.twothree import unicode_type
 
 l = ["u" * 100 + str(i) for i in range(100)]
-u_l = [unicode("u" * 100 + str(i)) for i in range(100)]
+u_l = [unicode_type("u" * 100 + str(i)) for i in range(100)]
 
 def descr_upper(s):
     builder = rutf8.Utf8StringBuilder(len(s))
@@ -24,7 +26,7 @@ def descr_upper_s(s):
 def descr_upper_u(s):
     builder = UnicodeBuilder(len(s))
     for ch in s:
-        builder.append(unichr(unicodedb.toupper(ord(ch))))
+        builder.append(twothree.unichr(unicodedb.toupper(ord(ch))))
     return builder.build()
 
 def main(argv):

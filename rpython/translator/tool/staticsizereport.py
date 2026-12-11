@@ -20,8 +20,8 @@ class ModuleReport:
     def __repr__(self):
         return 'ModuleReport(%s, %d, ...)' % (self.modulename, self.totalsize)
 
-    def __cmp__(self, other):
-        return cmp((self.totalsize, self.modulename), (other.totalsize, other.modulename))
+    def __lt__(self, other):
+        return (self.totalsize, self.modulename) < (other.totalsize, other.modulename)
 
 class TypeReport:
     def __init__(self, typename, size, numobjects):
@@ -32,8 +32,8 @@ class TypeReport:
     def __repr__(self):
         return 'TypeReport(%s, %d, %d)' % (self.typename, self.size, self.numobjects)
 
-    def __cmp__(self, other):
-        return cmp((self.size, self.typename), (other.size, other.typename))
+    def __lt__(self, other):
+        return (self.size, self.typename) < (other.size, other.typename)
 
 
 ## Functions used by translate.py
@@ -170,13 +170,12 @@ def aggregate_values_by_module_and_type(database, count_modules_separately=False
             continue
         nodes_set = modules.setdefault(guess_module(graph) or '<unknown>', set())
         nodes_set.update(values_to_nodes(database, node.funcgen.all_cached_consts))
-    modules = modules.items()
     # make sure that gc modules are reported latest to avoid them eating all objects
     def gc_module_key(tup):
         if "module.gc" in tup[0]:
             return ("\xff", ) + tup
         return tup
-    modules.sort(key=gc_module_key)
+    modules = sorted(modules.items(), key=gc_module_key)
 
     # report sizes per module
     seen = set()

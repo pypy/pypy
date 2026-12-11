@@ -5,6 +5,7 @@ from __future__ import print_function
 import sys
 from time import time
 from rpython.rlib.rbigint import rbigint
+from rpython.tool import twothree
 
 # __________  Entry point  __________
 
@@ -83,7 +84,7 @@ def entry_point(argv):
     V2 = rbigint.fromint(2)
     num = rbigint.pow(rbigint.fromint(100000000), rbigint.fromint(1024))
     t = time()
-    for n in xrange(600000):
+    for n in twothree.xrange(600000):
         rbigint.mod(num, V2)
         
     _time = time() - t
@@ -92,7 +93,7 @@ def entry_point(argv):
     
     by = rbigint.fromint(10000)
     t = time()
-    for n in xrange(300000):
+    for n in twothree.xrange(300000):
         rbigint.mod(num, by)
         
     _time = time() - t
@@ -101,7 +102,7 @@ def entry_point(argv):
     
     V1024 = rbigint.fromint(1024)
     t = time()
-    for n in xrange(300000):
+    for n in twothree.xrange(300000):
         rbigint.mod(num, V1024)
         
     _time = time() - t
@@ -111,7 +112,7 @@ def entry_point(argv):
     t = time()
     num = rbigint.pow(rbigint.fromint(100000000), rbigint.fromint(1024))
     by = rbigint.pow(rbigint.fromint(2), rbigint.fromint(128))
-    for n in xrange(80000):
+    for n in twothree.xrange(80000):
         rbigint.divmod(num, by)
         
 
@@ -121,7 +122,7 @@ def entry_point(argv):
     
     t = time()
     num = rbigint.fromint(1000000000)
-    for n in xrange(160000000):
+    for n in twothree.xrange(160000000):
         rbigint.rshift(num, 16)
         
 
@@ -131,7 +132,7 @@ def entry_point(argv):
     
     t = time()
     num = rbigint.fromint(1000000000)
-    for n in xrange(160000000):
+    for n in twothree.xrange(160000000):
         rbigint.lshift(num, 4)
         
 
@@ -141,7 +142,7 @@ def entry_point(argv):
     
     t = time()
     num = rbigint.fromint(100000000)
-    for n in xrange(80000000):
+    for n in twothree.xrange(80000000):
         rbigint.floordiv(num, V2)
         
 
@@ -152,7 +153,7 @@ def entry_point(argv):
     t = time()
     num = rbigint.fromint(100000000)
     V3 = rbigint.fromint(3)
-    for n in xrange(80000000):
+    for n in twothree.xrange(80000000):
         rbigint.floordiv(num, V3)
         
 
@@ -162,7 +163,7 @@ def entry_point(argv):
     
     t = time()
     num = rbigint.fromint(500000)
-    for n in xrange(10000):
+    for n in twothree.xrange(10000):
         rbigint.pow(V2, num)
         
 
@@ -172,7 +173,7 @@ def entry_point(argv):
 
     t = time()
     num = rbigint.fromint(5000000)
-    for n in xrange(31):
+    for n in twothree.xrange(31):
         rbigint.pow(rbigint.pow(V2, rbigint.fromint(n)), num)
         
 
@@ -184,7 +185,7 @@ def entry_point(argv):
     num = rbigint.pow(rbigint.fromint(10000), rbigint.fromint(2 ** 8))
     P10_4 = rbigint.fromint(10**4)
     V100 = rbigint.fromint(100)
-    for n in xrange(60000):
+    for n in twothree.xrange(60000):
         rbigint.pow(P10_4, num, V100)
         
 
@@ -195,7 +196,7 @@ def entry_point(argv):
     t = time()
     i = rbigint.fromint(2**31)
     i2 = rbigint.fromint(2**31)
-    for n in xrange(75000):
+    for n in twothree.xrange(75000):
         i = i.mul(i2)
 
     _time = time() - t
@@ -204,7 +205,7 @@ def entry_point(argv):
     
     t = time()
     
-    for n in xrange(10000):
+    for n in twothree.xrange(10000):
         rbigint.pow(rbigint.fromint(n), P10_4)
         
 
@@ -213,7 +214,7 @@ def entry_point(argv):
     print("n**10000 (not power of two):",_time)
     
     t = time()
-    for n in xrange(100000):
+    for n in twothree.xrange(100000):
         rbigint.pow(V1024, V1024)
         
 
@@ -225,7 +226,7 @@ def entry_point(argv):
     t = time()
     v = rbigint.fromint(2)
     P62 = rbigint.fromint(2**62)
-    for n in xrange(50000):
+    for n in twothree.xrange(50000):
         v = v.mul(P62)
         
 
@@ -235,7 +236,7 @@ def entry_point(argv):
     
     t = time()
     v2 = rbigint.fromint(2**8)
-    for n in xrange(28):
+    for n in twothree.xrange(28):
         v2 = v2.mul(v2)
         
 
@@ -245,7 +246,7 @@ def entry_point(argv):
     
     t = time()
     v3 = rbigint.fromint(2**62)
-    for n in xrange(500000):
+    for n in twothree.xrange(500000):
         v3 = v3.add(v3)
         
 
@@ -256,7 +257,7 @@ def entry_point(argv):
     x = rbigint.fromstr("13579246801357924680135792468013579246801")
     y = rbigint.fromstr("112233445566778899112233445566778899112233445566778899")
     t = time()
-    for i in range(5000):
+    for i in twothree.xrange(5000):
         x.gcd(y)
         x = x.int_mul(2).int_add(1)
     _time = time() - t
