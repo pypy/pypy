@@ -1886,6 +1886,21 @@ class AppTestWithMapDictAndCounters(object):
         assert res == (0, 1, 0)
         assert a.x == 12
 
+    def test_store_attr_with_class_default(self):
+        class A(object):
+            x = 0
+        a = A()
+        a.x = 1
+        def f():
+            a.x = 12
+            return 42
+        res = self.check(f, 'x')
+        assert res == (1, 0, 0)
+        res = self.check(f, 'x')
+        assert res == (0, 1, 0)
+        assert a.x == 12
+        assert A.x == 0
+
     def test_store_attr_simple_shared_with_load(self):
         class A(object):
             pass

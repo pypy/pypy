@@ -3,7 +3,8 @@ from pypy.interpreter.unicodehelper import utf8_encode_utf_16, utf8_encode_utf_3
 from pypy.objspace.std.unicodeobject import W_UnicodeObject
 
 from rpython.rtyper.lltypesystem import rffi, lltype
-from rpython.rlib.rarithmetic import r_singlefloat, r_longfloat
+from rpython.rlib import rutf8
+from rpython.rlib.rarithmetic import r_singlefloat, r_longfloat, r_uint
 from rpython.rlib.rbigint import rbigint
 
 from pypy.module._cffi_backend import newtype
@@ -152,6 +153,8 @@ class UCharTypeMixin(object):
         state = space.fromcache(State)
         return state.c_char
 
+_WCHAR_UINT = rffi.USHORT if rffi.sizeof(lltype.UniChar) == 2 else rffi.UINT
+
 class WCharTypeMixin(object):
     _mixin_     = True
     _immutable_fields_ = ['c_type', 'c_ptrtype']
@@ -160,9 +163,13 @@ class WCharTypeMixin(object):
     c_ptrtype   = rffi.CWCHARP
 
     def _wrap_object(self, space, obj):
-        result = rffi.cast(self.c_type, obj)
-        u = rffi.cast(lltype.UniChar, result)
-        return W_UnicodeObject(u.encode('utf8'), 1)
+        code = r_uint(rffi.cast(_WCHAR_UINT, obj))
+        try:
+            utf8 = rutf8.unichr_as_utf8(code, allow_surrogates=True)
+        except rutf8.OutOfRange:
+            raise oefmt(space.w_ValueError,
+                        "wchar_t out of range: %s", '0x%x' % code)
+        return W_UnicodeObject(utf8, 1)
 
     def _unwrap_object(self, space, w_value):
         utf8, length = space.utf8_len_w(space.unicode_from_object(w_value))
@@ -193,9 +200,9 @@ class Char16TypeMixin(object):
     c_type, c_ptrtype = select_sized_int(2)
 
     def _wrap_object(self, space, obj):
-        result = rffi.cast(self.c_type, obj)
-        u = rffi.cast(lltype.UniChar, result)
-        return W_UnicodeObject(u.encode('utf8'), 1)
+        code = r_uint(rffi.cast(rffi.USHORT, obj))
+        return W_UnicodeObject(
+            rutf8.unichr_as_utf8(code, allow_surrogates=True), 1)
 
     def _unwrap_object(self, space, w_value):
         utf8, length = space.utf8_len_w(space.unicode_from_object(w_value))
@@ -222,9 +229,13 @@ class Char32TypeMixin(object):
     c_type, c_ptrtype = select_sized_int(4)
 
     def _wrap_object(self, space, obj):
-        result = rffi.cast(self.c_type, obj)
-        u = rffi.cast(lltype.UniChar, result)
-        return W_UnicodeObject(u.encode('utf8'), 1)
+        code = r_uint(rffi.cast(rffi.UINT, obj))
+        try:
+            utf8 = rutf8.unichr_as_utf8(code, allow_surrogates=True)
+        except rutf8.OutOfRange:
+            raise oefmt(space.w_ValueError,
+                        "char32_t out of range: %s", '0x%x' % code)
+        return W_UnicodeObject(utf8, 1)
 
     def _unwrap_object(self, space, w_value):
         utf8, length = space.utf8_len_w(space.unicode_from_object(w_value))

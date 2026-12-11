@@ -191,14 +191,6 @@ class W_UnicodeObject(W_Root):
     def convert_to_w_unicode(self, space):
         return self
 
-    @specialize.argtype(1)
-    def _chr(self, char):
-        assert len(char) == 1
-        return unichr(ord(char[0]))
-
-    def _multi_chr(self, unichar):
-        return unichar
-
     def _generic_name(self):
         return "str"
 

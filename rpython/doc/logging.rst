@@ -38,7 +38,7 @@ which outputs sections containing to the optimized loops plus anything
 produced from the JIT backend.  The above example is what you need for
 jitviewer_.
 
-.. _jitviewer: https://bitbucket.org/pypy/jitviewer
+.. _jitviewer: https://foss.heptapod.net/pypy/jitviewer
 
 The filename can be given as ``-`` to dump the log to stderr.
 
