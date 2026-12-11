@@ -10,6 +10,7 @@ Deliberately has no dependencies outside the standard library, because the
 translation toolchain has to keep working during bootstrapping.
 """
 
+import inspect
 import sys
 
 PY2 = (sys.version_info[0] == 2)
@@ -78,6 +79,14 @@ crosses into the host OS, binary I/O or C.
 bytes2str.__doc__ = """\
 Inverse of str2bytes(): turn host bytes into an RPython-level 'str'.
 """
+
+
+def getargspec(func):
+    """Python 2/3 wrapper returning (args, varargs, keywords, defaults)."""
+    if PY2:
+        return inspect.getargspec(func)
+    spec = inspect.getfullargspec(func)
+    return spec.args, spec.varargs, spec.varkw, spec.defaults
 
 
 def with_metaclass(meta, *bases):

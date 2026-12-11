@@ -1,5 +1,6 @@
 from hashlib import md5
 import py, os, sys
+from rpython.tool.twothree import bytes2str, str2bytes
 
 def cache_file_path(c_files, eci, cachename):
     "Builds a filename to cache compilation data"
@@ -8,9 +9,9 @@ def cache_file_path(c_files, eci, cachename):
     from rpython.config.translationoption import CACHE_DIR
     cache_root = py.path.local(CACHE_DIR).ensure(dir=1)
     cache_dir = cache_root.join(cachename).ensure(dir=1)
-    filecontents = [c_file.read() for c_file in c_files]
+    filecontents = [bytes2str(c_file.read('rb')) for c_file in c_files]
     key = repr((filecontents, eci, platform.key()))
-    hash = md5(key).hexdigest()
+    hash = md5(str2bytes(key)).hexdigest()
     return cache_dir.join(hash)
 
 def build_executable_cache(c_files, eci, ignore_errors=False):
@@ -19,7 +20,7 @@ def build_executable_cache(c_files, eci, ignore_errors=False):
     from rpython.translator.platform import platform
     path = cache_file_path(c_files, eci, 'build_executable_cache')
     try:
-        return path.read()
+        return bytes2str(path.read('rb'))
     except py.error.Error:
         _previous = platform.log_errors
         try:
@@ -43,7 +44,7 @@ def try_atomic_write(path, data):
     path = str(path)
     tmppath = '%s~%d' % (path, os.getpid())
     f = open(tmppath, 'wb')
-    f.write(data)
+    f.write(str2bytes(data))
     f.close()
     try:
         os.rename(tmppath, path)
@@ -59,7 +60,7 @@ def try_compile_cache(c_files, eci):
     from rpython.translator.platform import platform, CompilationError
     path = cache_file_path(c_files, eci, 'try_compile_cache')
     try:
-        data = path.read()
+        data = bytes2str(path.read('rb'))
         if data == 'True':
             return True
         else:

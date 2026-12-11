@@ -12,6 +12,7 @@ from rpython.tool.gcc_cache import build_executable_cache, try_compile_cache
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.translator.platform import CompilationError
 from rpython.tool.udir import udir
+from rpython.tool.twothree import str2bytes
 from rpython.rlib.rarithmetic import r_uint, r_longlong, r_ulonglong, intmask, LONG_BIT
 
 # ____________________________________________________________
@@ -500,7 +501,7 @@ class DefinedConstantDouble(CConfigEntry):
         if info["defined"]:
             data = [chr(info["value_%d" % (i,)]) for i in range(8)]
             # N.B. This depends on IEEE 754 being implemented.
-            return struct.unpack("d", ''.join(data))[0]
+            return struct.unpack("d", str2bytes(''.join(data)))[0]
         return None
 
 class DefinedConstantString(CConfigEntry):

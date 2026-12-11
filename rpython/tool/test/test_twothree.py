@@ -40,6 +40,12 @@ def test_reload():
     assert twothree.reload(twothree) is twothree
 
 
+def test_getargspec():
+    def f(a, b=1, *args, **kw):
+        pass
+    assert twothree.getargspec(f) == (['a', 'b'], 'args', 'kw', (1,))
+
+
 def test_bytesio():
     f = twothree.BytesIO()
     f.write(twothree.str2bytes('abc\xff'))

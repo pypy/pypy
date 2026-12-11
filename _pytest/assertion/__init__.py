@@ -75,7 +75,7 @@ class AssertionState(object):
 
 def pytest_configure(config):
     mode = config.getvalue("assertmode")
-    if mode == "reinterp":
+    if mode == "reinterp" and sys.version_info < (3, 9):
         from _pytest.assertion import reinterpret
         import py
         builtins = py.builtin.builtins

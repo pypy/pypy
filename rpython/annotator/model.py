@@ -62,6 +62,8 @@ class SomeObject(with_metaclass(extendabletype, object)):
         return (self.__class__ is other.__class__ and
                 self.__dict__  == other.__dict__)
 
+    __hash__ = object.__hash__  # keep Python 2 identity hashing for reprdict/sets
+
     def __ne__(self, other):
         return not (self == other)
 
@@ -178,6 +180,8 @@ class SomeFloat(SomeObject):
             #
         return super(SomeFloat, self).__eq__(other)
 
+    __hash__ = object.__hash__
+
     def can_be_none(self):
         return False
 
@@ -274,6 +278,8 @@ class SomeStringOrUnicode(SomeObject):
             d2['no_nul'] = 0
         return d1 == d2
 
+    __hash__ = object.__hash__
+
     def nonnoneify(self):
         return self.__class__(can_be_None=False, no_nul=self.no_nul)
 
@@ -346,6 +352,8 @@ class SomeList(SomeObject):
         del otherdic['listdef']
         return selfdic == otherdic
 
+    __hash__ = object.__hash__
+
     def can_be_none(self):
         return True
 
@@ -387,6 +395,8 @@ class SomeDict(SomeObject):
         del selfdic['dictdef']
         del otherdic['dictdef']
         return selfdic == otherdic
+
+    __hash__ = object.__hash__
 
     def can_be_none(self):
         return True

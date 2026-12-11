@@ -491,8 +491,7 @@ class fakeaddress(object):
         return self.ptr is not None
     __bool__ = __nonzero__
 
-    #def __hash__(self):
-    #    raise TypeError("don't put addresses in a prebuilt dictionary")
+    __hash__ = object.__hash__
 
     def __eq__(self, other):
         if isinstance(other, fakeaddress):
