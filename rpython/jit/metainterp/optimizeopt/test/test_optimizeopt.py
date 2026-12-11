@@ -9013,7 +9013,7 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         i7 = int_le(i5, 4611686018427387903)
         guard_true(i7) []
         i8 = int_lshift(i5, 1)
-        i9 = int_ge(i8, 0)
+        i9 = int_ge(i8, 2)
         guard_true(i9) []
         i10 = int_le(i8, 9223372036854775806)
         guard_true(i10) []
