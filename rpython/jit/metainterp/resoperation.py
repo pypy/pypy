@@ -260,6 +260,7 @@ class AbstractResOp(AbstractResOpOrInputArg):
     type = 'v'
     boolreflex = -1
     boolinverse = -1
+    stronger_comparisons = None
     vector = -1 # -1 means, no vector equivalent, -2 it is a vector statement
     cls_casts = ('\x00', -1, '\x00', -1, -1)
 
@@ -1788,6 +1789,37 @@ _opvector = {
     rop.GUARD_FALSE: rop.VEC_GUARD_FALSE,
 }
 
+def _setup_stronger_int_comparisons():
+    def implies(stronger, weaker):
+        # A true stronger comparison settles both the weaker comparison
+        # and its inverse. The source guard may use either polarity or
+        # either operand order.
+        for target, result in [(weaker, 1), (opclasses[weaker].boolinverse, 0)]:
+            cls = opclasses[target]
+            if cls.stronger_comparisons is None:
+                cls.stronger_comparisons = []
+            entries = cls.stronger_comparisons
+            for source, required in [(stronger, 1),
+                                     (opclasses[stronger].boolinverse, 0)]:
+                either_order = (opclasses[source].boolreflex == source or
+                                cls.boolreflex == target)
+                spellings = [(source, False)]
+                if not either_order:
+                    spellings.append((opclasses[source].boolreflex, True))
+                for opcode, swap in spellings:
+                    entry = (opcode, swap, either_order, required, result)
+                    if entry not in entries:
+                        entries.append(entry)
+
+    for strict, inclusive in [(rop.INT_LT, rop.INT_LE),
+                              (rop.INT_GT, rop.INT_GE),
+                              (rop.UINT_LT, rop.UINT_LE),
+                              (rop.UINT_GT, rop.UINT_GE)]:
+        implies(strict, inclusive)
+        implies(strict, rop.INT_NE)
+        implies(rop.INT_EQ, inclusive)
+
+
 def setup2():
     for cls in opclasses:
         if cls is None:
@@ -1804,6 +1836,8 @@ def setup2():
             cls.cls_casts = _cast_ops[name]
         if name.startswith('VEC'):
             cls.vector = -2
+    _setup_stronger_int_comparisons()
+
 setup2()
 del _opboolinverse
 del _opboolreflex

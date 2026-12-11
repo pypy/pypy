@@ -90,6 +90,19 @@ class OptRewrite(Optimization):
             if self.try_boolinvers(op, top):
                 return True
 
+        candidates = op.stronger_comparisons
+        optpure = self.optimizer.optpure
+        if candidates is not None and optpure is not None:
+            arg0 = get_box_replacement(arg0)
+            arg1 = get_box_replacement(arg1)
+            for opcode, swap, either_order, required, result in candidates:
+                a, b = arg0, arg1
+                if swap:
+                    a, b = b, a
+                if optpure.has_known_comparison(opcode, a, b, required,
+                                                either_order):
+                    self.make_constant_int(op, result)
+                    return True
         return False
 
     def _optimize_CALL_INT_UDIV(self, op):
