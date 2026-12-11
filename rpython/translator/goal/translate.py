@@ -7,6 +7,7 @@ Command-line options for translate:
 
 from __future__ import print_function
 
+import ctypes
 import os
 import sys
 import py
@@ -215,6 +216,94 @@ def log_config(config, header="config used"):
     for warning in config.get_warnings():
         log.WARNING(warning)
 
+def get_loaded_shared_library(so_basename):
+    """Return the path of the loaded RPython shared library, or None."""
+    if os.name == 'posix':
+        class _Dl_info(ctypes.Structure):
+            _fields_ = [
+                ('dli_fname', ctypes.c_char_p),
+                ('dli_fbase', ctypes.c_void_p),
+                ('dli_sname', ctypes.c_char_p),
+                ('dli_saddr', ctypes.c_void_p),
+            ]
+        libc = ctypes.CDLL(None)
+        dladdr = getattr(libc, 'dladdr', None)
+        sym = getattr(libc, 'rpython_startup_code', None)
+        if dladdr is None or sym is None:
+            return None
+        dladdr.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Dl_info)]
+        dladdr.restype = ctypes.c_int
+        info = _Dl_info()
+        if (dladdr(ctypes.cast(sym, ctypes.c_void_p), ctypes.byref(info))
+                and info.dli_fname):
+            if bytes is not str:
+                fname = info.dli_fname.decode(sys.getfilesystemencoding())
+            else:
+                fname = info.dli_fname
+            return py.path.local(fname)
+        return None
+    elif sys.platform == 'win32':
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+        kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+        kernel32.GetModuleFileNameW.argtypes = [
+            ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        kernel32.GetModuleFileNameW.restype = ctypes.c_uint32
+        handle = kernel32.GetModuleHandleW(so_basename)
+        if handle:
+            buf = ctypes.create_unicode_buffer(32768)
+            if kernel32.GetModuleFileNameW(handle, buf, len(buf)):
+                return py.path.local(buf.value)
+        return None
+    return None
+
+
+def check_not_overwriting_interpreter(drv):
+    """Fail early if translation output would overwrite the running interpreter."""
+    exe_name = drv.compute_exe_name()
+    if sys.platform == 'win32':
+        this_exe = py.path.local(sys.executable).new(ext='')
+        check_exe = (exe_name.new(ext='')
+                     if exe_name.ext.lower() == '.exe' else exe_name)
+    else:
+        # Preserve dots in POSIX names such as pypy3.11-c.
+        this_exe = py.path.local(sys.executable)
+        check_exe = exe_name
+
+    def check_candidates(running_file, candidates, format_error):
+        for cand in candidates:
+            try:
+                samefile = running_file.samefile(cand)
+            except EnvironmentError:
+                samefile = False
+            assert not samefile, format_error(cand)
+
+    # driver.create_exe() copies outputs into the current working directory.
+    check_candidates(
+        this_exe,
+        [check_exe, py.path.local(check_exe.basename)],
+        lambda cand: (
+            'Output file %s is the currently running '
+            'interpreter (please move the executable, and '
+            'possibly its associated libpypy-c, somewhere else '
+            'before you execute it)' % exe_name))
+
+    if drv.config.translation.shared:
+        from rpython.translator.platform import platform
+        so_basename = 'lib' + check_exe.basename + '.' + platform.so_ext
+        this_so = get_loaded_shared_library(so_basename)
+        if this_so is not None:
+            check_candidates(
+                this_so,
+                [exe_name.new(basename=so_basename),
+                 py.path.local(so_basename)],
+                lambda cand: (
+                    'Output shared library %s is currently used by the '
+                    'running interpreter (please move the executable, and '
+                    'its associated shared library, somewhere else '
+                    'before you execute it)' % cand))
+
+
 def main():
     sys.setrecursionlimit(2000)  # PyPy can't translate within cpython's 1k limit
     targetspec_dic, translateconfig, config, args = parse_options_and_load_target()
@@ -305,17 +394,7 @@ def main():
         # Double check to ensure we are not overwriting the current interpreter
         goals = translateconfig.goals
         if not goals or 'compile' in goals:
-            try:
-                this_exe = py.path.local(sys.executable).new(ext='')
-                exe_name = drv.compute_exe_name()
-                samefile = this_exe.samefile(exe_name)
-                assert not samefile, (
-                    'Output file %s is the currently running '
-                    'interpreter (please move the executable, and '
-                    'possibly its associated libpypy-c, somewhere else '
-                    'before you execute it)' % exe_name)
-            except EnvironmentError:
-                pass
+            check_not_overwriting_interpreter(drv)
 
         try:
             drv.proceed(goals)
