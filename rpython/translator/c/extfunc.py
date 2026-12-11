@@ -29,7 +29,7 @@ def predeclare_exception_data(exctransformer, rtyper):
         # strange naming here because the macro name must be
         # a substring of PyExc_%s
         name = exccls.__name__
-        if exccls.__module__ != 'exceptions':
+        if exccls.__module__ != Exception.__module__:
             name = '%s_%s' % (exccls.__module__.replace('.', '__'), name)
         yield ('RPyExc_%s' % name, exc_llvalue)
 

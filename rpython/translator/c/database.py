@@ -383,12 +383,13 @@ class LowLevelDatabase(object):
         def produce(node):
             if node not in seen:
                 deps = list(node.dependencies)
-                deps.sort(key=lambda x: x.name)
+                deps.sort(key=lambda x: (x.name is not None, x.name or ''))
                 for othernode in deps:
                     produce(othernode)
                 result.append(node)
                 seen.add(node)
-        nodes = sorted(self.structdefnodes.values(), key=lambda x: x.name)
+        nodes = sorted(self.structdefnodes.values(),
+                       key=lambda x: (x.name is not None, x.name or ''))
         for node in nodes:
             produce(node)
         return result
