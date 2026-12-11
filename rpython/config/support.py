@@ -11,6 +11,8 @@ def detect_number_of_processors(filename_or_file='/proc/cpuinfo'):
         return sysctl_get_cpu_count('/usr/sbin/sysctl')
     elif sys.platform.startswith('freebsd'):
         return sysctl_get_cpu_count('/sbin/sysctl')
+    elif sys.platform.startswith('openbsd'):
+        return sysctl_get_cpu_count('/sbin/sysctl', 'hw.ncpuonline')
     elif not sys.platform.startswith('linux'):
         return 1    # implement me
     try:
