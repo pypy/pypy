@@ -71,12 +71,13 @@ def test_string():
     s1.chars[2] = 'a'
     s1.chars[3] = 'm'
     x = ll2ctypes.lltype2ctypes(s1)
+    from rpython.tool.twothree import bytes2str
     rawbytes = ctypes.cast(x, ctypes.POINTER(ctypes.c_char))
-    assert rawbytes[basesize+0] == 's'
-    assert rawbytes[basesize+1] == 'p'
-    assert rawbytes[basesize+2] == 'a'
-    assert rawbytes[basesize+3] == 'm'
-    assert rawbytes[ofs_length+0] == chr(4)
-    assert rawbytes[ofs_length+1] == chr(0)
-    assert rawbytes[ofs_length+2] == chr(0)
-    assert rawbytes[ofs_length+3] == chr(0)
+    assert bytes2str(rawbytes[basesize+0]) == 's'
+    assert bytes2str(rawbytes[basesize+1]) == 'p'
+    assert bytes2str(rawbytes[basesize+2]) == 'a'
+    assert bytes2str(rawbytes[basesize+3]) == 'm'
+    assert bytes2str(rawbytes[ofs_length+0]) == chr(4)
+    assert bytes2str(rawbytes[ofs_length+1]) == chr(0)
+    assert bytes2str(rawbytes[ofs_length+2]) == chr(0)
+    assert bytes2str(rawbytes[ofs_length+3]) == chr(0)

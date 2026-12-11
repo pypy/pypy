@@ -19,7 +19,7 @@ class JitCode(object):
         self.index = index
 
 class Frame(object):
-    parent_snapshot = None
+    parent_snapshot = -1
 
     def __init__(self, jitcode, pc, boxes):
         self.jitcode = jitcode

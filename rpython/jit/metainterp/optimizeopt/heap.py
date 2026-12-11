@@ -366,7 +366,7 @@ class OptHeap(Optimization):
             #     the effectiveness of our optimization a bit random. It should
             #     howevere always generate correct results. For tests we dont
             #     want this randomness.
-            descrkeys.sort(key=str, reverse=True)
+            descrkeys = sorted(descrkeys, key=str, reverse=True)
         for descr in descrkeys:
             d = self.cached_fields[descr]
             d.produce_potential_short_preamble_ops(self.optimizer, sb, descr)
@@ -379,7 +379,7 @@ class OptHeap(Optimization):
     def clean_caches(self):
         items = self.cached_fields.items()
         if not we_are_translated():
-            items.sort(key=str, reverse=True)
+            items = sorted(items, key=str, reverse=True)
         for descr, cf in items:
             if not descr.is_always_pure():
                 cf.invalidate(descr)
@@ -596,14 +596,14 @@ class OptHeap(Optimization):
         items = self.cached_fields.items()
         if not we_are_translated():
             # stability for tests
-            items.sort(key=str, reverse=True)
+            items = sorted(items, key=str, reverse=True)
         for descr, cf in items:
             cf.force_lazy_set(self, descr)
         for submap in itervalues(self.cached_arrayitems):
             items = submap.const_indexes.items()
             if not we_are_translated():
                 # stability for tests
-                items.sort(key=lambda item: item[0])
+                items = sorted(items, key=lambda item: item[0])
             for index, cf in items:
                 cf.force_lazy_set(self, None)
 
@@ -611,7 +611,7 @@ class OptHeap(Optimization):
         pendingfields = []
         items = self.cached_fields.items()
         if not we_are_translated():
-            items.sort(key=str, reverse=True)
+            items = sorted(items, key=str, reverse=True)
         for descr, cf in items:
             op = cf._lazy_set
             if op is None:

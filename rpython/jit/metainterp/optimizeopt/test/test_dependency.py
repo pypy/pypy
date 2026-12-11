@@ -99,7 +99,7 @@ class DependencyBaseTest(BaseTest):
 
     def parse_loop(self, ops, add_label=True):
         loop = self.parse(ops)
-        loop.operations = filter(lambda op: op.getopnum() != rop.DEBUG_MERGE_POINT, loop.operations)
+        loop.operations = [op for op in loop.operations if op.getopnum() != rop.DEBUG_MERGE_POINT]
         token = JitCellToken()
         if add_label:
             label = ResOperation(rop.LABEL, loop.inputargs, descr=TargetToken(token))

@@ -21,8 +21,8 @@ def test_arity_mixins():
 
     def test_case(n, cls):
         obj = cls()
-        obj.initarglist(range(n))
-        assert obj.getarglist() == range(n)
+        obj.initarglist(list(range(n)))
+        assert obj.getarglist() == list(range(n))
         for i in range(n):
             obj.setarg(i, i*2)
         assert obj.numargs() == n

@@ -30,7 +30,7 @@ class RawBuffer(object):
         NOT_RPYTHON
         for testing only
         """
-        return zip(self.offsets, self.lengths, self.descrs, self.values)
+        return list(zip(self.offsets, self.lengths, self.descrs, self.values))
 
     def _repr_of_descr(self, descr):
         if self.logops:

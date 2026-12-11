@@ -636,7 +636,7 @@ class BaseBackendTest(Runner):
         func_ptr = llhelper(FPTR, func)
         args = range(16)
         funcbox = self.get_funcbox(self.cpu, func_ptr)
-        res = self.execute_operation(rop.CALL_I, [funcbox] + map(InputArgInt, args), 'int', descr=calldescr)
+        res = self.execute_operation(rop.CALL_I, [funcbox] + list(map(InputArgInt, args)), 'int', descr=calldescr)
         assert res == func(*args)
 
     def test_call_box_func(self):
@@ -668,7 +668,7 @@ class BaseBackendTest(Runner):
 
         def func_ints(*ints):
             s = str(ints) + '\n'
-            os.write(1, s)   # don't remove -- crash if the stack is misaligned
+            os.write(1, twothree.str2bytes(s))   # don't remove -- crash if the stack is misaligned
             return sum([(10+i)*(5+j) for i, j in enumerate(ints)])
 
         for nb_args in range(0, 35):
@@ -683,7 +683,7 @@ class BaseBackendTest(Runner):
             funcbox = self.get_funcbox(cpu, func_ptr)
             args = [280-24*i for i in range(nb_args)]
             res = self.execute_operation(rop.CALL_I,
-                                         [funcbox] + map(InputArgInt, args),
+                                         [funcbox] + list(map(InputArgInt, args)),
                                          'int', descr=calldescr)
             assert res == func_ints(*args)
 
@@ -1138,6 +1138,8 @@ class BaseBackendTest(Runner):
                             assert self.look_string(r_box) == "!??cdef?!"
 
     def test_copyunicodecontent(self):
+        if twothree.PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         s_box = self.alloc_unicode(u"abcdef")
         for s_box in [s_box, wrap_constant(s_box.getref_base())]:
             for srcstart_box in [InputArgInt(2), ConstInt(2)]:
@@ -1155,13 +1157,20 @@ class BaseBackendTest(Runner):
                             assert self.look_unicode(r_box) == u"!??cdef?!"
 
     def test_do_unicode_basic(self):
+        if twothree.PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         u = self.cpu.bh_newunicode(5)
         self.cpu.bh_unicodesetitem(u, 4, 123)
         r = self.cpu.bh_unicodegetitem(u, 4)
         assert r == 123
 
     def test_unicode_basic(self):
-        u_box = self.alloc_unicode(u"hello\u1234")
+        if twothree.PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
+        if twothree.PY3:
+            u_box = self.alloc_string("hello")
+        else:
+            u_box = self.alloc_unicode(u"hello\u1234")
         r = self.execute_operation(rop.UNICODELEN, [u_box], 'int')
         assert r == 6
         r = self.execute_operation(rop.UNICODEGETITEM, [u_box, InputArgInt(5)],
@@ -1182,7 +1191,10 @@ class BaseBackendTest(Runner):
         assert r == 5
         r = self.execute_operation(rop.SAME_AS_I, [InputArgInt(5)], 'int')
         assert r == 5
-        u_box = self.alloc_unicode(u"hello\u1234")
+        if twothree.PY3:
+            u_box = self.alloc_string("hello")
+        else:
+            u_box = self.alloc_unicode(u"hello\u1234")
         r = self.execute_operation(rop.SAME_AS_R, [wrap_constant(u_box.getref_base())], 'ref')
         assert r == u_box.getref_base()
         r = self.execute_operation(rop.SAME_AS_R, [u_box], 'ref')
@@ -1232,7 +1244,7 @@ class BaseBackendTest(Runner):
             retboxes = []
             retvalues = []
             #
-            ks = range(nb_args)
+            ks = list(range(nb_args))
             random.shuffle(ks)
             for k in ks:
                 if isinstance(inputargs[k], InputArgInt):
@@ -4676,11 +4688,11 @@ class LLtypeBackendTest(BaseBackendTest):
             text = ' '.join(words)
             assert re.compile(ops_regexp).match(text)
 
-        data = ctypes.string_at(info.asmaddr, info.asmlen)
+        data = twothree.bytes2str(ctypes.string_at(info.asmaddr, info.asmlen))
         try:
             mc = list(machine_code_dump(data, info.asmaddr, cpuname))
             checkops(mc, self.add_loop_instructions)
-            data = ctypes.string_at(bridge_info.asmaddr, bridge_info.asmlen)
+            data = twothree.bytes2str(ctypes.string_at(bridge_info.asmaddr, bridge_info.asmlen))
             mc = list(machine_code_dump(data, bridge_info.asmaddr, cpuname))
             checkops(mc, self.bridge_loop_instructions)
         except ObjdumpNotFound:

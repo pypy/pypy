@@ -8,6 +8,7 @@ from rpython.rlib.rarithmetic import LONG_BIT
 from rpython.rtyper import rclass
 from rpython.rtyper.lltypesystem import lltype
 from rpython.jit.metainterp.optimize import InvalidLoop
+from rpython.tool.twothree import PY3
 from rpython.jit.metainterp.optimizeopt.test.test_util import (
     BaseTest, convert_old_style_to_targets, FakeJitDriverStaticData)
 from rpython.jit.metainterp.history import (
@@ -1265,9 +1266,10 @@ class TestOptimizeBasic(BaseTestBasic):
     def optimize_strunicode_loop(self, ops, optops):
         # check with the arguments passed in
         self.optimize_loop(ops, optops)
-        # check with replacing 'str' with 'unicode' everywhere
-        self.optimize_loop(ops.replace('str','unicode').replace('s"', 'u"'),
-                           optops.replace('str','unicode').replace('s"', 'u"'))
+        if not PY3 or ('s"' not in ops and 's"' not in optops):
+            # check with replacing 'str' with 'unicode' everywhere
+            self.optimize_loop(ops.replace('str','unicode').replace('s"', 'u"'),
+                               optops.replace('str','unicode').replace('s"', 'u"'))
 
     def test_newstr_1(self):
         ops = """
@@ -1977,6 +1979,8 @@ class TestOptimizeBasic(BaseTestBasic):
         self.optimize_strunicode_loop_extradescrs(ops, expected)
 
     def test_str2unicode_constant(self):
+        if PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         ops = """
         []
         p0 = call_r(0, "xy", descr=s2u_descr)      # string -> unicode

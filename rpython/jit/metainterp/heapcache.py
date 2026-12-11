@@ -125,7 +125,7 @@ class CacheEntry(object):
             self.quasiimmut_seen_refs.clear()
 
     def _invalidate_unescaped(self, d):
-        for ref_box in d.keys():
+        for ref_box in list(d.keys()):
             if not self.heapcache.is_unescaped(ref_box):
                 del d[ref_box]
 

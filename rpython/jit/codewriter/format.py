@@ -72,7 +72,7 @@ def format_assembler(ssarepr):
                         lst = map(repr, asm[1:-2])
                         print(', '.join(lst), '->', repr(asm[-1]), file=output)
                 else:
-                    lst = map(repr, asm[1:])
+                    lst = list(map(repr, asm[1:]))
                     if asm[0] == '-live-': lst.sort()
                     print(', '.join(lst), file=output)
             else:

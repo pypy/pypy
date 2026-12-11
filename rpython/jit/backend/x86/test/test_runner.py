@@ -61,6 +61,8 @@ class TestX86(LLtypeBackendTest):
                  == 103)
 
     def test_unicode(self):
+        if twothree.PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         ofs = symbolic.get_field_token(rstr.UNICODE, 'chars', False)[0]
         u = rstr.mallocunicode(13)
         for i in range(13):
@@ -133,9 +135,9 @@ class TestX86(LLtypeBackendTest):
         res = self.execute_operation(rop.NEWSTR, [ConstInt(10)], 'ref')
         self.execute_operation(rop.STRSETITEM, [InputArgRef(res), ConstInt(2), ConstInt(ord('d'))], 'void')
         resbuf = self._resbuf(res, ctypes.c_char)
-        assert resbuf[ofs + ofs_items + 2] == 'd'
+        assert twothree.bytes2str(resbuf[ofs + ofs_items + 2]) == 'd'
         self.execute_operation(rop.STRSETITEM, [InputArgRef(res), InputArgInt(2), ConstInt(ord('z'))], 'void')
-        assert resbuf[ofs + ofs_items + 2] == 'z'
+        assert twothree.bytes2str(resbuf[ofs + ofs_items + 2]) == 'z'
         r = self.execute_operation(rop.STRGETITEM, [InputArgRef(res), InputArgInt(2)], 'int')
         assert r == ord('z')
 
@@ -187,13 +189,13 @@ class TestX86(LLtypeBackendTest):
                                      'ref', descr)
         resbuf = self._resbuf(res, ctypes.c_char)
         res = InputArgRef(res)
-        assert resbuf[ofs] == chr(10)
+        assert twothree.bytes2str(resbuf[ofs]) == chr(10)
         for i in range(10):
             self.execute_operation(rop.SETARRAYITEM_GC, [res,
                                                    ConstInt(i), InputArgInt(i)],
                                    'void', descr)
         for i in range(10):
-            assert resbuf[itemsofs + i] == chr(i)
+            assert twothree.bytes2str(resbuf[itemsofs + i]) == chr(i)
         for i in range(10):
             r = self.execute_operation(rop.GETARRAYITEM_GC_I, [res,
                                                              ConstInt(i)],

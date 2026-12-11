@@ -8,11 +8,15 @@ from rpython.jit.metainterp.history import ConstInt, IntFrontendOp
 from rpython.jit.metainterp.history import ConstPtrJitCode
 from rpython.jit.metainterp.optimizeopt.optimizer import Optimizer
 from rpython.jit.metainterp import resume
-from rpython.jit.metainterp.test.strategies import lists_of_operations
+try:
+    from hypothesis import given, strategies
+    from rpython.jit.metainterp.test.strategies import lists_of_operations
+    HAS_HYPOTHESIS = True
+except ImportError:
+    HAS_HYPOTHESIS = False
 from rpython.jit.metainterp.optimizeopt.test.test_util import BaseTest
 from rpython.jit.metainterp.history import TreeLoop, AbstractDescr
 from rpython.jit.metainterp.history import SwitchToBlackhole
-from hypothesis import given, strategies
 
 class JitCode(object):
     def __init__(self, index):
@@ -32,7 +36,7 @@ class FakeOp(AbstractResOp):
         return self.pos
 
 class FakeFrame(object):
-    parent_snapshot = None
+    parent_snapshot = -1
 
     def __init__(self, pc, jitcode, boxes):
         self.pc = pc
@@ -140,25 +144,26 @@ class TestOpencoder(object):
         assert snapshot_iter.unpack_array(snapshot_iter.iter_array(framestack[1])) == [i2, i2]
 
     # XXXX fixme
-    @given(lists_of_operations())
-    def xxx_test_random_snapshot(self, lst):
-        inputargs, ops = lst
-        t = Trace(inputargs, metainterp_sd)
-        for op in ops:
-            newop = FakeOp(t.record_op(op.getopnum(), op.getarglist()))
-            newop.orig_op = op
-            if newop.is_guard():
-                t.capture_resumedata(op.framestack,
-                    None, [])
-            op.position = newop.get_position()
-        inpargs, l, iter = self.unpack(t)
-        loop1 = TreeLoop("loop1")
-        loop1.inputargs = inputargs
-        loop1.operations = ops
-        loop2 = TreeLoop("loop2")
-        loop2.inputargs = inpargs
-        loop2.operations = l
-        BaseTest.assert_equal(loop1, loop2)
+    if HAS_HYPOTHESIS:
+        @given(lists_of_operations())
+        def xxx_test_random_snapshot(self, lst):
+            inputargs, ops = lst
+            t = Trace(inputargs, metainterp_sd)
+            for op in ops:
+                newop = FakeOp(t.record_op(op.getopnum(), op.getarglist()))
+                newop.orig_op = op
+                if newop.is_guard():
+                    t.capture_resumedata(op.framestack,
+                        None, [])
+                op.position = newop.get_position()
+            inpargs, l, iter = self.unpack(t)
+            loop1 = TreeLoop("loop1")
+            loop1.inputargs = inputargs
+            loop1.operations = ops
+            loop2 = TreeLoop("loop2")
+            loop2.inputargs = inpargs
+            loop2.operations = l
+            BaseTest.assert_equal(loop1, loop2)
 
     def test_cut_trace_from(self):
         i0, i1, i2 = IntFrontendOp(0, 0), IntFrontendOp(1, 0), IntFrontendOp(2, 0)
@@ -246,28 +251,29 @@ class TestOpencoder(object):
         i = t._cached_const_ptr(c2)
         assert i == 2
 
-@given(strategies.integers(SMALL_INT_START, SMALL_INT_STOP-1))
-def test_constint_small(num):
-    t = Trace([], metainterp_sd)
-    t.append_int(t._encode(ConstInt(num)))
-    assert t._consts_bigint == 0
-    if -2 ** 12 <= num < 2 ** 12:
-        assert t._pos == 2
-    else:
-        assert t._pos == 4
-    it = t.get_iter()
-    box = it._untag(it._next())
-    assert box.getint() == num
+if HAS_HYPOTHESIS:
+    @given(strategies.integers(SMALL_INT_START, SMALL_INT_STOP-1))
+    def test_constint_small(num):
+        t = Trace([], metainterp_sd)
+        t.append_int(t._encode(ConstInt(num)))
+        assert t._consts_bigint == 0
+        if -2 ** 12 <= num < 2 ** 12:
+            assert t._pos == 2
+        else:
+            assert t._pos == 4
+        it = t.get_iter()
+        box = it._untag(it._next())
+        assert box.getint() == num
 
-@given(strategies.integers(MIN_VALUE, MAX_VALUE), strategies.binary())
-def test_varint_hypothesis(i, prefix):
-    b = []
-    encode_varint_signed(i, b)
-    b = b"".join(b)
-    res, pos = decode_varint_signed(b)
-    assert res == i
-    assert pos == len(b)
-    res, pos = decode_varint_signed(prefix + b, len(prefix))
-    assert res == i
-    assert pos == len(b) + len(prefix)
+    @given(strategies.integers(MIN_VALUE, MAX_VALUE), strategies.binary())
+    def test_varint_hypothesis(i, prefix):
+        b = []
+        encode_varint_signed(i, b)
+        b = b"".join(b)
+        res, pos = decode_varint_signed(b)
+        assert res == i
+        assert pos == len(b)
+        res, pos = decode_varint_signed(prefix + b, len(prefix))
+        assert res == i
+        assert pos == len(b) + len(prefix)
 

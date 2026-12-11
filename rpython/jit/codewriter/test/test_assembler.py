@@ -281,4 +281,4 @@ def test_assemble_r_int():
     assembler = Assembler()
     jitcode = assembler.assemble(ssarepr, num_regs={'int': 3})
     assert jitcode.constants_i == [42424242, 42424243]
-    assert map(type, jitcode.constants_i) == [int, int]
+    assert list(map(type, jitcode.constants_i)) == [int, int]

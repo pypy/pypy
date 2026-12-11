@@ -410,7 +410,7 @@ class TestRegallocSimple(BaseTestRegalloc):
         '''
         self.attach_bridge(bridge_ops, loop, 1)
         self.run(loop, 0, 1, 2, 3, 4, 5, 6, 7, 8)
-        assert self.getints(9) == range(9)
+        assert self.getints(9) == list(range(9))
 
     def test_loopargs(self):
         ops = """

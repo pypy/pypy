@@ -138,10 +138,10 @@ def optimize_vector(trace, metainterp_sd, jitdriver_sd, warmstate,
         metainterp_sd.logger_noopt.log_loop([], loop.finaloplist(label=True), -2, None, None, "pre vectorize")
         metainterp_sd.profiler.count(Counters.OPT_VECTORIZE_TRY)
         #
-        start = time.clock()
+        start = time.time()
         opt = VectorizingOptimizer(metainterp_sd, jitdriver_sd, warmstate.vec_cost)
         oplist = opt.run_optimization(metainterp_sd, info, loop, jitcell_token, user_code)
-        end = time.clock()
+        end = time.time()
         #
         metainterp_sd.profiler.count(Counters.OPT_VECTORIZED)
         metainterp_sd.logger_noopt.log_loop([], loop.finaloplist(label=True), -2, None, None, "post vectorize")

@@ -8,6 +8,7 @@ from rpython.rtyper.lltypesystem import lltype
 from rpython.jit.metainterp.history import ConstInt, TreeLoop, ConstPtr
 from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.jit.metainterp.optimizeopt import build_opt_chain
+from rpython.tool.twothree import PY3
 from rpython.jit.metainterp.optimizeopt.test.test_util import (
     BaseTest, convert_old_style_to_targets)
 from rpython.jit.metainterp.resoperation import (
@@ -909,6 +910,8 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         self.optimize_loop(ops, expected, preamble)
 
     def test_bug_guard_no_exception(self):
+        if PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         ops = """
         []
         i0 = call_i(123, descr=nonwritedescr)
@@ -5443,6 +5446,7 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         from rpython.rtyper.lltypesystem import lltype, llmemory
         class IntObj1242(object):
             _TYPE = llmemory.GCREF.TO
+            __hash__ = object.__hash__
             def __eq__(self, other):
                 return other.container.intval == 1242
             def _normalizedcontainer(self):
@@ -5476,6 +5480,7 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         class PtrObj1242(object):
             _TYPE = llmemory.GCREF.TO
+            __hash__ = object.__hash__
             def __eq__(slf, other):
                 if slf is other:
                     return 1
@@ -5524,6 +5529,7 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         from rpython.rtyper.lltypesystem import lltype, llmemory
         class PtrObjSelf(object):
             _TYPE = llmemory.GCREF.TO
+            __hash__ = object.__hash__
             def __eq__(slf, other):
                 if slf is other:
                     return 1
@@ -5552,6 +5558,7 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         class PtrObjSelf2(object):
             _TYPE = llmemory.GCREF.TO
+            __hash__ = object.__hash__
             def __eq__(slf, other):
                 if slf is other:
                     return 1
@@ -5576,10 +5583,11 @@ class TestOptimizeOpt(BaseTestWithUnroll):
     def optimize_strunicode_loop(self, ops, optops, preamble):
         # check with the arguments passed in
         self.optimize_loop(ops, optops, preamble)
-        # check with replacing 'str' with 'unicode' everywhere
-        def r(s):
-            return s.replace('str', 'unicode').replace('s"', 'u"')
-        self.optimize_loop(r(ops), r(optops), r(preamble))
+        if not PY3 or ('s"' not in ops and 's"' not in optops and 's"' not in preamble):
+            # check with replacing 'str' with 'unicode' everywhere
+            def r(s):
+                return s.replace('str', 'unicode').replace('s"', 'u"')
+            self.optimize_loop(r(ops), r(optops), r(preamble))
 
     def test_newstr_1(self):
         ops = """
@@ -6493,6 +6501,8 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         self.optimize_strunicode_loop_extradescrs(ops, expected, expected)
 
     def test_str2unicode_constant(self):
+        if PY3:
+            py.test.skip("legacy RPython unicode not supported on Python 3")
         ops = """
         []
         escape_n(1213)

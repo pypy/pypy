@@ -25,9 +25,12 @@ from rpython.jit.codewriter import longlong
 from rpython.jit.metainterp.resoperation import ResOperation, rop
 from rpython.rlib.debug import debug_start, debug_stop, debug_print,\
     have_debug_prints
-from rpython.jit.metainterp.test.strategies import intconsts
-
-from hypothesis import given, strategies
+try:
+    from hypothesis import given, strategies
+    from rpython.jit.metainterp.test.strategies import intconsts
+    HAS_HYPOTHESIS = True
+except ImportError:
+    HAS_HYPOTHESIS = False
 
 class Storage:
     rd_frame_info_list = None
@@ -784,35 +787,36 @@ def test_ResumeDataLoopMemo_number():
         2, 1, tag(3, TAGINT), tag(1, TAGVIRTUAL), tag(0, TAGBOX), tag(3, TAGINT)
         ] + [0, 0]
 
-@given(strategies.lists(
-    strategies.builds(IntFrontendOp, strategies.just(0), strategies.just(1)) | intconsts,
-    min_size=1))
-def test_ResumeDataLoopMemo_random(lst):
-    inpargs = [box for box in lst if not isinstance(box, Const)]
-    metainterp_sd = FakeMetaInterpStaticData()
-    t = Trace(inpargs, metainterp_sd)
-    t.append_int(0)
-    i = t.get_iter()
-    t.create_top_snapshot(Frame(FakeJitCode("", 0), 0, lst), [], [], is_last=True)
-    memo = ResumeDataLoopMemo(metainterp_sd)
-    numb_state = memo.number(0, i)
-    numb = numb_state.create_numbering()
-    l = unpack_numbering(numb)
-    assert l[0] == len(l)
-    assert l[1] == 0
-    assert l[1] == 0
-    assert l[2] == 0
-    assert l[3] == 0
-    assert l[4] == 0
-    mapping = dict(zip(inpargs, i.inputargs))
-    for i, item in enumerate(lst):
-        v, tag = untag(l[i + 6])
-        if tag == TAGBOX:
-            assert l[i + 6] == numb_state.liveboxes[mapping[item]]
-        elif tag == TAGCONST:
-            assert memo.consts[v].getint() == item.getint()
-        elif tag == TAGINT:
-            assert v == item.getint()
+if HAS_HYPOTHESIS:
+    @given(strategies.lists(
+        strategies.builds(IntFrontendOp, strategies.just(0), strategies.just(1)) | intconsts,
+        min_size=1))
+    def test_ResumeDataLoopMemo_random(lst):
+        inpargs = [box for box in lst if not isinstance(box, Const)]
+        metainterp_sd = FakeMetaInterpStaticData()
+        t = Trace(inpargs, metainterp_sd)
+        t.append_int(0)
+        i = t.get_iter()
+        t.create_top_snapshot(Frame(FakeJitCode("", 0), 0, lst), [], [], is_last=True)
+        memo = ResumeDataLoopMemo(metainterp_sd)
+        numb_state = memo.number(0, i)
+        numb = numb_state.create_numbering()
+        l = unpack_numbering(numb)
+        assert l[0] == len(l)
+        assert l[1] == 0
+        assert l[1] == 0
+        assert l[2] == 0
+        assert l[3] == 0
+        assert l[4] == 0
+        mapping = dict(zip(inpargs, i.inputargs))
+        for i, item in enumerate(lst):
+            v, tag = untag(l[i + 6])
+            if tag == TAGBOX:
+                assert l[i + 6] == numb_state.liveboxes[mapping[item]]
+            elif tag == TAGCONST:
+                assert memo.consts[v].getint() == item.getint()
+            elif tag == TAGINT:
+                assert v == item.getint()
 
 def test_ResumeDataLoopMemo_number_boxes():
     memo = ResumeDataLoopMemo(FakeMetaInterpStaticData())

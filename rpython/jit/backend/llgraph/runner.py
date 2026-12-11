@@ -51,7 +51,7 @@ class LLTrace(object):
                 newbox.accum = box.accum
             return newbox
         #
-        self.inputargs = map(mapping, inputargs)
+        self.inputargs = list(map(mapping, inputargs))
         self.operations = []
         for op in operations:
             opnum = op.getopnum()
@@ -67,11 +67,11 @@ class LLTrace(object):
             else:
                 newdescr = None
             newop = op.copy_and_change(op.getopnum(),
-                                       map(mapping, op.getarglist()),
+                                       list(map(mapping, op.getarglist())),
                                        newdescr)
             _cache[op] = newop
             if op.getfailargs() is not None:
-                newop.setfailargs(map(mapping, op.getfailargs()))
+                newop.setfailargs(list(map(mapping, op.getfailargs())))
             self.operations.append(newop)
 
 class WeakrefDescr(BackendDescr):
@@ -935,10 +935,10 @@ class LLGraphCPU(model.AbstractCPU):
     bh_vec_int_ne = bh_vec_float_ne
 
     def bh_vec_int_is_true(self, vx, count):
-        return map(lambda x: bool(x), vx)
+        return [bool(x) for x in vx]
 
     def bh_vec_int_is_false(self, vx, count):
-        return map(lambda x: not bool(x), vx)
+        return [not bool(x) for x in vx]
 
     def bh_vec_int_xor(self, vx, vy, count):
         return [int(x) ^ int(y) for x,y in zip(vx,vy)]
