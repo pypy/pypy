@@ -3,6 +3,7 @@ from __future__ import print_function
 import py
 from rpython.translator.translator import TranslationContext, graphof
 from rpython.translator.backendopt.all import backend_optimizations
+from rpython.rlib.objectmodel import iterkeys
 from rpython.translator.simplify import get_graph, transform_dead_op_vars
 from rpython.flowspace.model import Block, Constant, summary
 from rpython.conftest import option
@@ -505,7 +506,7 @@ class TestLLSpecializeListComprehension:
         # for now, this is not optimized as a list comp
         def main(n, m):
             d = {n: m, m: n}
-            lst = [i*17 for i in d.iterkeys()]
+            lst = [i*17 for i in iterkeys(d)]
             return len(lst) + lst[0] + lst[-1]
         interp, graph = self.specialize(main, [int, int])
         res = interp.eval_graph(graph, [8, 5])

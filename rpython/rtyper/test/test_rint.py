@@ -466,3 +466,21 @@ class TestRint(BaseRtypingTest):
         assert not self.interpret(fn, [1, 5, 2])
         assert not self.interpret(fn, [1, 2, 2])
         assert not self.interpret(fn, [1, 1, 1])
+
+    def test_inplace_floordiv(self):
+        def fn(x, y):
+            x //= y
+            return x
+        assert self.interpret(fn, [7, 2]) == 3
+        assert self.interpret(fn, [-7, 2]) == -4
+        assert self.interpret(fn, [7, -2]) == -4
+        assert self.interpret(fn, [-7, -2]) == 3
+
+        def fn_zer(x, y):
+            try:
+                x //= y
+                return x
+            except ZeroDivisionError:
+                return 84
+        assert self.interpret(fn_zer, [4, 0]) == 84
+

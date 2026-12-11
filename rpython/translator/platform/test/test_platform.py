@@ -1,6 +1,7 @@
 
 import py, sys, ctypes, os
 from rpython.tool.udir import udir
+from rpython.tool.twothree import bytes2str
 from rpython.translator.platform import CompilationError, Platform
 from rpython.translator.platform import host
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
@@ -66,7 +67,7 @@ class TestPlatform(object):
             executable = self.platform.compile([cfile], ExternalCompilationInfo())
         except CompilationError as e:
             filename = cfile.dirpath().join(cfile.purebasename + '.errors')
-            assert filename.read('r') == e.err
+            assert bytes2str(filename.read('rb')) == e.err
         else:
             py.test.fail("Did not raise")
 
@@ -112,7 +113,7 @@ class TestPlatform(object):
 
     def test_environment_inheritance(self):
         # make sure that environment is inherited
-        cmd = 'import os; print os.environ["_SOME_VARIABLE_%d"]'
+        cmd = 'import os; print(os.environ["_SOME_VARIABLE_%d"])'
         env = {'_SOME_VARIABLE_1':'xyz'}
         env['PATH'] = os.environ['PATH']
         res = self.platform.execute(sys.executable, ['-c', cmd % 1],

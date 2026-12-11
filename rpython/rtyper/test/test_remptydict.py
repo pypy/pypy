@@ -1,4 +1,5 @@
 import py
+from rpython.rlib.objectmodel import iterkeys, itervalues, iteritems
 from rpython.rtyper.test.tool import BaseRtypingTest
 
 class TestRemptydict(BaseRtypingTest):
@@ -19,10 +20,10 @@ class TestRemptydict(BaseRtypingTest):
             d = {}
             for x in []:                n += x
             for y in d:                 n += y
-            for z in d.iterkeys():      n += z
-            for s in d.itervalues():    n += s
-            for t, u in d.items():      n += t * u
-            for t, u in d.iteritems():  n += t * u
+            for z in iterkeys(d):      n += z
+            for s in itervalues(d):    n += s
+            for t, u in d.items():     n += t * u
+            for t, u in iteritems(d):  n += t * u
             return n
         res = self.interpret(f, [])
         assert res == 0

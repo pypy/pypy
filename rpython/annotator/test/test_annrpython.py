@@ -20,6 +20,7 @@ from rpython.flowspace.model import *
 from rpython.rlib.rarithmetic import r_uint, base_int, r_longlong, r_ulonglong
 from rpython.rlib.rarithmetic import r_singlefloat
 from rpython.rlib import objectmodel
+from rpython.rlib.objectmodel import iterkeys, itervalues, iteritems
 from rpython.flowspace.flowcontext import FlowingError
 from rpython.flowspace.operation import op
 
@@ -2149,7 +2150,7 @@ class TestAnnotateTestCase:
 
     def test_iterator_union(self):
         def it(d):
-            return d.iteritems()
+            return iteritems(d)
         d0 = {1:2}
         def f():
             it(d0)
@@ -2161,7 +2162,7 @@ class TestAnnotateTestCase:
 
     def test_iteritems_str0(self):
         def it(d):
-            return d.iteritems()
+            return iteritems(d)
         def f():
             d0 = {'1a': '2a', '3': '4'}
             for item in it(d0):
@@ -2174,7 +2175,7 @@ class TestAnnotateTestCase:
 
     def test_iteritems_unicode0(self):
         def it(d):
-            return d.iteritems()
+            return iteritems(d)
         def f():
             d0 = {u'1a': u'2a', u'3': u'4'}
             for item in it(d0):
@@ -2496,10 +2497,10 @@ class TestAnnotateTestCase:
             d = {}
             for x in []:                n += x
             for y in d:                 n += y
-            for z in d.iterkeys():      n += z
-            for s in d.itervalues():    n += s
-            for t, u in d.items():      n += t * u
-            for t, u in d.iteritems():  n += t * u
+            for z in iterkeys(d):      n += z
+            for s in itervalues(d):    n += s
+            for t, u in d.items():     n += t * u
+            for t, u in iteritems(d):  n += t * u
             return n
 
         a = self.RPythonAnnotator()
@@ -4386,9 +4387,9 @@ class TestAnnotateTestCase:
         def f(x):
             d = { 1 : "a", 2 : "b" }
             if x < 10:
-                return d.iterkeys()
+                return iterkeys(d)
             else:
-                return d.itervalues()
+                return itervalues(d)
         a = self.RPythonAnnotator()
 
         with py.test.raises(UnionError) as exc:
@@ -4816,6 +4817,41 @@ class TestAnnotateTestCase:
         s = ann.build_types(f, [])
         assert s.is_constant()
         assert s.const == 3
+
+    def test_inplace_floordiv(self):
+        def f(x, y):
+            x //= y
+            return x
+        ann = self.RPythonAnnotator()
+        s = ann.build_types(f, [int, int])
+        assert isinstance(s, annmodel.SomeInteger)
+        assert not s.nonneg
+
+        def g(x, y):
+            assert x >= 0
+            assert y > 0
+            x //= y
+            return x
+        ann = self.RPythonAnnotator()
+        s = ann.build_types(g, [int, int])
+        assert isinstance(s, annmodel.SomeInteger)
+        assert s.nonneg
+
+    def test_py2_named_ops(self):
+        from rpython.tool.pairtype import pair
+        ann = self.RPythonAnnotator()
+        with ann.bookkeeper.at_position(None):
+            s_obj = annmodel.SomeInteger()
+            assert isinstance(getattr(s_obj, 'unicode')(), annmodel.SomeUnicodeString)
+            assert getattr(s_obj, 'long')() is annmodel.s_ImpossibleValue
+            s_a = annmodel.SomeInteger()
+            s_a.const = 2
+            s_b = annmodel.SomeInteger()
+            s_b.const = 5
+            s_res = getattr(pair(s_a, s_b), 'cmp')()
+            assert s_res.is_constant() and s_res.const == -1
+            s_res2 = getattr(pair(annmodel.SomeInteger(), annmodel.SomeInteger()), 'cmp')()
+            assert isinstance(s_res2, annmodel.SomeInteger) and not s_res2.is_constant()
 
 
 def g(n):

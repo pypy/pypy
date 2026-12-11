@@ -12,7 +12,7 @@ from rpython.annotator.dictdef import DictKey, DictValue
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rtyper.lltypesystem import rdict
 from rpython.rtyper.test.tool import BaseRtypingTest
-from rpython.rlib.objectmodel import r_dict
+from rpython.rlib.objectmodel import r_dict, iterkeys, itervalues, iteritems
 from rpython.rlib.rarithmetic import r_int, r_uint, r_longlong, r_ulonglong
 
 import py
@@ -191,11 +191,11 @@ class BaseTestRDict(BaseRtypingTest):
             d['hello'] = 6
             d['world'] = 7
             k1 = k2 = k3 = 1
-            for key in d.iterkeys():
+            for key in iterkeys(d):
                 k1 = k1 * d[key]
-            for value in d.itervalues():
+            for value in itervalues(d):
                 k2 = k2 * value
-            for key, value in d.iteritems():
+            for key, value in iteritems(d):
                 assert d[key] == value
                 k3 = k3 * value
             return k1 + k2 + k3
@@ -330,7 +330,7 @@ class BaseTestRDict(BaseRtypingTest):
             dic[A()] = 1
             dic[A()] = 2
             a = 0
-            for k in dic.iterkeys():
+            for k in iterkeys(dic):
                 a += isinstance(k, A)
             return a
         res = self.interpret(func, [])
@@ -366,7 +366,7 @@ class BaseTestRDict(BaseRtypingTest):
             dic[1] = A()
             dic[2] = A()
             a = 0
-            for v in dic.itervalues():
+            for v in itervalues(dic):
                 a += isinstance(v, A)
             return a
         res = self.interpret(func, [])
@@ -410,7 +410,7 @@ class BaseTestRDict(BaseRtypingTest):
             dic[B()] = A()
             b = 0
             a = 0
-            for k, v in dic.iteritems():
+            for k, v in iteritems(dic):
                 b += isinstance(k, B)
                 a += isinstance(v, A)
             return 3*b+a
@@ -680,7 +680,7 @@ class BaseTestRDict(BaseRtypingTest):
             d[6] = 2
             d[7] = 3
             try:
-                for key, value in d.iteritems():
+                for key, value in iteritems(d):
                     d[key^16] = value*2
             except RuntimeError:
                 pass
