@@ -26,10 +26,8 @@ def get_code(regexp, flags=0, allargs=False):
     try:
         sre_compile.compile(regexp, flags)
     except GotIt as e:
-        pass
-    else:
-        raise ValueError("did not reach _sre.compile()!")
-    if allargs:
-        return e.args
-    else:
-        return e.args[0]
+        if allargs:
+            return e.args
+        else:
+            return e.args[0]
+    raise ValueError("did not reach _sre.compile()!")

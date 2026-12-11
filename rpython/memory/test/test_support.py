@@ -90,7 +90,7 @@ class TestAddressStack(object):
         for i in range(2200):
             ll.append(addrs[i])
         ll.remove(addrs[-400])
-        expected = range(2200)
+        expected = list(range(2200))
         del expected[-400]
         expected.reverse()
         for i in expected:

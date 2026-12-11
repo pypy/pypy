@@ -1225,7 +1225,8 @@ if _WIN32:
 
 class cConfig:
     pass
-cConfig.__dict__.update(platform.configure(CConfig))
+for _k, _v in platform.configure(CConfig).items():
+    setattr(cConfig, _k, _v)
 
 sockaddr_ptr.TO.become(cConfig.sockaddr)
 addrinfo_ptr.TO.become(cConfig.addrinfo)

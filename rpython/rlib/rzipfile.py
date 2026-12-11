@@ -65,7 +65,7 @@ crc_32_tab = [
     0x5d681b02, 0x2a6f2b94, 0xb40bbe37, 0xc30c8ea1, 0x5a05df1b,
     0x2d02ef8d
 ]
-crc_32_tab = map(r_uint, crc_32_tab)
+crc_32_tab = list(map(r_uint, crc_32_tab))
 
 def crc32(s, crc=r_uint(0)):
     crc = ~crc & r_uint(0xffffffff)

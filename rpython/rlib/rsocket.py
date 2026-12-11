@@ -18,6 +18,7 @@ from rpython.rlib import rthread, rposix
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rtyper.lltypesystem.rffi import sizeof, offsetof
 from rpython.rtyper.extregistry import ExtRegistryEntry
+from rpython.tool.twothree import with_metaclass
 
 
 # Usage of @jit.dont_look_inside in this file is possibly temporary
@@ -80,18 +81,19 @@ def htonl(x):
 
 _FAMILIES = {}
 
-class Address(object):
+class _AddressMeta(type):
+    def __new__(cls, name, bases, dict):
+        family = dict.get('family')
+        A = type.__new__(cls, name, bases, dict)
+        if family is not None:
+            _FAMILIES[family] = A
+        return A
+
+class Address(with_metaclass(_AddressMeta, object)):
     """The base class for RPython-level objects representing addresses.
     Fields:  addr    - a _c.sockaddr_ptr (memory owned by the Address instance)
              addrlen - size used within 'addr'
     """
-    class __metaclass__(type):
-        def __new__(cls, name, bases, dict):
-            family = dict.get('family')
-            A = type.__new__(cls, name, bases, dict)
-            if family is not None:
-                _FAMILIES[family] = A
-            return A
 
     # default uninitialized value: NULL ptr
     addr_p = lltype.nullptr(_c.sockaddr_ptr.TO)
@@ -525,7 +527,7 @@ if HAS_AF_QIPCRTR:
 HAVE_SOCK_NONBLOCK = "SOCK_NONBLOCK" in constants
 HAVE_SOCK_CLOEXEC = "SOCK_CLOEXEC" in constants
 
-UNROLLING_FAMILIES = unrolling_iterable(_FAMILIES.items())
+UNROLLING_FAMILIES = unrolling_iterable(list(_FAMILIES.items()))
 _FAMILIES = None
 
 def instantiate_family(family):

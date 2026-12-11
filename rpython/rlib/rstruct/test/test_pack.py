@@ -6,6 +6,7 @@ import rpython.rlib.buffer as rbuffer
 from rpython.rlib.buffer import SubBuffer
 from rpython.rlib.mutbuffer import MutableStringBuffer
 from rpython.rlib import rawstorage
+from rpython.tool.twothree import bytes2str, str2bytes
 import struct
 
 class FakeFormatIter(object):
@@ -81,7 +82,8 @@ class PackSupport(object):
         return wbuf.finish()
 
     def check(self, fmt, value):
-        expected = struct.pack(self.fmt_prefix+fmt, value)
+        pack_value = str2bytes(value) if isinstance(value, str) else value
+        expected = bytes2str(struct.pack(self.fmt_prefix+fmt, pack_value))
         got = self.mypack(fmt, value)
         assert got == expected
 
@@ -105,7 +107,7 @@ class TestUseFastpath(PackSupport):
     def test_fastpath_taken(self):
         # we are using native endianess and slowpath is not allowed, so the
         # following MUST succeed
-        expected = struct.pack('i', 42)
+        expected = bytes2str(struct.pack('i', 42))
         assert self.mypack('i', 42) == expected
 
 class TestAllowFastPath(PackSupport):
@@ -150,8 +152,8 @@ class BaseTestPack(PackSupport):
 
     def test_float_overflow(self):
         if self.fmt_prefix == '@':
-            # native packing, no overflow
-            self.check('f', 10e100)
+            # native packing, no overflow (converts to +inf)
+            assert self.mypack('f', 10e100) == bytes2str(struct.pack('@f', float('inf')))
         else:
             # non-native packing, should raise
             pytest.raises(StructOverflowError, "self.mypack('f', 10e100)")
@@ -226,7 +228,7 @@ class TestUnaligned(PackSupport):
 
     def test_unaligned(self):
         # to force a non-aligned 'i'
-        expected = struct.pack('=BBi', 0xAB, 0xCD, 0x1234)
+        expected = bytes2str(struct.pack('=BBi', 0xAB, 0xCD, 0x1234))
         #
         wbuf = MutableStringBuffer(len(expected))
         wbuf.setitem(0, chr(0xAB))
@@ -238,7 +240,7 @@ class TestUnaligned(PackSupport):
 
     def test_subbuffer(self):
         # to force a non-aligned 'i'
-        expected = struct.pack('=BBi', 0xAB, 0xCD, 0x1234)
+        expected = bytes2str(struct.pack('=BBi', 0xAB, 0xCD, 0x1234))
         size = len(expected)
         #
         wbuf = MutableStringBuffer(size)

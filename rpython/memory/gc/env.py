@@ -2,6 +2,7 @@
 Utilities to get environ variables and platform-specific memory-related values.
 """
 import os, sys, platform
+from rpython.rlib import rposix
 from rpython.rlib.rarithmetic import r_uint
 from rpython.rlib.debug import debug_print, debug_start, debug_stop
 from rpython.rlib.rstring import assert_str0
@@ -73,7 +74,7 @@ def get_total_memory_linux(filename):
     try:
         fd = os.open(filename, os.O_RDONLY, 0o644)
         try:
-            buf = os.read(fd, 4096)
+            buf = rposix.read(fd, 4096)
         finally:
             os.close(fd)
     except OSError:
@@ -162,7 +163,7 @@ def get_L2cache_linux2_cpuinfo(filename="/proc/cpuinfo", label='cache size'):
         try:
             data = []
             while True:
-                buf = os.read(fd, 4096)
+                buf = rposix.read(fd, 4096)
                 if not buf:
                     break
                 data.append(buf)
@@ -222,7 +223,7 @@ def get_L2cache_linux2_cpuinfo_s390x(filename="/proc/cpuinfo", label='cache2'):
         try:
             data = []
             while True:
-                buf = os.read(fd, 4096)
+                buf = rposix.read(fd, 4096)
                 if not buf:
                     break
                 data.append(buf)
@@ -274,7 +275,7 @@ def get_L2cache_linux2_sparc():
             fd = os.open('/sys/devices/system/cpu/cpu' + assert_str0(str(cpu))
                          + '/l2_cache_size', os.O_RDONLY, 0o644)
             try:
-                line = os.read(fd, 4096)
+                line = rposix.read(fd, 4096)
             finally:
                 os.close(fd)
             end = len(line) - 1
@@ -310,7 +311,7 @@ def get_L2cache_linux2_system_cpu_index():
             try:
                 fd = os.open(cachedir + '/level', os.O_RDONLY, 0o644)
                 try:
-                    level = int(os.read(fd, 4096)[:-1])
+                    level = int(rposix.read(fd, 4096)[:-1])
                 finally:
                     os.close(fd)
             except OSError:
@@ -321,7 +322,7 @@ def get_L2cache_linux2_system_cpu_index():
             try:
                 fd = os.open(cachedir + '/size', os.O_RDONLY, 0o644)
                 try:
-                    data = os.read(fd, 4096)
+                    data = rposix.read(fd, 4096)
                 finally:
                     os.close(fd)
             except OSError:

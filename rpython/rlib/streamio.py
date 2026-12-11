@@ -332,7 +332,7 @@ class DiskFile(Stream):
         assert isinstance(n, int)
         while True:
             try:
-                return os.read(self.fd, n)
+                return rposix.read(self.fd, n)
             except OSError as e:
                 if e.errno != errno.EINTR:
                     raise
@@ -346,7 +346,7 @@ class DiskFile(Stream):
         result = StringBuilder()
         while True:
             try:
-                c = os.read(self.fd, 1)
+                c = rposix.read(self.fd, 1)
             except OSError as e:
                 if e.errno != errno.EINTR:
                     raise
@@ -364,7 +364,7 @@ class DiskFile(Stream):
     def write(self, data):
         while data:
             try:
-                n = os.write(self.fd, data)
+                n = rposix.write(self.fd, data)
             except OSError as e:
                 if e.errno != errno.EINTR:
                     raise

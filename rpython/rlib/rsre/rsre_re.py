@@ -7,7 +7,7 @@ They must be called with a *constant* pattern string.
 """
 import re, sys
 from rpython.rlib.rsre import rsre_core, rsre_char
-from rpython.rlib.rsre.rpy import get_code as _get_code
+from rpython.rlib.rsre.rpy import get_code as _get_code, sre_parse as _sre_parse
 from rpython.rlib.unicodedata import unicodedb
 from rpython.rlib.objectmodel import specialize, we_are_translated
 from rpython.rlib.objectmodel import not_rpython
@@ -108,7 +108,12 @@ class RSREPattern(object):
         filter = repl
         if not callable(repl) and "\\" in repl:
             # handle non-literal strings; hand it over to the template compiler
-            filter = re._subx(self, repl)
+            template = _sre_parse.parse_template(repl, self)
+            if not template[0] and len(template[1]) == 1:
+                filter = template[1][0]
+            else:
+                def filter(match, template=template):
+                    return _sre_parse.expand_template(template, match)
         start = 0
         sublist = []
         force_unicode = (isinstance(string, unicode_type) or
@@ -246,7 +251,8 @@ class RSREMatch(object):
         return d
 
     def expand(self, template):
-        return re._expand(self.re, self, template)
+        template = _sre_parse.parse_template(template, self.re)
+        return _sre_parse.expand_template(template, self)
 
     @property
     def regs(self):

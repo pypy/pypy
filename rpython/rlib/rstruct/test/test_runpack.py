@@ -4,6 +4,7 @@ from rpython.rlib.rstruct.runpack import runpack
 from rpython.rlib.rstruct import standardfmttable
 from rpython.rlib.rstruct.error import StructError
 from rpython.rlib.rarithmetic import LONG_BIT, long_typecode
+from rpython.tool.twothree import bytes2str, str2bytes
 import struct
 
 class TestRStruct(BaseRtypingTest):
@@ -18,7 +19,7 @@ class TestRStruct(BaseRtypingTest):
         assert self.interpret(fn, []) == result
 
     def test_unpack_2(self):
-        data = struct.pack('iiii', 0, 1, 2, 4)
+        data = bytes2str(struct.pack('iiii', 0, 1, 2, 4))
         def fn():
             a, b, c, d = runpack('iiii', data)
             return a * 1000 + b * 100 + c * 10 + d
@@ -45,7 +46,7 @@ class TestRStruct(BaseRtypingTest):
         assert self.ll_to_string(self.interpret(fn, [])) == 'hello||'
 
     def test_unpack_single(self):
-        data = struct.pack('i', 123)
+        data = bytes2str(struct.pack('i', 123))
         def fn():
             return runpack('i', data)
         assert fn() == 123
@@ -60,14 +61,14 @@ class TestRStruct(BaseRtypingTest):
     def test_unpack_double_big_endian(self):
         def fn():
             return runpack(">d", "testtest")
-        assert fn() == struct.unpack(">d", "testtest")[0]
-        assert self.interpret(fn, []) == struct.unpack(">d", "testtest")[0]
+        assert fn() == struct.unpack(">d", str2bytes("testtest"))[0]
+        assert self.interpret(fn, []) == struct.unpack(">d", str2bytes("testtest"))[0]
 
     def test_native_floats(self):
         """
         Check the 'd' and 'f' format characters on native packing.
         """
-        d_data = struct.pack("df", 12.34, 12.34)
+        d_data = bytes2str(struct.pack("df", 12.34, 12.34))
         def fn():
             d, f = runpack("@df", d_data)
             return d, f
@@ -119,7 +120,7 @@ class TestRStruct(BaseRtypingTest):
         assert unpack(">Q", '\x81BCDEFGH') == 0x8142434445464748
 
     def test_align(self):
-        data = struct.pack('BBhi', 1, 2, 3, 4)
+        data = bytes2str(struct.pack('BBhi', 1, 2, 3, 4))
         def fn():
             a, b, c, d = runpack('BBhi', data)
             return a + (b << 4) + (c << 8) + (d << 12)

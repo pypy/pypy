@@ -1565,7 +1565,7 @@ def make_unicode_escape_function(pass_printable=False, unicode_output=False,
 
     if unicode_output:
         STRING_BUILDER = UnicodeBuilder
-        STR = twothree.unicode_type
+        STR = twothree.unicode_type if twothree.PY2 else str
         CHR = UNICHR
     else:
         STRING_BUILDER = StringBuilder

@@ -196,7 +196,7 @@ def do_test_initialization(cls, default_value=w_nil, is_safe=True):
     s = l.strategy
     assert s.size(l) == size
     assert s.fetch(l,0) == default_value
-    assert s.fetch(l,size/2) == default_value
+    assert s.fetch(l, size // 2) == default_value
     assert s.fetch(l,size-1) == default_value
     py.test.raises(IndexError, s.fetch, l, size)
     py.test.raises(IndexError, s.fetch, l, size+1)
@@ -240,7 +240,7 @@ def do_test_store(cls, stored_value=W_Object(), is_safe=True, is_varsize=False):
         s.store(l, index, stored_value)
         assert s.fetch(l, index) == stored_value
     store_test(0)
-    store_test(size/2)
+    store_test(size // 2)
     store_test(size-1)
     if not is_varsize:
         py.test.raises(IndexError, s.store, l, size, stored_value)

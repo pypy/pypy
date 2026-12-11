@@ -10,9 +10,10 @@ from rpython.rlib import rzlib
 from rpython.rlib.rarithmetic import r_uint
 from rpython.rlib import clibffi # for side effect of testing lib_c_name on win32
 import zlib
+from rpython.tool.twothree import str2bytes, bytes2str
 
 expanded = 'some bytes which will be compressed'
-compressed = zlib.compress(expanded)
+compressed = bytes2str(zlib.compress(str2bytes(expanded)))
 
 
 def test_crc32():
@@ -134,13 +135,13 @@ def test_compression_lots_of_data():
     """
     Test compression of more data that fits in a single internal output buffer.
     """
-    expanded = repr(range(20000))
+    expanded = repr(list(range(20000)))
     stream = rzlib.deflateInit()
     bytes = rzlib.compress(stream, expanded, rzlib.Z_FINISH)
     rzlib.deflateEnd(stream)
     print(len(expanded), '=>', len(bytes))
     # Check that the data round-trips
-    assert zlib.decompress(bytes) == expanded
+    assert bytes2str(zlib.decompress(str2bytes(bytes))) == expanded
 
 
 def test_inflate_init_end():
@@ -171,8 +172,8 @@ def test_decompression_lots_of_data():
     """
     Test compression of more data that fits in a single internal output buffer.
     """
-    expanded = repr(range(20000))
-    compressed = zlib.compress(expanded)
+    expanded = repr(list(range(20000)))
+    compressed = bytes2str(zlib.compress(str2bytes(expanded)))
     print(len(compressed), '=>', len(expanded))
     stream = rzlib.inflateInit()
     bytes, finished, unused = rzlib.decompress(stream, compressed,
@@ -188,8 +189,8 @@ def test_decompression_truncated_input():
     Test that we can accept incomplete input when inflating, but also
     detect this situation when using Z_FINISH.
     """
-    expanded = repr(range(20000))
-    compressed = zlib.compress(expanded)
+    expanded = repr(list(range(20000)))
+    compressed = bytes2str(zlib.compress(str2bytes(expanded)))
     print(len(compressed), '=>', len(expanded))
     stream = rzlib.inflateInit()
     data, finished1, unused1 = rzlib.decompress(stream, compressed[:1000])
@@ -339,7 +340,7 @@ def test_cornercases():
     bytes = rzlib.compress(stream, "")
     bytes += rzlib.compress(stream, "")
     bytes += rzlib.compress(stream, "", rzlib.Z_FINISH)
-    assert zlib.decompress(bytes) == ""
+    assert bytes2str(zlib.decompress(str2bytes(bytes))) == ""
     rzlib.deflateEnd(stream)
 
     stream = rzlib.inflateInit()
@@ -391,15 +392,15 @@ def test_translate_and_large_input():
         # Check that the data round-trips.  f() compressed three times, so
         # peel off the two outer layers, then inflate the innermost one in
         # small bites to avoid allocating the whole multi-GB result at once.
-        inner = zlib.decompress(zlib.decompress(fc(a, 1)))
+        inner = zlib.decompress(zlib.decompress(str2bytes(fc(a, 1))))
         d = zlib.decompressobj()
         total = 0
         for pos in range(0, len(inner), 4096):
             data = d.decompress(inner[pos:pos + 4096])
-            assert data.count("s") == len(data)
+            assert data.count(b"s") == len(data)
             total += len(data)
         data = d.flush()
-        assert data.count("s") == len(data)
+        assert data.count(b"s") == len(data)
         total += len(data)
         assert total == a
 
@@ -408,7 +409,7 @@ def test_translate_and_large_input():
             count = a
             while count > 0:
                 count1 = min(count, 1024*1024)
-                start = function("s" * count1, start)
+                start = function(b"s" * count1, start)
                 count -= count1
             return start
         expected_adler32 = compute(zlib.adler32, 1) & (2**32-1)

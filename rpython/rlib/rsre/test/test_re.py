@@ -401,7 +401,7 @@ class TestRe:
         assert re.match(r"(\s)", " ").group(1) == " "
 
     def test_getlower(self):
-        import _sre
+        from rpython.rlib.rsre.rpy import _sre
         assert _sre.getlower(ord('A'), 0) == ord('a')
         assert _sre.getlower(ord('A'), re.LOCALE) == ord('a')
         assert _sre.getlower(ord('A'), re.UNICODE) == ord('a')
@@ -581,8 +581,8 @@ class TestRe:
 
     def test_bug_581080(self):
         iter = re.finditer(r"\s", "a b")
-        assert iter.next().span() == (1,2)
-        py.test.raises(StopIteration, iter.next)
+        assert next(iter).span() == (1,2)
+        py.test.raises(StopIteration, next, iter)
 
         if 0:    # XXX
             scanner = re.compile(r"\s").scanner("a b")
@@ -591,14 +591,14 @@ class TestRe:
 
     def test_bug_817234(self):
         iter = re.finditer(r".*", "asdf")
-        assert iter.next().span() == (0, 4)
-        assert iter.next().span() == (4, 4)
-        py.test.raises(StopIteration, iter.next)
+        assert next(iter).span() == (0, 4)
+        assert next(iter).span() == (4, 4)
+        py.test.raises(StopIteration, next, iter)
 
     def test_empty_array(self):
         # SF buf 1647541
         import array
-        for typecode in 'cbBuhHiIlLfd':
+        for typecode in ('cbBuhHiIlLfd' if twothree.PY2 else 'bBuhHiIlLfd'):
             a = array.array(typecode)
             assert re.compile("bla").match(a) == None
             assert re.compile("").match(a).groups() == ()

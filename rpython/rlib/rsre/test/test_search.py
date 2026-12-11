@@ -3,6 +3,7 @@ import re, py
 from rpython.rlib.rsre.test.test_match import get_code, get_code_and_re
 from rpython.rlib.rsre.test import support
 from rpython.rlib.rsre import rsre_core, rsre_utf8, rsre_char
+from rpython.tool.twothree import bytes2str
 
 def setup_module(mod):
     from rpython.rlib.unicodedata import unicodedb
@@ -372,7 +373,7 @@ class TestSearchUtf8(BaseTestSearch):
         code = get_code(pattern, re.UNICODE)
         reference = re.compile(pattern, re.UNICODE)
         for text in (u'xééééx', u'éé', u'xéx'):
-            encoded = text.encode('utf-8')
+            encoded = bytes2str(text.encode('utf-8'))
             positions = [len(text[:i].encode('utf-8'))
                          for i in range(len(text) + 1)]
             for start in range(len(text) + 1):
@@ -389,35 +390,35 @@ class TestSearchUtf8(BaseTestSearch):
 
     def test_search_min_width_unicode(self):
         code = get_code(u'.{2}', re.UNICODE)
-        assert self.search(code, u'\xe9'.encode('utf-8')) is None
-        text = u'\xe9\xe9'.encode('utf-8')
+        assert self.search(code, bytes2str(u'\xe9'.encode('utf-8'))) is None
+        text = bytes2str(u'\xe9\xe9'.encode('utf-8'))
         assert self.search(code, text).span() == (0, 4)
         assert self.search(code, text, 2) is None
 
     def test_groupref_unicode_bug(self):
         r = get_code(u"(üü+)\\1+$", re.UNICODE)     # match non-prime numbers of ü
-        assert not self.match(r, u"üü".encode("utf-8"))
-        assert not self.match(r, u"üüü".encode("utf-8"))
-        assert     self.match(r, u"üüüü".encode("utf-8"))
-        assert not self.match(r, u"üüüüü".encode("utf-8"))
-        assert     self.match(r, u"üüüüüü".encode("utf-8"))
-        assert not self.match(r, u"üüüüüüü".encode("utf-8"))
-        assert     self.match(r, u"üüüüüüüü".encode("utf-8"))
-        assert     self.match(r, u"üüüüüüüüü".encode("utf-8"))
+        assert not self.match(r, bytes2str(u"üü".encode("utf-8")))
+        assert not self.match(r, bytes2str(u"üüü".encode("utf-8")))
+        assert     self.match(r, bytes2str(u"üüüü".encode("utf-8")))
+        assert not self.match(r, bytes2str(u"üüüüü".encode("utf-8")))
+        assert     self.match(r, bytes2str(u"üüüüüü".encode("utf-8")))
+        assert not self.match(r, bytes2str(u"üüüüüüü".encode("utf-8")))
+        assert     self.match(r, bytes2str(u"üüüüüüüü".encode("utf-8")))
+        assert     self.match(r, bytes2str(u"üüüüüüüüü".encode("utf-8")))
 
     def test_literal_uni_ignore(self):
         from rpython.rlib.rsre import rsre_constants
         if rsre_constants.V37:
             py.test.skip("the py2 sre_compile in rpy/ does not emit the "
                          "*_UNI_IGNORE opcodes needed for >=3.7")
-        r = get_code(u"(?i)\u0135")
-        assert self.match(r, u'\u0134'.encode('utf-8'))
-        assert self.match(r, u'\u0134'.lower().encode('utf-8'))
+        r = get_code(u"(?i)\u0135", re.UNICODE)
+        assert self.match(r, bytes2str(u'\u0134'.encode('utf-8')))
+        assert self.match(r, bytes2str(u'\u0134'.lower().encode('utf-8')))
         assert not self.match(r, "a")
         assert not self.match(r, "A")
 
     def test_literal_uni_ignore_repeat_one(self):
-        r = get_code(u"(?i)ab*c")
+        r = get_code(u"(?i)ab*c", re.UNICODE)
         assert self.match(r, 'ac')
         assert self.match(r, 'abc')
         assert self.match(r, 'abbbbbc')
@@ -426,10 +427,10 @@ class TestSearchUtf8(BaseTestSearch):
         assert not self.match(r, 'c')
 
     def test_in_uni_ignore_repeat_one(self):
-        r = get_code(u"(?i)[^ab]*$")
-        assert self.match(r, u'zzstzc'.encode('utf-8'))
-        assert self.match(r, u'c'.encode('utf-8'))
-        assert self.match(r, u'üüü\u0134c'.encode('utf-8'))
+        r = get_code(u"(?i)[^ab]*$", re.UNICODE)
+        assert self.match(r, bytes2str(u'zzstzc'.encode('utf-8')))
+        assert self.match(r, bytes2str(u'c'.encode('utf-8')))
+        assert self.match(r, bytes2str(u'üüü\u0134c'.encode('utf-8')))
         assert not self.match(r, 'cccca')
         assert not self.match(r, 'bc')
         assert not self.match(r, 'b')

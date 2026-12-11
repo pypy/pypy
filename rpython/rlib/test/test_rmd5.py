@@ -1,5 +1,7 @@
+import binascii
 from hashlib import md5    # for comparison
 from rpython.rlib import rmd5
+from rpython.tool.twothree import str2bytes, bytes2str
 
 
 def test_digest_size():
@@ -31,7 +33,7 @@ def test_cases():
         d = rmd5.RMD5()
         d.update(input)
         assert d.hexdigest() == expected
-        assert d.digest() == expected.decode('hex')
+        assert d.digest() == bytes2str(binascii.unhexlify(expected))
 
 
 def test_more():
@@ -62,8 +64,8 @@ def test_more():
 
     for input in cases:
         d = rmd5.RMD5(input)
-        assert d.hexdigest() == md5(input).hexdigest()
-        assert d.digest() == md5(input).digest()
+        assert d.hexdigest() == md5(str2bytes(input)).hexdigest()
+        assert d.digest() == bytes2str(md5(str2bytes(input)).digest())
 
 
 def test_long():
@@ -77,8 +79,8 @@ def test_long():
 
     for input in cases:
         d = rmd5.RMD5(input)
-        assert d.hexdigest() == md5(input).hexdigest()
-        assert d.digest() == md5(input).digest()
+        assert d.hexdigest() == md5(str2bytes(input)).hexdigest()
+        assert d.digest() == bytes2str(md5(str2bytes(input)).digest())
 
 
 def test_updating_many_times():
@@ -88,8 +90,8 @@ def test_updating_many_times():
     d2 = md5()
     for i in range(300):
         d1.update(chr(i & 0xFF))
-        d2.update(chr(i & 0xFF))
-        assert d1.digest() == d2.digest()
+        d2.update(str2bytes(chr(i & 0xFF)))
+        assert d1.digest() == bytes2str(d2.digest())
 
 
 def test_copy():
@@ -122,7 +124,7 @@ def test_copy():
     prefix1 = 2**10 * 'a'
 
     m1 = md5()
-    m1.update(prefix1)
+    m1.update(str2bytes(prefix1))
 
     m2 = rmd5.RMD5()
     m2.update(prefix1)
@@ -130,7 +132,7 @@ def test_copy():
     # Update and compare...
     for message in cases:
         m1c = m1.copy()
-        m1c.update(message)
+        m1c.update(str2bytes(message))
         d1 = m1c.hexdigest()
 
         m2c = m2.copy()
@@ -147,6 +149,6 @@ def test_random():
         m1 = rmd5.RMD5()
         m1.update(input)
         m2 = md5()
-        m2.update(input)
+        m2.update(str2bytes(input))
         assert m2.hexdigest() == m1.hexdigest()
 

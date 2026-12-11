@@ -21,7 +21,7 @@ class TestPosix(BaseRtypingTest):
     def setup_method(self, meth):
         # prepare/restore the file before each test
         testfile = open(path, 'wb')
-        testfile.write('This is a test')
+        testfile.write(b'This is a test')
         testfile.close()
 
     def test_open(self):

@@ -4,7 +4,9 @@
 # Publication 180-1, Secure Hash Standard,  1995 April 17
 # http://www.itl.nist.gov/div897/pubs/fip180-1.htm
 
+import binascii
 from rpython.rlib import rsha
+from rpython.tool.twothree import str2bytes, bytes2str
 
 class TestSHA: 
     def check(self, data, digest):
@@ -13,7 +15,7 @@ class TestSHA:
         d = rsha.sha()
         d.update(data)
         computed = d.digest()
-        assert computed == digest.decode('hex')
+        assert computed == bytes2str(binascii.unhexlify(digest))
 
     def test_case_1(self):
         self.check("abc",
@@ -34,8 +36,8 @@ class TestSHA:
             d2 = d1.copy()
             d1.update("def" * repeat)
             d2.update("gh" * repeat)
-            assert d1.digest() == sha1("abc"*repeat+"def"*repeat).digest()
-            assert d2.digest() == sha1("abc"*repeat+"gh"*repeat).digest()
+            assert d1.digest() == bytes2str(sha1(str2bytes("abc"*repeat+"def"*repeat)).digest())
+            assert d2.digest() == bytes2str(sha1(str2bytes("abc"*repeat+"gh"*repeat)).digest())
 
     def test_random(self):
         import random
@@ -46,5 +48,5 @@ class TestSHA:
             m1 = rsha.RSHA()
             m1.update(input)
             m2 = sha1()
-            m2.update(input)
+            m2.update(str2bytes(input))
             assert m2.hexdigest() == m1.hexdigest()

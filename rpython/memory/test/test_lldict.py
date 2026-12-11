@@ -70,7 +70,7 @@ class TestLLAddressDict:
         assert lldict.alloc_count == 0
 
     def test_random(self):
-        for i in range(8) + range(8, 80, 10):
+        for i in list(range(8)) + list(range(8, 80, 10)):
             examples = {}
             lst = []
             for j in range(i):

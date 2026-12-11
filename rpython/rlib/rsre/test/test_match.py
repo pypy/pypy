@@ -174,8 +174,8 @@ class TestMatch:
     def test_flatten_marks(self):
         r = get_code(r"a(b)c((d)(e))+$")
         res = match(r, "abcdedede")
-        assert res.flatten_marks() == map(P, [0, 9, 1, 2, 7, 9, 7, 8, 8, 9])
-        assert res.flatten_marks() == map(P, [0, 9, 1, 2, 7, 9, 7, 8, 8, 9])
+        assert res.flatten_marks() == list(map(P, [0, 9, 1, 2, 7, 9, 7, 8, 8, 9]))
+        assert res.flatten_marks() == list(map(P, [0, 9, 1, 2, 7, 9, 7, 8, 8, 9]))
 
     def test_bug1(self):
         # REPEAT_ONE inside REPEAT

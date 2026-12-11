@@ -61,7 +61,7 @@ class Utf8MatchContext(AbstractMatchContext):
             return
         if position == len(self._utf8):
             return   # end of string is fine
-        assert not (0x80 <= self._utf8[position] < 0xC0)   # continuation byte
+        assert not (0x80 <= ord(self._utf8[position]) < 0xC0)   # continuation byte
 
     def maximum_distance(self, position_low, position_high):
         # may overestimate if there are non-ascii chars

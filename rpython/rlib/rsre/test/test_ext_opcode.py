@@ -8,6 +8,7 @@ import pytest
 from rpython.rlib.rsre import rsre_core, rsre_constants, rsre_utf8
 from rpython.rlib.rsre.rsre_char import MAXREPEAT
 from rpython.rlib.rsre.test.support import match, Position
+from rpython.tool.twothree import bytes2str
 
 # import OPCODE_XX as XX
 for name, value in rsre_constants.__dict__.items():
@@ -45,7 +46,7 @@ def test_repeat_one_utf8_minimum_and_backtracking(opcode):
     code = rsre_core.CompiledPattern(
         [opcode, 6, 2, 3, LITERAL, 0xe9, SUCCESS,
          LITERAL, 0xe9, SUCCESS], 0)
-    char = u'\xe9'.encode('utf-8')
+    char = bytes2str(u'\xe9'.encode('utf-8'))
     for count in range(5):
         result = rsre_utf8.utf8match(code, char * count)
         if count < 3 or (opcode == POSSESSIVE_REPEAT_ONE and count == 3):

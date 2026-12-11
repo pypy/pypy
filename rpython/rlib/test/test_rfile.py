@@ -514,7 +514,8 @@ class TestDirect:
                   196, 197, 198, 199, 200, 201, 202, 203, 204, 250]:
             s = ''.join([chr(32+(k&63)) for k in range(n)])
             with open(fname, 'wb') as f:
-                f.write(s)
+                from rpython.tool.twothree import str2bytes
+                f.write(str2bytes(s))
 
             f = rfile.create_file(fname, 'r')
             got = f.readline()

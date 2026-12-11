@@ -50,6 +50,9 @@ class TestUnicodeData(object):
         assert unicodedb_5_2_0.isxidstart(oc)
 
     def test_compare_functions(self):
+        if unicodedata.unidata_version != '5.2.0':
+            pytest.skip("host unicodedata is %s, not 5.2.0" %
+                        unicodedata.unidata_version)
         def getX(fun, code):
             try:
                 return getattr(unicodedb_5_2_0, fun)(code)
@@ -78,6 +81,9 @@ class TestUnicodeData(object):
                 assert unicodedata.east_asian_width(char) == unicodedb_5_2_0.east_asian_width(code)
 
     def test_compare_methods(self):
+        if unicodedata.unidata_version != '5.2.0':
+            pytest.skip("host unicodedata is %s, not 5.2.0" %
+                        unicodedata.unidata_version)
         for code in range(0x10000):
             char = twothree.unichr(code)
             assert char.isalnum() == unicodedb_5_2_0.isalnum(code)
@@ -154,8 +160,8 @@ class TestUnicodeData1100(object):
         assert unicodedb_11_0_0.tolower_full(ord('A')) == [ord('a')]
         # The German es-zed is special--the normal mapping is to SS.
         assert unicodedb_11_0_0.tolower_full(ord(u'\xdf')) == [0xdf]
-        assert unicodedb_11_0_0.toupper_full(ord(u'\xdf')) == map(ord, 'SS')
-        assert unicodedb_11_0_0.totitle_full(ord(u'\xdf')) == map(ord, 'Ss')
+        assert unicodedb_11_0_0.toupper_full(ord(u'\xdf')) == list(map(ord, 'SS'))
+        assert unicodedb_11_0_0.totitle_full(ord(u'\xdf')) == list(map(ord, 'Ss'))
 
     def test_islower(self):
         assert unicodedb_11_0_0.islower(0x2177)

@@ -42,7 +42,7 @@ from rpython.rlib import objectmodel
 from rpython.flowspace.model import Constant, const
 from rpython.flowspace.specialcase import register_flow_sc
 from rpython.rlib.objectmodel import specialize, not_rpython
-from rpython.tool.twothree import long_type, int_types
+from rpython.tool.twothree import long_type, int_types, bytes2str
 
 """
 Long-term target:
@@ -77,7 +77,7 @@ def _get_long_bit():
 # might go into its own module.
 def get_long_pattern(x):
     """get the bit pattern for a long, adjusted to pointer size"""
-    return struct.pack(long_typecode, x)
+    return bytes2str(struct.pack(long_typecode, x))
 
 # used in tests for ctypes and for genc and friends
 # to handle the win64 special case:
@@ -649,7 +649,11 @@ class r_singlefloat(object):
     def __init__(self, floatval):
         import struct
         # simulates the loss of precision
-        self._bytes = struct.pack("f", floatval)
+        try:
+            self._bytes = struct.pack("f", floatval)
+        except OverflowError:
+            self._bytes = struct.pack(
+                "f", float('-inf' if floatval < 0 else 'inf'))
 
     def __float__(self):
         import struct

@@ -141,38 +141,41 @@ def test_bug():
 
 def test_stress():
     import random
-    from rpython.tool.twothree import StringIO
+    from rpython.tool.twothree import BytesIO, str2bytes, bytes2str
     f = RStringIO()
-    expected = StringIO()
+    expected = BytesIO()
     for i in range(2000):
         r = random.random()
         if r < 0.15:
             p = random.randrange(-5000, 10000)
             if r < 0.05:
                 mode = 0
+                target = max(0, p)
             elif r < 0.1:
                 mode = 1
+                target = max(0, expected.tell() + p)
             else:
                 mode = 2
+                target = max(0, len(expected.getvalue()) + p)
             print('seek', p, mode)
             f.seek(p, mode)
-            expected.seek(p, mode)
+            expected.seek(target, 0)
         elif r < 0.6:
             buf = str(random.random())
             print('write %d bytes' % len(buf))
             f.write(buf)
-            expected.write(buf)
+            expected.write(str2bytes(buf))
         elif r < 0.92:
             n = random.randrange(0, 100)
             print('read %d bytes' % n)
             data1 = f.read(n)
-            data2 = expected.read(n)
+            data2 = bytes2str(expected.read(n))
             assert data1 == data2
         elif r < 0.97:
             print('check tell()')
             assert f.tell() == expected.tell()
         else:
             print('check getvalue()')
-            assert f.getvalue() == expected.getvalue()
-    assert f.getvalue() == expected.getvalue()
+            assert f.getvalue() == bytes2str(expected.getvalue())
+    assert f.getvalue() == bytes2str(expected.getvalue())
     assert f.tell() == expected.tell()
