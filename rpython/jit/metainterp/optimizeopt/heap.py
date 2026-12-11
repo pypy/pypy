@@ -10,7 +10,7 @@ from rpython.jit.metainterp.optimizeopt.intutils import IntBound
 from rpython.jit.metainterp.optimizeopt.shortpreamble import PreambleOp
 from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.jit.metainterp.resoperation import rop
-from rpython.rlib.objectmodel import we_are_translated
+from rpython.rlib.objectmodel import we_are_translated, iteritems, itervalues
 from rpython.jit.metainterp.optimizeopt import info
 
 MUST_ALIAS = 'm'
@@ -383,9 +383,9 @@ class OptHeap(Optimization):
         for descr, cf in items:
             if not descr.is_always_pure():
                 cf.invalidate(descr)
-        for descr, submap in self.cached_arrayitems.iteritems():
+        for descr, submap in iteritems(self.cached_arrayitems):
             if not descr.is_always_pure():
-                for index, cf in submap.const_indexes.iteritems():
+                for index, cf in iteritems(submap.const_indexes):
                     cf.invalidate(None)
         self.cached_dict_reads.clear()
 
@@ -581,13 +581,13 @@ class OptHeap(Optimization):
         submap = self.arrayitem_submap(arraydescr, create_if_nonexistant=False)
         if not submap:
             return
-        for idx, cf in submap.const_indexes.iteritems():
+        for idx, cf in iteritems(submap.const_indexes):
             if indexb is None or indexb.contains(idx):
                 cf.force_lazy_set(self, None, can_cache)
 
 
     def force_lazy_setarrayitem_submap(self, submap, can_cache=True):
-        for cf in submap.const_indexes.itervalues():
+        for cf in itervalues(submap.const_indexes):
             cf.force_lazy_set(self, None, can_cache)
         if not can_cache:
             submap.clear_varindex()
@@ -599,7 +599,7 @@ class OptHeap(Optimization):
             items.sort(key=str, reverse=True)
         for descr, cf in items:
             cf.force_lazy_set(self, descr)
-        for submap in self.cached_arrayitems.itervalues():
+        for submap in itervalues(self.cached_arrayitems):
             items = submap.const_indexes.items()
             if not we_are_translated():
                 # stability for tests
@@ -621,8 +621,8 @@ class OptHeap(Optimization):
                 pendingfields.append(op)
                 continue
             cf.force_lazy_set(self, descr)
-        for descr, submap in self.cached_arrayitems.iteritems():
-            for index, cf in submap.const_indexes.iteritems():
+        for descr, submap in iteritems(self.cached_arrayitems):
+            for index, cf in iteritems(submap.const_indexes):
                 op = cf._lazy_set
                 if op is None:
                     continue
@@ -826,7 +826,7 @@ class OptHeap(Optimization):
 
     def serialize_optheap(self, available_boxes):
         result_getfield = []
-        for descr, cf in self.cached_fields.iteritems():
+        for descr, cf in iteritems(self.cached_fields):
             if descr.get_descr_index() == -1:
                 continue # not reachable via metainterp_sd.all_descrs
             if cf._lazy_set:
@@ -847,10 +847,10 @@ class OptHeap(Optimization):
                 if box2.is_constant() or box2 in available_boxes:
                     result_getfield.append((box1, descr, box2))
         result_array = []
-        for descr, indexdict in self.cached_arrayitems.iteritems():
+        for descr, indexdict in iteritems(self.cached_arrayitems):
             if descr.get_descr_index() == -1:
                 continue # not reachable via metainterp_sd.all_descrs
-            for index, cf in indexdict.const_indexes.iteritems():
+            for index, cf in iteritems(indexdict.const_indexes):
                 if cf._lazy_set:
                     continue  # XXX safe default for now
                 for i, box1 in enumerate(cf.cached_structs):

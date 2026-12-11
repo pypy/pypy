@@ -7,7 +7,7 @@ from rpython.jit.metainterp.history import (
 from rpython.jit.metainterp.resoperation import rop
 from rpython.rlib import rarithmetic, rstack
 from rpython.rlib.objectmodel import (we_are_translated, specialize,
-        compute_unique_id)
+        compute_unique_id, iteritems)
 from rpython.rlib.debug import ll_assert, debug_print
 from rpython.rtyper import annlowlevel
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi, rstr
@@ -411,7 +411,7 @@ class ResumeDataVirtualAdder(VirtualVisitor):
         n = len(liveboxes_from_env) - num_virtuals
         liveboxes = [None] * n
         self.vfieldboxes = {}
-        for box, tagged in liveboxes_from_env.iteritems():
+        for box, tagged in iteritems(liveboxes_from_env):
             i, tagbits = untag(tagged)
             if tagbits == TAGBOX:
                 liveboxes[i] = box
@@ -464,7 +464,7 @@ class ResumeDataVirtualAdder(VirtualVisitor):
         # with the TAGVIRTUAL.  The following loop removes the UNASSIGNED
         # and UNASSIGNEDVIRTUAL entries, and replaces them with real
         # negative values.
-        for box, tagged in self.liveboxes.iteritems():
+        for box, tagged in iteritems(self.liveboxes):
             i, tagbits = untag(tagged)
             if tagbits == TAGBOX:
                 assert box not in self.liveboxes_from_env
@@ -492,7 +492,7 @@ class ResumeDataVirtualAdder(VirtualVisitor):
             virtuals = storage.rd_virtuals = [None] * length
             memo.nvirtuals += length
             memo.nvholes += length - len(vfieldboxes)
-            for virtualbox, fieldboxes in vfieldboxes.iteritems():
+            for virtualbox, fieldboxes in iteritems(vfieldboxes):
                 num, _ = untag(self.liveboxes[virtualbox])
                 info = getptrinfo(virtualbox)
                 assert info.is_virtual()

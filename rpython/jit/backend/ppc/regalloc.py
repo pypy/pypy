@@ -23,7 +23,7 @@ from rpython.jit.backend.llsupport.descr import unpack_arraydescr
 import rpython.jit.backend.ppc.register as r
 import rpython.jit.backend.ppc.condition as c
 from rpython.jit.backend.llsupport.gcmap import allocate_gcmap
-from rpython.rlib.objectmodel import we_are_translated
+from rpython.rlib.objectmodel import we_are_translated, iteritems
 from rpython.rlib.debug import debug_print
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.rlib import rgc
@@ -369,7 +369,7 @@ class Regalloc(BaseRegalloc, VectorRegalloc):
         frame_depth = self.fm.get_frame_depth()
         gcmap = allocate_gcmap(self.assembler, frame_depth,
                                r.JITFRAME_FIXED_SIZE)
-        for box, loc in self.rm.reg_bindings.iteritems():
+        for box, loc in iteritems(self.rm.reg_bindings):
             if loc in forbidden_regs:
                 continue
             if box.type == REF and self.rm.is_still_alive(box):

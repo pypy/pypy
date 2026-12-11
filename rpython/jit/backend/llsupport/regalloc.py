@@ -1,6 +1,6 @@
 import sys
 from rpython.jit.metainterp.history import Const, REF, JitCellToken
-from rpython.rlib.objectmodel import we_are_translated, specialize
+from rpython.rlib.objectmodel import we_are_translated, specialize, iteritems
 from rpython.jit.metainterp.resoperation import rop, AbstractResOpOrInputArg
 from rpython.jit.metainterp.optimizeopt.info import AbstractInfo
 from rpython.rtyper.lltypesystem import lltype
@@ -1061,7 +1061,7 @@ class LifetimeManager(object):
         else:
             if longevity:
                 # old interface for tests
-                for box, lifetime in longevity.iteritems():
+                for box, lifetime in iteritems(longevity):
                     self[box] = lifetime
         # dictionary maps register to FixedRegisterPositions
         self.fixed_register_use = {}

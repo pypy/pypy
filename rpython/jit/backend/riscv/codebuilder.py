@@ -9,7 +9,7 @@ from rpython.jit.backend.riscv.instruction_builder import (
 from rpython.jit.backend.riscv.instruction_util import (
     COND_BEQ, COND_BGE, COND_BGEU, COND_BLT, COND_BLTU, COND_BNE,
     check_imm_arg)
-from rpython.rlib.objectmodel import we_are_translated
+from rpython.rlib.objectmodel import we_are_translated, iteritems
 from rpython.rtyper.lltypesystem import rffi
 from rpython.tool.udir import udir
 
@@ -400,7 +400,7 @@ def _emit_pending_constants(self):
 
     for is_float, const_pool in [(True, float_const_pool),
                                  (False, int_const_pool)]:
-        for inst_pos, pair in const_pool.iteritems():
+        for inst_pos, pair in iteritems(const_pool):
             reg, const_value = pair
 
             # Emit the constant at the end.

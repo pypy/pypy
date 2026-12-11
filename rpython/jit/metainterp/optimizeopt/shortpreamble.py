@@ -1,6 +1,6 @@
 
 from collections import OrderedDict
-from rpython.rlib.objectmodel import we_are_translated
+from rpython.rlib.objectmodel import we_are_translated, iteritems
 from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.jit.metainterp.resoperation import ResOperation, OpHelpers,\
      rop, AbstractResOp, AbstractInputArg
@@ -266,7 +266,7 @@ class ShortBoxes(object):
         for shortop in self.potential_ops.values():
             self.add_op_to_short(shortop)
         #
-        for op, produced_op in self.produced_short_boxes.iteritems():
+        for op, produced_op in iteritems(self.produced_short_boxes):
             short_boxes.append(produced_op)
 
         for short_op in self.const_short_boxes:

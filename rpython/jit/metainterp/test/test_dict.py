@@ -2,6 +2,7 @@ import py
 from rpython.jit.metainterp.test.support import LLJitMixin
 from rpython.rlib.jit import JitDriver
 from rpython.rlib import objectmodel
+from rpython.rlib.objectmodel import iterkeys, itervalues, iteritems
 from collections import OrderedDict
 
 class DictTests:
@@ -66,17 +67,17 @@ class DictTests:
             assert res == expected
 
     def test_dict_iter(self):
-        for name, extract, expected in [('iterkeys', None, 60),
-                                        ('itervalues', None, 111),
-                                        ('iteritems', 0, 60),
-                                        ('iteritems', 1, 111),
-                                        ]:
+        for iterfunc, extract, expected in [(iterkeys, None, 60),
+                                            (itervalues, None, 111),
+                                            (iteritems, 0, 60),
+                                            (iteritems, 1, 111),
+                                            ]:
             myjitdriver = JitDriver(greens = [], reds = ['total', 'it'])
             def f(n):
                 dct = self.newdict()
                 dct[n] = 100
                 dct[50] = n + 1
-                it = getattr(dct, name)()
+                it = iterfunc(dct)
                 total = 0
                 while True:
                     myjitdriver.can_enter_jit(total=total, it=it)
@@ -429,7 +430,7 @@ class DictTests:
             d[1] = n
             d2 = self.newdict()
             d2[3] = n + 2
-            for key, value in d2.iteritems():
+            for key, value in iteritems(d2):
                 d[key] = value
             return d[3]
         res = self.interp_operations(fn, [0])

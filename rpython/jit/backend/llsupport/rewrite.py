@@ -1,5 +1,6 @@
 from rpython.rlib import rgc
-from rpython.rlib.objectmodel import we_are_translated, always_inline, newlist_hint
+from rpython.rlib.objectmodel import (we_are_translated, always_inline,
+                                      newlist_hint, iteritems)
 from rpython.rlib.rarithmetic import ovfcheck, highest_bit
 from rpython.rtyper.lltypesystem import llmemory, lltype, rstr
 from rpython.rtyper.annlowlevel import cast_instance_to_gcref
@@ -758,9 +759,9 @@ class GcRewriterAssembler(object):
         self._setarrayitems_occurred.clear()
         #
         # Then write the NULL-pointer-writing ops that are still pending
-        for v, d in self._delayed_zero_setfields.iteritems():
+        for v, d in iteritems(self._delayed_zero_setfields):
             v = self.get_box_replacement(v)
-            for ofs in d.iterkeys():
+            for ofs in d:
                 self.emit_gc_store_or_indexed(None, v, ConstInt(ofs), ConstInt(0),
                                               WORD, 1, 0)
         self._delayed_zero_setfields.clear()

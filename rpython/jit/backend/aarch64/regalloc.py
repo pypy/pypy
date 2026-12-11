@@ -12,6 +12,7 @@ from rpython.jit.metainterp.resoperation import rop
 from rpython.jit.backend.llsupport.regalloc import FrameManager, \
         RegisterManager, TempVar, compute_vars_longevity, BaseRegalloc, \
         get_scale
+from rpython.rlib.objectmodel import iteritems
 from rpython.rtyper.lltypesystem import lltype, rffi, rstr, llmemory
 from rpython.jit.backend.aarch64 import registers as r
 from rpython.jit.backend.aarch64.jump import remap_frame_layout_mixed
@@ -1090,7 +1091,7 @@ class Regalloc(BaseRegalloc):
         frame_depth = self.fm.get_frame_depth()
         gcmap = allocate_gcmap(self.assembler,
                         frame_depth, JITFRAME_FIXED_SIZE)
-        for box, loc in self.rm.reg_bindings.iteritems():
+        for box, loc in iteritems(self.rm.reg_bindings):
             if loc in forbidden_regs:
                 continue
             if box.type == REF and self.rm.is_still_alive(box):

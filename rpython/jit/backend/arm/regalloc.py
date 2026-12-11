@@ -2,6 +2,7 @@ from __future__ import print_function
 
 from rpython.rtyper.annlowlevel import cast_instance_to_gcref
 from rpython.rlib.debug import debug_print, debug_start, debug_stop
+from rpython.rlib.objectmodel import iteritems
 from rpython.jit.backend.llsupport.regalloc import FrameManager, \
         RegisterManager, TempVar, compute_vars_longevity, BaseRegalloc, \
         get_scale
@@ -369,7 +370,7 @@ class Regalloc(BaseRegalloc):
         frame_depth = self.fm.get_frame_depth()
         gcmap = allocate_gcmap(self.assembler,
                         frame_depth, JITFRAME_FIXED_SIZE)
-        for box, loc in self.rm.reg_bindings.iteritems():
+        for box, loc in iteritems(self.rm.reg_bindings):
             if loc in forbidden_regs:
                 continue
             if box.type == REF and self.rm.is_still_alive(box):
