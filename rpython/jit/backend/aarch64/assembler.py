@@ -35,6 +35,10 @@ from rpython.rlib import rgc, rmmap
 # entry per 4-byte LDR emitted since then, so the farthest entry stays
 # well inside +-1MB.
 LITERAL_POOL_FLUSH_DISTANCE = 256 * 1024
+# A guard reaches its recovery stub with B.cond, which has a +/-1MB range
+GUARD_STUB_FLUSH_DISTANCE = 512 * 1024
+# gc table load (2), STR, gen_load_int (4), STR, BL (5)
+MAX_GUARD_STUB_SIZE = 13 * 4
 
 
 class AssemblerARM64(ResOpAssembler):
@@ -247,6 +251,7 @@ class AssemblerARM64(ResOpAssembler):
         self.current_clt = looptoken.compiled_loop_token
         self.mc = InstrBuilder()
         self.pending_guards = []
+        self.guard_stubs_written = 0
         #assert self.datablockwrapper is None --- but obscure case
         # possible, e.g. getting MemoryError and continuing
         allblocks = self.get_asmmemmgr_blocks(looptoken)
@@ -255,6 +260,7 @@ class AssemblerARM64(ResOpAssembler):
         self.mc.datablockwrapper = self.datablockwrapper
         self.target_tokens_currently_compiling = {}
         self.frame_depth_to_patch = []
+        self.gc_table_far_patches = []
 
     def teardown(self):
         self.current_clt = None
@@ -999,6 +1005,7 @@ class AssemblerARM64(ResOpAssembler):
         self.push_gcmap(self.mc, gcmap=guardtok.gcmap)
         assert target
         self.mc.BL(target)
+        assert self.mc.currpos() - startpos <= MAX_GUARD_STUB_SIZE
         return startpos
 
     def push_gcmap(self, mc, gcmap, store=True):
@@ -1014,11 +1021,31 @@ class AssemblerARM64(ResOpAssembler):
         self.store_reg(mc, r.ip0, r.fp, ofs)
 
     def write_pending_failure_recoveries(self):
-        for tok in self.pending_guards:
+        guards = self.pending_guards
+        for i in range(self.guard_stubs_written, len(guards)):
             self._maybe_flush_literal_pool()
             #generate the exit stub and the encoded representation
-            tok.pos_recovery_stub = self.generate_quick_failure(tok)
+            guards[i].pos_recovery_stub = self.generate_quick_failure(guards[i])
+        self.guard_stubs_written = len(guards)
         self._flush_literal_pool()
+
+    def _maybe_write_guard_stubs(self):
+        # In long traces, write the stubs of the pending guards in the
+        # middle of the code, jumped over, before a guard gets out of range
+        guards = self.pending_guards
+        first = self.guard_stubs_written
+        if first == len(guards):
+            return
+        reach = (self.mc.currpos() - guards[first].offset +
+                 (len(guards) - first) * MAX_GUARD_STUB_SIZE +
+                 len(self.pending_literals) * 8)
+        if reach <= GUARD_STUB_FLUSH_DISTANCE:
+            return
+        jmp = self.mc.currpos()
+        self.mc.BRK()
+        self.write_pending_failure_recoveries()
+        pmc = OverwritingBuilder(self.mc, jmp, WORD)
+        pmc.B_ofs(self.mc.currpos() - jmp)
 
     def reserve_gcref_table(self, allgcrefs):
         gcref_table_size = len(allgcrefs) * WORD
@@ -1035,6 +1062,12 @@ class AssemblerARM64(ResOpAssembler):
     def patch_gcref_table(self, looptoken, rawstart):
         # the gc table is at the start of the machine code
         self.gc_table_addr = rawstart
+        for (pos, regnum, index) in self.gc_table_far_patches:
+            p_location = rawstart + pos
+            mc = InstrBuilder()
+            self.write_far_gc_table_load(mc, regnum, rawstart + index * WORD,
+                                         p_location)
+            mc.copy_to_raw_memory(p_location)
         tracer = self.cpu.gc_ll_descr.make_gcref_tracer(rawstart,
                                                         self._allgcrefs)
         gcreftracers = self.get_asmmemmgr_gcreftracers(looptoken)
@@ -1047,11 +1080,22 @@ class AssemblerARM64(ResOpAssembler):
             mc.gen_load_int(r.ip1.value, framedepth)
             mc.copy_to_raw_memory(ofs + rawstart)
 
+    def write_far_gc_table_load(self, mc, regnum, entry, p_location):
+        mc.ADRP_r_imm(regnum, (entry >> 12) - (p_location >> 12))
+        mc.LDR_ri(regnum, regnum, entry & 0xFFF)
+
     def load_from_gc_table(self, regnum, index):
         address_in_buffer = index * WORD   # at the start of the buffer
         p_location = self.mc.get_relative_pos(break_basic_block=False)
         offset = address_in_buffer - p_location
-        self.mc.LDR_r_literal(regnum, offset)
+        if -(1 << 20) <= offset < (1 << 20):
+            self.mc.LDR_r_literal(regnum, offset)
+        else:
+            # room for the ADRP + LDR that patch_gcref_table() writes
+            patch_pos = self.mc.currpos()
+            self.mc.NOP()
+            self.mc.NOP()
+            self.gc_table_far_patches.append((patch_pos, regnum, index))
 
     def materialize_loop(self, looptoken):
         assert not self.pending_literals
@@ -1195,6 +1239,7 @@ class AssemblerARM64(ResOpAssembler):
             i = regalloc.position()
             op = operations[i]
             self._maybe_flush_literal_pool()
+            self._maybe_write_guard_stubs()
             self.mc.mark_op(op)
             opnum = op.getopnum()
             if rop.has_no_side_effect(opnum) and op not in regalloc.longevity:

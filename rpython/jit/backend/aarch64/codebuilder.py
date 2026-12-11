@@ -247,6 +247,13 @@ class AbstractAarch64Builder(object):
         assert offset & 0x3 == 0
         self.write32((base << 24) | ((0x7ffff & (offset >> 2)) << 5) | rt)
 
+    def ADRP_r_imm(self, rd, pages):
+        # rd = (PC & ~0xFFF) + (pages << 12); reach is +/-4GB
+        base = 0b10000
+        assert -(1 << 20) <= pages < (1 << 20)
+        self.write32((1 << 31) | ((pages & 0x3) << 29) | (base << 24) |
+                     ((0x7ffff & (pages >> 2)) << 5) | rd)
+
     def ADD_rr(self, rd, rn, rm, s=0):
         base = 0b10001011000 | (s << 8)
         self.write32((base << 21) | (rm << 16) | (rn << 5) | (rd))
@@ -469,7 +476,7 @@ class AbstractAarch64Builder(object):
     def B_ofs(self, ofs):
         base = 0b000101
         assert ofs & 0x3 == 0
-        assert -(1 << (26 + 2)) <= ofs < 1<<(26 + 2)
+        assert -(1 << 27) <= ofs < 1 << 27
         if ofs < 0:
             ofs = (1 << 26) - (-ofs >> 2)
         else:
@@ -479,14 +486,14 @@ class AbstractAarch64Builder(object):
     def B_ofs_cond(self, ofs, cond):
         base = 0b01010100
         assert ofs & 0x3 == 0
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         assert imm > 0 # we seem not to need the - jump
         self.write32((base << 24) | (imm << 5) | cond)
 
     def CBNZ(self, rt, ofs):
         base = 0b10110101
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
@@ -494,14 +501,14 @@ class AbstractAarch64Builder(object):
     def CBNZ_w(self, rt, ofs):
         # checks the 'w' part of the register (32 bits)
         base = 0b00110101
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
 
     def CBZ(self, rt, ofs):
         base = 0b10110100
-        assert -1 << 21 <= ofs < 1 << 21
+        assert -1 << 20 <= ofs < 1 << 20
         imm = ofs >> 2
         imm &= (1 << 19) - 1
         self.write32((base << 24) | (imm << 5) | rt)
