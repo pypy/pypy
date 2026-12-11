@@ -25,7 +25,7 @@ K_WORK = 1001
 
 BUFSIZE = 4
 
-BUFSIZE_RANGE = range(BUFSIZE)
+BUFSIZE_RANGE = list(range(BUFSIZE))
 
 class Packet(object):
     def __init__(self,l,i,k):

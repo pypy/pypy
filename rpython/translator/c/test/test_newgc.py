@@ -1,7 +1,6 @@
 from __future__ import print_function
 
 import gc
-import inspect
 import os
 import sys
 import subprocess
@@ -21,6 +20,7 @@ from rpython.rlib.rstring import StringBuilder
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi
 from rpython.rtyper.lltypesystem.lloperation import llop
 from rpython.memory.test import snippet
+from rpython.tool.twothree import getargspec, bytes2str, str2bytes
 from rpython.tool.udir import udir
 from rpython.translator.interactive import Translation
 
@@ -60,7 +60,7 @@ class UsingFrameworkTest(object):
         exename = t.compile()
 
         def run(s, i, runner=subprocess.check_output):
-            data = runner([str(exename), str(s), str(i)])
+            data = bytes2str(runner([str(exename), str(s), str(i)]))
             data = data.strip()
             if data == 'MEMORY-ERROR':
                 raise MemoryError
@@ -83,14 +83,14 @@ class UsingFrameworkTest(object):
                     continue
             prefix, name = fullname.split('_', 1)
             definefunc = getattr(cls, fullname)
-            func = definefunc.im_func(cls)
+            func = getattr(definefunc, '__func__', definefunc)(cls)
             func.__name__ = 'f_' + name
             if prefix == 'definestr':
                 funcsstr.append(func)
                 funcs0.append(None)
                 funcs1.append(None)
             else:
-                numargs = len(inspect.getargspec(func)[0])
+                numargs = len(getargspec(func)[0])
                 funcsstr.append(None)
                 if numargs == 0:
                     funcs0.append(func)
@@ -281,7 +281,7 @@ class UsingFrameworkTest(object):
     def test_framework_using_lists(self):
         N = 1000
         res = self.run('framework_using_lists')
-        assert res == N * (N - 1) / 2
+        assert res == N * (N - 1) // 2
 
     def define_framework_static_roots(cls):
         class A(object):
@@ -1248,7 +1248,7 @@ class UsingFrameworkTest(object):
         data_z = f.read()
         f.close()
         import zlib
-        data = zlib.decompress(data_z)
+        data = bytes2str(zlib.decompress(data_z))
         assert data.startswith('member0')
         assert 'GcArray of * GcStruct S {' in data
 
@@ -1797,7 +1797,7 @@ class TestIncrementalMiniMarkGC(TestMiniMarkGC):
         res = self.run("random_pin")
         assert res == 28495
 
-    define_limited_memory_linux = TestMiniMarkGC.define_limited_memory.im_func
+    define_limited_memory_linux = getattr(TestMiniMarkGC.define_limited_memory, '__func__', TestMiniMarkGC.define_limited_memory)
 
     def test_limited_memory_linux(self):
         if not sys.platform.startswith('linux'):
@@ -1810,6 +1810,7 @@ class TestIncrementalMiniMarkGC(TestMiniMarkGC):
                      (ulimitv, ' '.join(args),)]
             popen = subprocess.Popen(args1, stderr=subprocess.PIPE)
             _, child_stderr = popen.communicate()
+            child_stderr = bytes2str(child_stderr)
             assert popen.wait() in (-6, 134)     # aborted
             # note: it seems that on some systems we get 134 and on
             # others we get -6.  Bash is supposed to translate the
@@ -1817,7 +1818,7 @@ class TestIncrementalMiniMarkGC(TestMiniMarkGC):
             # code 128+6, but I guess it may not always do so.
             assert ('out of memory:' in child_stderr or
                     'cannot allocate nursery' in child_stderr)
-            return '42'
+            return str2bytes('42')
         #
         for i in range(10):
             ulimitv = random.randrange(50000, 100000)

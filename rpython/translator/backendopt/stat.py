@@ -44,7 +44,7 @@ def get_statistics(graph, translator, save_per_graph_details=None, ignore_stack_
             try:
                 code = graph.func.__code__.co_code
             except AttributeError:
-                code = "None"
+                code = b"None"
             hash = md5(code).hexdigest()
             details.append((hash, graph.name, nblocks, nops, nmallocs))
         details.sort()

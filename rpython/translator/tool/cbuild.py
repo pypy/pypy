@@ -93,6 +93,9 @@ class ExternalCompilationInfo(object):
         for name in self._ATTRIBUTES:
             value = locals()[name]
             assert isinstance(value, (list, tuple))
+            if name in ('pre_include_bits', 'post_include_bits',
+                        'separate_module_sources'):
+                value = [str(x) for x in value]
             setattr(self, name, tuple(value))
         self.use_cpp_linker = use_cpp_linker
         self._platform = platform

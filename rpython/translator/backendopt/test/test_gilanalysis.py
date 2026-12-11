@@ -72,5 +72,5 @@ def test_no_release_gil_detect(gc="minimark"):
     
     t = rtype(entrypoint, [s_list_of_strings])
     f = py.test.raises(Exception, gilanalysis.analyze, t.graphs, t)
-    expected = "'no_release_gil' function can release the GIL: <function g at "
+    expected = "'no_release_gil' function can release the GIL: %r" % (g,)
     assert str(f.value).startswith(expected)

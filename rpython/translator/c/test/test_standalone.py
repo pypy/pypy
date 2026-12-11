@@ -238,7 +238,7 @@ class TestStandalone(StandaloneTestsVerified):
 
         t, cbuilder = self.compile(entry_point)
         data = cbuilder.cmdexec('hi there')
-        assert map(float, data.split()) == [0.0, 0.0]
+        assert list(map(float, data.split())) == [0.0, 0.0]
 
     def test_profopt(self):
         if sys.platform == 'win32':

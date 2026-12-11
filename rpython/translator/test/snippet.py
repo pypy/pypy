@@ -545,20 +545,20 @@ def flow_usertype_info(ob):
         return WithMoreInit(1, 2)
 
 def star_args0(*args):
-    return args[0] / 2
+    return args[0] // 2
 
 def call_star_args0(z):
     return star_args0(z)
 
 def star_args1(a, *args):
-    return a + args[0] / 2
+    return a + args[0] // 2
 
 def call_star_args1(z):
     return star_args1(z, 20)
 
 def star_args1def(a=4, *args):
     if args:
-        return a + args[0] / 2
+        return a + args[0] // 2
     else:
         return a*3
 

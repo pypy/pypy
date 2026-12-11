@@ -42,8 +42,8 @@ def test_struct():
     s = malloc(S)
     s.x = 42
     assert db.get(s).startswith('(&'+pfx)
-    assert db.containernodes.keys() == [s._obj]
-    assert db.structdefnodes.keys() == [S]
+    assert list(db.containernodes.keys()) == [s._obj]
+    assert list(db.structdefnodes.keys()) == [S]
 
 def test_inlined_struct():
     db = LowLevelDatabase()
@@ -52,7 +52,7 @@ def test_inlined_struct():
     s = malloc(S)
     s.x.y = 42
     assert db.get(s).startswith('(&'+pfx)
-    assert db.containernodes.keys() == [s._obj]
+    assert list(db.containernodes.keys()) == [s._obj]
     db.complete()
     assert len(db.structdefnodes) == 2
     assert S in db.structdefnodes
@@ -67,7 +67,7 @@ def test_complete():
     s.x = malloc(T)
     s.x.y = 42
     assert db.get(s).startswith('(&'+pfx)
-    assert db.containernodes.keys() == [s._obj]
+    assert list(db.containernodes.keys()) == [s._obj]
     db.complete()
     assert len(db.containernodes) == 2
     assert s._obj in db.containernodes

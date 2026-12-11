@@ -382,7 +382,7 @@ class TestInline(BaseRtypingTest):
         def f(i):
             a = A(117, i)
             return a.area()
-        eval_func = self.check_inline(A.__init__.im_func, f, [int])
+        eval_func = self.check_inline(getattr(A.__init__, '__func__', A.__init__), f, [int])
         result = eval_func([120])
         assert result == 30
 
@@ -542,7 +542,8 @@ class TestInline(BaseRtypingTest):
     def test_list_iteration(self):
         def f():
             tot = 0
-            for item in [1,2,3]:
+            lst = [1, 2, 3]
+            for item in lst:
                 tot += item
             return tot
 

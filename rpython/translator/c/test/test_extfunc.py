@@ -10,6 +10,8 @@ from rpython.translator.c.test.test_standalone import StandaloneTests
 posix = __import__(os.name)
 
 def test_time_clock():
+    if not hasattr(time, 'clock'):
+        py.test.skip("time.clock removed in Python 3.8+")
     def does_stuff():
         t1 = t2 = time.clock()
         while abs(t2 - t1) < 0.01:

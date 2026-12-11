@@ -68,7 +68,8 @@ def test_along_link():
             x = s1.x
         else:
             x = s2.x
-        return x+1
+        res = x + 1
+        return res
 
     graph, t = get_graph(fn, [int])
     assert summary(graph) == {'int_is_true': 1,

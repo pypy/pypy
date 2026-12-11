@@ -474,7 +474,7 @@ class TestTypedTestCase(object):
         for y in range(-5, 5):
             for x in range(-5, 5):
                 assert fn(x, y) == snippet.mul_func(x, y)
-        n = sys.maxsize / 4
+        n = sys.maxsize // 4
         assert fn(n, 3) == snippet.mul_func(n, 3)
         assert fn(n, 4) == snippet.mul_func(n, 4)
         fn(n, 5, expected_exception_name='OverflowError')
@@ -556,7 +556,7 @@ class TestTypedTestCase(object):
     def test_uint_arith(self):
         def fn(i):
             try:
-                return ~(i * (i + 1)) / (i - 1)
+                return ~(i * (i + 1)) // (i - 1)
             except ZeroDivisionError:
                 return r_uint(91872331)
         f = self.getcompiled(fn, [r_uint])

@@ -197,7 +197,7 @@ class ExceptionTransformer(object):
 
     def build_func(self, name, fn, inputtypes, rettype, **kwds):
         l2a = lltype_to_annotation
-        graph = self.mixlevelannotator.getgraph(fn, map(l2a, inputtypes), l2a(rettype))
+        graph = self.mixlevelannotator.getgraph(fn, [l2a(t) for t in inputtypes], l2a(rettype))
         return self.constant_func(name, inputtypes, rettype, graph,
                                   exception_policy="exc_helper", **kwds)
 

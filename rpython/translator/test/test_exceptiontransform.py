@@ -336,7 +336,7 @@ class TestExceptionTransform:
         def my_divide(a, b):
             if b == 0:
                 raise ZeroDivisionError
-            return a/b
+            return a // b
 
         @llhelper_error_value(-456)
         def _foo(a, b):

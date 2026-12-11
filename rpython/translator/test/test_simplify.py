@@ -204,9 +204,10 @@ def addone(x):
     return x + 1
 
 def test_huge_func():
-    g = None
+    ns = {}
     gstring = "def g(x):\n%s%s" % ("    x = x + 1\n" * 1000, "    return x\n")
-    exec(gstring)
+    exec(gstring, ns)
+    g = ns['g']
     assert g(1) == 1001
     # does not crash: previously join_blocks would barf on this
     graph, t = translate(g, [int])
@@ -515,7 +516,7 @@ class TestLLSpecializeListComprehension:
         assert res == 1 + 4 * 17 + 4 * 17
 
     def test_iterate_over_constant(self):
-        CONST = range(10)
+        CONST = list(range(10))
         def main(n):
             lst = [x*17 for x in CONST]
             return lst[5]

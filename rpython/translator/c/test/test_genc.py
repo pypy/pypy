@@ -458,10 +458,11 @@ def test_prebuilt_instance_with_dict():
     assert f() == 2
 
 def test_long_strings():
+    from rpython.tool.twothree import bytes2str
     s1 = 'hello'
     s2 = ''.join([chr(i) for i in range(256)])
     s3 = 'abcd'*17
-    s4 = open(__file__, 'rb').read(2049)
+    s4 = bytes2str(open(__file__, 'rb').read(2049))
     choices = [s1, s2, s3, s4]
     def f(i, j):
         return choices[i][j]
@@ -775,7 +776,7 @@ def test_generated_switch():
         elif op == 2:
             res = a * b
         elif op == 3:
-            res = a / b
+            res = a // b
         else:
             raise ValueError('unknown operation')
         return res

@@ -217,7 +217,7 @@ class TestTypedOptimizedRaisingOps:
     def test_int_floordiv_zer(self):
         def f(x):
             try:
-                y = 123 / x
+                y = 123 // x
             except:
                 y = 456
             return y

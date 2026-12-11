@@ -41,7 +41,7 @@ g = G()
 
 import sys
 
-from time import clock
+from time import time as clock
 
 __version__ = "1.1"
 
@@ -80,7 +80,7 @@ g.BoolGlob = FALSE
 g.Char1Glob = '\0'
 g.Char2Glob = '\0'
 g.Array1Glob = [0]*51
-g.Array2Glob = map(lambda x: x[:], [g.Array1Glob]*51)
+g.Array2Glob = [x[:] for x in [g.Array1Glob]*51]
 g.PtrGlb = None
 g.PtrGlbNext = None
 
@@ -141,7 +141,7 @@ def Proc0(loops=LOOPS):
                 EnumLoc = Proc6(Ident1)
             CharIndex = chr(ord(CharIndex)+1)
         IntLoc3 = IntLoc2 * IntLoc1
-        IntLoc2 = IntLoc3 / IntLoc1
+        IntLoc2 = IntLoc3 // IntLoc1
         IntLoc2 = 7 * (IntLoc3 - IntLoc2) - IntLoc1
         IntLoc1 = Proc2(IntLoc1)
         i += 1
@@ -276,8 +276,7 @@ def error(msg):
     sys.exit(100)
 
 def entrypoint(loops=None):
-    import string # just a little test
-    print(string.replace("import works", "s", "x"))
+    print("import works".replace("s", "x"))
     if loops is None:
         loops = LOOPS  # initialize early, for slow space
         nargs = len(sys.argv) - 1
@@ -289,7 +288,7 @@ def entrypoint(loops=None):
                 error("Invalid argument %r;" % sys.argv[1])
         else:
             if hasattr(sys, 'pypy_objspaceclass'):
-                loops = LOOPS / 2000 # XXX rough estimate, adjust
+                loops = LOOPS // 2000 # XXX rough estimate, adjust
     main(loops)
 
 if __name__ == '__main__':

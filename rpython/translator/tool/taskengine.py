@@ -98,7 +98,7 @@ class SimpleTaskEngine(object):
             for depending in self._depending_on(goal):
                 track(depending)
         track(goal)
-        return d.keys()
+        return list(d.keys())
 
     def _execute(self, goals, *args, **kwds):
         task_skip = kwds.get('task_skip', [])
