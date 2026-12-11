@@ -349,6 +349,16 @@ class channel(object):
         """
         return self._channel_action(msg, 1)
 
+    def __iter__(self):
+        return self
+
+    def next(self):
+        if self.closing and self.balance <= 0:
+            raise StopIteration
+        return self.receive()
+
+    __next__ = next
+
 
 class tasklet(coroutine):
     """

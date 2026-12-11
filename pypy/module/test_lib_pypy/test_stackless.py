@@ -5,7 +5,7 @@ These tests are supposed to run on the following platforms:
 3. pypy-c
 """
 from __future__ import absolute_import
-from py.test import skip
+from py.test import skip, raises
 try:
     import stackless
 except ImportError:
@@ -619,3 +619,109 @@ class Test_Stackless:
             stackless.schedule()
         stackless.tasklet(main)()
         stackless.run()
+
+    def test_channel_iter_empty_closed(self):
+        ch = stackless.channel()
+        assert iter(ch) is ch
+        ch.close()
+        assert ch.closed
+        assert list(ch) == []
+        raises(StopIteration, next, ch)
+        raises(StopIteration, ch.__next__)
+
+    def test_channel_iter_drain_closed(self):
+        ch = stackless.channel()
+        for val in [1, 2, 3]:
+            stackless.tasklet(ch.send)(val)
+        stackless.run()
+        assert ch.balance == 3
+        ch.close()
+        assert not ch.closed
+        assert list(ch) == [1, 2, 3]
+        assert ch.balance == 0
+        assert ch.closed
+        raises(StopIteration, next, ch)
+        stackless.run()
+
+    def test_channel_iter_reopen(self):
+        ch = stackless.channel()
+        ch.close()
+        raises(StopIteration, next, ch)
+        ch.open()
+        assert not ch.closing
+        stackless.tasklet(ch.send)('ok')
+        stackless.run()
+        assert ch.balance == 1
+        assert next(ch) == 'ok'
+        assert ch.balance == 0
+        stackless.run()
+
+    def test_channel_iter_stop_exception(self):
+        ch = stackless.channel()
+        res = []
+
+        def producer():
+            for i in range(5):
+                res.append(('s', i))
+                ch.send(i)
+            ch.send_exception(StopIteration, '')
+
+        def consumer():
+            for val in ch:
+                res.append(('r', val))
+
+        stackless.tasklet(producer)()
+        stackless.tasklet(consumer)()
+        stackless.run()
+        assert res == [
+            ('s', 0), ('r', 0),
+            ('s', 1), ('r', 1),
+            ('s', 2), ('r', 2),
+            ('s', 3), ('r', 3),
+            ('s', 4), ('r', 4),
+        ]
+        assert ch.balance == 0
+
+    def test_channel_iter_close_interleaved(self):
+        ch = stackless.channel()
+        ch.preference = 1
+        res = []
+
+        def producer():
+            for i in range(5):
+                res.append(('s', i))
+                ch.send(i)
+            ch.close()
+
+        def consumer():
+            for val in ch:
+                res.append(('r', val))
+
+        stackless.tasklet(producer)()
+        stackless.tasklet(consumer)()
+        stackless.run()
+        assert res == [
+            ('s', 0), ('s', 1), ('r', 0),
+            ('s', 2), ('r', 1),
+            ('s', 3), ('r', 2),
+            ('s', 4), ('r', 3),
+            ('r', 4),
+        ]
+        assert ch.closed
+        assert ch.balance == 0
+
+    def test_channel_iter_closed_waiting_receiver(self):
+        ch = stackless.channel()
+
+        def waiter():
+            ch.receive()
+
+        t = stackless.tasklet(waiter)()
+        stackless.run()
+        assert ch.balance == -1
+        ch.close()
+        assert not ch.closed
+        raises(StopIteration, next, ch)
+        raises(StopIteration, ch.__next__)
+        assert ch.balance == -1
+        t.kill()
