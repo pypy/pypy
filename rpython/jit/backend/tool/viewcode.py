@@ -9,7 +9,8 @@ Try:
 """
 from __future__ import print_function
 
-import new
+import binascii
+import types
 import operator
 import os
 import py
@@ -17,6 +18,8 @@ import re
 import sys
 import subprocess
 from bisect import bisect_left
+
+from rpython.tool.twothree import str2bytes, bytes2str
 
 # ____________________________________________________________
 # Some support code from Psyco.  There is more over there,
@@ -81,7 +84,7 @@ def machine_code_dump(data, originaddr, backend_name, label_list=None):
                '--adjust-vma=%(origin)d -D %(file)s')
     #
     f = open(tmpfile, 'wb')
-    f.write(data)
+    f.write(str2bytes(data))
     f.close()
     p = subprocess.Popen(objdump % {
         'command': cmd,
@@ -94,7 +97,7 @@ def machine_code_dump(data, originaddr, backend_name, label_list=None):
     assert not p.returncode, ('Encountered an error running objdump: %s' %
                               stderr)
     # drop some objdump cruft
-    lines = stdout.splitlines(True)[6:]     # drop some objdump cruft
+    lines = bytes2str(stdout).splitlines(True)[6:]     # drop some objdump cruft
     return format_code_dump_with_labels(originaddr, lines, label_list)
 
 def format_code_dump_with_labels(originaddr, lines, label_list):
@@ -103,7 +106,7 @@ def format_code_dump_with_labels(originaddr, lines, label_list):
         label_list = []
     originaddr = r_uint(originaddr)
     itlines = iter(lines)
-    yield itlines.next() # don't process the first line
+    yield next(itlines) # don't process the first line
     for lbl_start, lbl_name in label_list:
         for line in itlines:
             addr, _ = line.split(':', 1)
@@ -133,10 +136,10 @@ def load_symbols(filename):
     stdout, stderr = p.communicate()
     assert not p.returncode, ('Encountered an error running nm: %s' %
                               stderr)
-    for line in stdout.splitlines(True):
+    for line in bytes2str(stdout).splitlines(True):
         match = re_symbolentry.match(line)
         if match:
-            addr = long(match.group(1), 16)
+            addr = int(match.group(1), 16)
             name = match.group(2)
             if name.startswith('pypy_g_'):
                 name = '\xb7' + name[7:]
@@ -155,7 +158,7 @@ def lineaddresses(line):
         if not match:
             break
         i = match.end()
-        addr = long(match.group(1), 16)
+        addr = int(match.group(1), 16)
         result.append(addr)
     return result
 
@@ -215,7 +218,7 @@ class CodeRange(object):
             for i, line in enumerate(lines):
                 match = re_lineaddr.match(line)
                 if match:
-                    addr = long(match.group(1), 16)
+                    addr = int(match.group(1), 16)
                     logentry = logentries.get(addr)
                     if logentry:
                         lines[i] = '\n%s\n%s' % (logentry, lines[i])
@@ -264,12 +267,12 @@ class World(object):
                 assert pieces[2].startswith('+')
                 if len(pieces) == 3:
                     continue     # empty line
-                baseaddr = long(pieces[1][1:], 16)
+                baseaddr = int(pieces[1][1:], 16)
                 if baseaddr < 0:
                     baseaddr += (2 * sys.maxsize + 2)
                 offset = int(pieces[2][1:])
                 addr = baseaddr + offset
-                data = pieces[3].replace(':', '').decode('hex')
+                data = bytes2str(binascii.unhexlify(pieces[3].replace(':', '')))
                 coderange = CodeRange(self, addr, data)
                 i = bisect_left(self.ranges, coderange)
                 j = i
@@ -284,7 +287,7 @@ class World(object):
                 pieces = line.split(None, 3)
                 assert pieces[1].startswith('@')
                 assert pieces[2].startswith('+')
-                baseaddr = long(pieces[1][1:], 16)
+                baseaddr = int(pieces[1][1:], 16)
                 if baseaddr < 0:
                     baseaddr += (2 * sys.maxsize + 2)
                 offset = int(pieces[2][1:])
@@ -460,7 +463,7 @@ if __name__ == '__main__':
 
     # hack hack
     import rpython.tool
-    mod = new.module('rpython.tool.udir')
+    mod = types.ModuleType('rpython.tool.udir')
     mod.udir = udir
     sys.modules['rpython.tool.udir'] = mod
     rpython.tool.udir = mod

@@ -1384,7 +1384,8 @@ if not we_are_translated():
         total_count += 1
         methname = 'prepare_%s' % key
         if hasattr(Regalloc, methname):
-            func = getattr(Regalloc, methname).im_func
+            meth = getattr(Regalloc, methname)
+            func = getattr(meth, '__func__', meth)
             prepare_oplist[value] = func
             implemented_count += 1
         else:

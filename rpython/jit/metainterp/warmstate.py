@@ -1,6 +1,7 @@
 import sys
 import weakref
 
+from rpython.tool import twothree
 from rpython.jit.codewriter import support, longlong
 from rpython.jit.metainterp import resoperation, history, jitexc
 from rpython.jit.metainterp.support import ptr2int, int2adr
@@ -92,7 +93,7 @@ def wrap(cpu, value, inputarg_position_or_neg):
             return history.ConstFloat(value)
         else:
             return history.FloatFrontendOp(inputarg_position_or_neg, value)
-    elif isinstance(value, str) or isinstance(value, unicode):
+    elif isinstance(value, str) or isinstance(value, twothree.unicode_type):
         assert len(value) == 1     # must be a character
         value = ord(value)
     elif lltype.typeOf(value) is lltype.SingleFloat:

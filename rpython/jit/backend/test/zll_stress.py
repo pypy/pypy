@@ -17,7 +17,7 @@ if platform.machine().startswith('arm'):
         total_iterations = 100
 
 pieces = 4
-per_piece = total_iterations / pieces
+per_piece = total_iterations // pieces
 
 
 def do_test_stress(piece):

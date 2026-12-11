@@ -142,7 +142,7 @@ class BaseFrameworkTests(object):
                 continue
             definefunc = getattr(cls, fullname)
             _, name = fullname.split('_', 1)
-            beforefunc, loopfunc, afterfunc = definefunc.im_func(cls)
+            beforefunc, loopfunc, afterfunc = getattr(definefunc, '__func__', definefunc)(cls)
             if beforefunc is None:
                 def beforefunc(n, x):
                     return n, x, None, None, None, None, None, None, None, None, None, ''
@@ -280,7 +280,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
                 y = y.next
                 total += y.foo
             check(not y.next)
-            check(total == 101*102/2)
+            check(total == 101*102//2)
             n -= x.foo
             return (n, x) + args
         return None, f, None

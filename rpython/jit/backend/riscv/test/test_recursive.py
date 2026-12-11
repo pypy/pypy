@@ -13,7 +13,7 @@ class TestRecursive(JitRISCVMixin, RecursiveTests):
         assert len(codemaps) == 3
         # we want to create a map of differences, so unpacking the tracebacks
         # byte by byte
-        codemaps.sort(lambda a, b: cmp(a[1], b[1]))
+        codemaps.sort(key=lambda c: c[1])
         # biggest is the big loop, smallest is the bridge
         def get_ranges(c):
             ranges = []

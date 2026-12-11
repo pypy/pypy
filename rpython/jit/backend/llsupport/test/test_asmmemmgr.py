@@ -1,9 +1,11 @@
 from __future__ import print_function
 
+import binascii
 import random
 import pytest
 import sys
 
+from rpython.tool.twothree import str2bytes, bytes2str
 from rpython.jit.backend import detect_cpu
 from rpython.jit.backend.llsupport.asmmemmgr import AsmMemoryManager
 from rpython.jit.backend.llsupport.asmmemmgr import MachineDataBlockWrapper
@@ -294,7 +296,7 @@ def test_blockbuildermixin(translated=True):
         log = list(debug._log) 
     finally:
         debug._log = None
-    encoded = ''.join(writtencode).encode('hex').upper()
+    encoded = bytes2str(binascii.hexlify(str2bytes(''.join(writtencode)))).upper()
     ataddr = '@%x' % addr
     assert log == [('test-logname-section',
                     [('debug_print', 'SYS_EXECUTABLE', '??'),

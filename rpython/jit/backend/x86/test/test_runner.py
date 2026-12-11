@@ -1,4 +1,5 @@
 import py
+from rpython.tool import twothree
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi, rstr
 from rpython.jit.metainterp.history import ResOperation, TargetToken,\
      JitCellToken
@@ -63,7 +64,7 @@ class TestX86(LLtypeBackendTest):
         ofs = symbolic.get_field_token(rstr.UNICODE, 'chars', False)[0]
         u = rstr.mallocunicode(13)
         for i in range(13):
-            u.chars[i] = unichr(ord(u'a') + i)
+            u.chars[i] = twothree.unichr(ord(u'a') + i)
         b = InputArgRef(lltype.cast_opaque_ptr(llmemory.GCREF, u))
         r = self.execute_operation(rop.UNICODEGETITEM, [b, ConstInt(2)], 'int')
         assert r == ord(u'a') + 2
@@ -95,14 +96,14 @@ class TestX86(LLtypeBackendTest):
         res = self.execute_operation(rop.NEWSTR, [ConstInt(7)], 'ref')
         assert allocs[0] == 7 + ofs + WORD
         resbuf = self._resbuf(res)
-        assert resbuf[ofs/WORD] == 7
+        assert resbuf[ofs//WORD] == 7
 
         # ------------------------------------------------------------
 
         res = self.execute_operation(rop.NEWSTR, [InputArgInt(7)], 'ref')
         assert allocs[0] == 7 + ofs + WORD
         resbuf = self._resbuf(res)
-        assert resbuf[ofs/WORD] == 7
+        assert resbuf[ofs//WORD] == 7
 
         # ------------------------------------------------------------
 
@@ -114,7 +115,7 @@ class TestX86(LLtypeBackendTest):
                                          'ref', descr)
         assert allocs[0] == 10*WORD + ofs + WORD
         resbuf = self._resbuf(res)
-        assert resbuf[ofs/WORD] == 10
+        assert resbuf[ofs//WORD] == 10
 
         # ------------------------------------------------------------
 
@@ -122,7 +123,7 @@ class TestX86(LLtypeBackendTest):
                                          'ref', descr)
         assert allocs[0] == 10*WORD + ofs + WORD
         resbuf = self._resbuf(res)
-        assert resbuf[ofs/WORD] == 10
+        assert resbuf[ofs//WORD] == 10
 
     def test_stringitems(self):
         from rpython.rtyper.lltypesystem.rstr import STR
@@ -146,16 +147,16 @@ class TestX86(LLtypeBackendTest):
         res = self.execute_operation(rop.NEW_ARRAY, [ConstInt(10)],
                                      'ref', descr)
         resbuf = self._resbuf(res)
-        assert resbuf[ofs/WORD] == 10
+        assert resbuf[ofs//WORD] == 10
         self.execute_operation(rop.SETARRAYITEM_GC, [InputArgRef(res),
                                                      ConstInt(2), InputArgInt(38)],
                                'void', descr)
-        assert resbuf[itemsofs/WORD + 2] == 38
+        assert resbuf[itemsofs//WORD + 2] == 38
 
         self.execute_operation(rop.SETARRAYITEM_GC, [InputArgRef(res),
                                                      InputArgInt(3), InputArgInt(42)],
                                'void', descr)
-        assert resbuf[itemsofs/WORD + 3] == 42
+        assert resbuf[itemsofs//WORD + 3] == 42
 
         r = self.execute_operation(rop.GETARRAYITEM_GC_I, [InputArgRef(res), ConstInt(2)],
                                    'int', descr)

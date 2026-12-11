@@ -1128,7 +1128,7 @@ class Regalloc(BaseRegalloc):
         self.rm.force_allocate_reg(op, selected_reg=r.x10)
 
         # Emit code for `malloc_nursery_varsize`.
-        maxlength = (gc_ll_descr.max_size_of_young_obj - XLEN * 2) / itemsize
+        maxlength = (gc_ll_descr.max_size_of_young_obj - XLEN * 2) // itemsize
         self.assembler.malloc_cond_varsize(
             kind, gc_ll_descr.get_nursery_free_addr(),
             gc_ll_descr.get_nursery_top_addr(), length_loc, itemsize,
@@ -1407,13 +1407,16 @@ for key, value in rop.__dict__.items():
         continue
     method_name = 'prepare_op_%s' % key
     if hasattr(Regalloc, method_name):
-        func = getattr(Regalloc, method_name).im_func
+        meth = getattr(Regalloc, method_name)
+        func = getattr(meth, '__func__', meth)
         regalloc_operations[value] = func
     method_name = 'prepare_guard_op_%s' % key
     if hasattr(Regalloc, method_name):
-        func = getattr(Regalloc, method_name).im_func
+        meth = getattr(Regalloc, method_name)
+        func = getattr(meth, '__func__', meth)
         regalloc_guard_operations[value] = func
     method_name = 'prepare_comp_op_%s' % key
     if hasattr(Regalloc, method_name):
-        func = getattr(Regalloc, method_name).im_func
+        meth = getattr(Regalloc, method_name)
+        func = getattr(meth, '__func__', meth)
         regalloc_comp_operations[value] = func

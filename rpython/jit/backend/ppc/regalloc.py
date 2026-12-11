@@ -1072,5 +1072,6 @@ for key, value in rop.__dict__.items():
         continue
     methname = 'prepare_%s' % key
     if hasattr(Regalloc, methname):
-        func = getattr(Regalloc, methname).im_func
+        meth = getattr(Regalloc, methname)
+        func = getattr(meth, '__func__', meth)
         oplist[value] = func

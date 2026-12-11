@@ -48,6 +48,7 @@ like that.
 import sys
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT, maxint, is_valid_int, r_uint, intmask
 from rpython.rlib.objectmodel import we_are_translated, always_inline, specialize
+from rpython.tool.twothree import long_type, int_types
 from rpython.rtyper.lltypesystem import lltype
 from rpython.rtyper.lltypesystem.lloperation import llop
 from rpython.jit.metainterp.resoperation import rop, ResOperation
@@ -107,8 +108,8 @@ class IntBound(AbstractInfo):
 
         # check for unexpected overflows:
         if not we_are_translated():
-            assert type(upper) is not long or is_valid_int(upper)
-            assert type(lower) is not long or is_valid_int(lower)
+            assert type(upper) not in int_types or is_valid_int(upper)
+            assert type(lower) not in int_types or is_valid_int(lower)
 
         if do_shrinking:
             self.shrink()
@@ -1024,10 +1025,10 @@ class IntBound(AbstractInfo):
                 # this gives the bounds for 'int_py_div', so use the
                 # Python-style handling of negative numbers and not
                 # the C-style one
-                vals = (ovfcheck(self.upper / other.upper),
-                        ovfcheck(self.upper / other.lower),
-                        ovfcheck(self.lower / other.upper),
-                        ovfcheck(self.lower / other.lower))
+                vals = (ovfcheck(self.upper // other.upper),
+                        ovfcheck(self.upper // other.lower),
+                        ovfcheck(self.lower // other.upper),
+                        ovfcheck(self.lower // other.lower))
                 return IntBound(min4(vals), max4(vals))
             except OverflowError:
                 pass
@@ -1320,7 +1321,8 @@ class IntBound(AbstractInfo):
         assert not isinstance(value, IntBound)
 
         if not we_are_translated():
-            assert not isinstance(value, long)
+            assert (not isinstance(value, long_type) or
+                    type(value) is int and is_valid_int(value))
         if not isinstance(value, int):
             if (self.lower == MININT and self.upper == MAXINT):
                 return True # workaround for address as int
@@ -1427,9 +1429,9 @@ class IntBound(AbstractInfo):
         return info
 
     def widen_update(self):
-        if self.lower < MININT / 2:
+        if self.lower < MININT // 2:
             self.lower = MININT
-        if self.upper > MAXINT / 2:
+        if self.upper > MAXINT // 2:
             self.upper = MAXINT
         self.tvalue, self.tmask = TNUM_UNKNOWN
         self.shrink()

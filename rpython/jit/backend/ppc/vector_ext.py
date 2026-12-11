@@ -97,10 +97,10 @@ class VectorAssembler(object):
     def setup_once_vector(self):
         if IS_BIG_ENDIAN:
             # 2x 64 bit signed integer(1) BE
-            data = (b'\x00' * 7 + b'\x01') * 2
+            data = ('\x00' * 7 + '\x01') * 2
         else:
             # 2x 64 bit signed integer(1) LE
-            data = (b'\x01' + b'\x00' * 7) * 2
+            data = ('\x01' + '\x00' * 7) * 2
         datablockwrapper = MachineDataBlockWrapper(self.cpu.asmmemmgr, [])
         mem = datablockwrapper.malloc_aligned(len(data), alignment=16)
         datablockwrapper.done()

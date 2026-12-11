@@ -390,9 +390,10 @@ def _make_execute_list():
             # parameters.
             name = 'bhimpl_' + key.lower()
             if hasattr(BlackholeInterpreter, name):
+                meth = getattr(BlackholeInterpreter, name)
                 func = make_execute_function(
                     key.lower(),
-                    getattr(BlackholeInterpreter, name).im_func)
+                    getattr(meth, '__func__', meth))
                 if func is not None:
                     execute[value] = func
                     continue

@@ -6,6 +6,7 @@ import sys
 import py
 import pytest
 
+from rpython.tool import twothree
 from rpython.rlib import rgc
 from rpython.jit.codewriter.policy import StopAtXPolicy
 from rpython.jit.metainterp import history
@@ -46,10 +47,10 @@ class BasicTests:
         def f(a, b):
             a = r_uint(a)
             b = r_uint(b)
-            return a/b
+            return a // b
 
         res = self.interp_operations(f, [-4, 3])
-        assert res == long(r_uint(-4)) // 3
+        assert res == int(r_uint(-4)) // 3
 
     def test_direct_call(self):
         def g(n):
@@ -370,7 +371,7 @@ class BasicTests:
                 y -= 1
             return res
         wr_loops = []
-        old_init = history.TreeLoop.__init__.im_func
+        old_init = getattr(history.TreeLoop.__init__, '__func__', history.TreeLoop.__init__)
         try:
             def track_init(self, name):
                 old_init(self, name)
@@ -408,7 +409,7 @@ class BasicTests:
 
     def test_unicode(self):
         def f(n):
-            bytecode = u'adlfkj' + unichr(n)
+            bytecode = u'adlfkj' + twothree.unichr(n)
             if n < len(bytecode):
                 return bytecode[n]
             else:
@@ -1795,7 +1796,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(x=x, y=y, l=l)
                 l[0] = y.v
                 lc = l[0]
-                y.v = g(y.v) - y.v/y.v + lc/l[0] - 1
+                y.v = g(y.v) - y.v//y.v + lc//l[0] - 1
             return y.v
         res = self.meta_interp(f, [20], listops=True)
         self.check_resops(getarrayitem_gc_i=0, getfield_gc_i=1)
@@ -2380,7 +2381,7 @@ class BasicTests:
                 myjitdriver.can_enter_jit(sa=sa, i=i, n=n, a=a, node=node)
                 myjitdriver.jit_merge_point(sa=sa, i=i, n=n, a=a, node=node)
                 sa += node.val1 + node.val2
-                if i < n/2:
+                if i < n//2:
                     node.val1 = a
                     node.val2 = a
                 else:
@@ -2400,7 +2401,7 @@ class BasicTests:
                 myjitdriver.can_enter_jit(sa=sa, i=i, n=n, a=a, node=node)
                 myjitdriver.jit_merge_point(sa=sa, i=i, n=n, a=a, node=node)
                 sa += node[0] + node[1]
-                if i < n/2:
+                if i < n//2:
                     node[0] = a
                     node[1] = a
                 else:
@@ -2420,7 +2421,7 @@ class BasicTests:
                 myjitdriver.can_enter_jit(sa=sa, i=i, n=n, a=a, b=b, node=node)
                 myjitdriver.jit_merge_point(sa=sa, i=i, n=n, a=a, b=b, node=node)
                 sa += node[0] + node[b]
-                if i < n/2:
+                if i < n//2:
                     node[0] = a
                     node[b] = a
                 else:
@@ -2444,7 +2445,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(sa=sa, i=i, n=n, a=a, node=node)
                 if node.val1 > 0:
                     sa += 1
-                if i > n/2:
+                if i > n//2:
                     node.val1 = -a
                 i += 1
             return sa
@@ -2464,7 +2465,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(sa=sa, i=i, n=n, a=a, node=node)
                 if node.val1 == 7:
                     sa += 1
-                if i > n/2:
+                if i > n//2:
                     node.val1 = -7
                 i += 1
             return sa
@@ -2487,7 +2488,7 @@ class BasicTests:
             n = sa = 0
             while n < 10:
                 myjitdriver.jit_merge_point(a=a, b=b, n=n, sa=sa)
-                if 0 < a < promote(sys.maxsize/2): pass
+                if 0 < a < promote(sys.maxsize//2): pass
                 if 0 < b < 100: pass
                 sa += (((((a << b) << b) << b) >> b) >> b) >> b
                 n += 1
@@ -2532,7 +2533,7 @@ class BasicTests:
             n = sa = 0
             while n < 10:
                 myjitdriver.jit_merge_point(a=a, b=b, n=n, sa=sa)
-                if -promote(sys.maxsize/2) < a < 0: pass
+                if -promote(sys.maxsize//2) < a < 0: pass
                 if 0 < b < 100: pass
                 sa += (((((a << b) << b) << b) >> b) >> b) >> b
                 n += 1
@@ -2717,7 +2718,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a, b=b)
                 sa += a
                 sa *= b
-                if i > n/2:
+                if i > n//2:
                     a = b
                 i += 1
             return sa
@@ -2737,7 +2738,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a, b=b, node=node)
                 sa += node.a
                 sa *= node.b
-                if i > n/2:
+                if i > n//2:
                     node = A(b, b)
                 else:
                     node = A(a, b)
@@ -2759,7 +2760,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a, b=b, node=node)
                 sa += node.a
                 sa *= node.b
-                if i > n/2:
+                if i > n//2:
                     node = A(a, b)
                 else:
                     node = A(b, b)
@@ -2781,7 +2782,7 @@ class BasicTests:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, node=node)
                 sa += node.a
                 sa *= node.b
-                if i > n/2:
+                if i > n//2:
                     node = A(node.b, node.b)
                 else:
                     node = A(node.b, node.a)
@@ -2836,7 +2837,7 @@ class BasicTests:
             sa = i = 0
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa)
-                if i > n/2:
+                if i > n//2:
                     sa += 1
                 else:
                     sa += 2
@@ -2852,7 +2853,7 @@ class BasicTests:
             sa = i = 0
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa)
-                if i > n/2:
+                if i > n//2:
                     sa += 1
                 else:
                     sa += 2
@@ -2873,7 +2874,7 @@ class BasicTests:
             node = A(n)
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, node=node)
-                if i > n/2:
+                if i > n//2:
                     sa += 1
                 else:
                     sa += 2
@@ -2891,7 +2892,7 @@ class BasicTests:
             sa = i = a = 0
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a)
-                a = i/4
+                a = i//4
                 a = hint(a, promote=True)
                 sa += a
                 i += 1
@@ -2912,7 +2913,7 @@ class BasicTests:
             sa = i = a = 0
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a)
-                a = i/4
+                a = i//4
                 a = hint(a, promote=True)
                 sa += a
                 i += 1
@@ -2996,7 +2997,7 @@ class BasicTests:
             node[1] = n
             while i < n:
                 myjitdriver.jit_merge_point(n=n, i=i, sa=sa, a=a, node=node)
-                a = i/4
+                a = i//4
                 a = hint(a, promote=True)
                 if i&1 == 0:
                     sa += node[i%3]
@@ -3251,9 +3252,9 @@ class BasicTests:
             a = [0, 1, 2, 3, 4]
             while i < n:
                 myjitdriver.jit_merge_point(sa=sa, n=n, a=a, i=i)
-                if i < n / 2:
+                if i < n // 2:
                     sa += a[4]
-                elif i == n / 2:
+                elif i == n // 2:
                     a.pop()
                 i += 1
         res = self.meta_interp(f, [32])
@@ -3548,9 +3549,9 @@ class BaseLLtypeTests(BasicTests):
             a[4] = 7
             while i < n:
                 myjitdriver.jit_merge_point(sa=sa, n=n, a=a, i=i)
-                if i < n/2:
+                if i < n//2:
                     sa += a[4]
-                if i == n/2:
+                if i == n//2:
                     a = lltype.malloc(TP, 3)
                 i += 1
             return sa
@@ -3568,11 +3569,11 @@ class BaseLLtypeTests(BasicTests):
             a[4] = 7
             while i < n:
                 myjitdriver.jit_merge_point(sa=sa, n=n, a=a, i=i)
-                if i < n/2:
+                if i < n//2:
                     sa += a[4]
-                elif i > n/2:
+                elif i > n//2:
                     sa += a[2]
-                if i == n/2:
+                if i == n//2:
                     a = lltype.malloc(TP, 3)
                     a[2] = 42
                 i += 1
@@ -3591,11 +3592,11 @@ class BaseLLtypeTests(BasicTests):
             a[2] = 7
             while i < n:
                 myjitdriver.jit_merge_point(sa=sa, n=n, a=a, i=i)
-                if i < n/2:
+                if i < n//2:
                     sa += a[2]
-                elif i > n/2:
+                elif i > n//2:
                     sa += a[3]
-                if i == n/2:
+                if i == n//2:
                     a = lltype.malloc(TP, 7)
                     a[3] = 10
                     a[2] = 42
@@ -3620,9 +3621,9 @@ class BaseLLtypeTests(BasicTests):
             a.a[4] = 7
             while i < n:
                 myjitdriver.jit_merge_point(sa=sa, n=n, a=a, i=i)
-                if i < n/2:
+                if i < n//2:
                     sa += a.a[4]
-                if i == n/2:
+                if i == n//2:
                     a = a2
                 i += 1
             return sa
@@ -3757,7 +3758,7 @@ class BaseLLtypeTests(BasicTests):
         @look_inside_iff(lambda arg, n: isvirtual(arg))
         def f(arg, n):
             if n == 100:
-                for i in xrange(n):
+                for i in range(n):
                     n += i
             return arg.x
         class A(object):
@@ -3901,7 +3902,7 @@ class BaseLLtypeTests(BasicTests):
         def f(n, x):
             while n > 0:
                 myjitdriver.jit_merge_point(n=n, x=x)
-                z = 0 / x
+                z = 0 // x
                 a1 = A("key")
                 a2 = A("\x00")
                 n -= [a1, a2][z].v is not a2.v
@@ -4330,7 +4331,7 @@ class BaseLLtypeTests(BasicTests):
             yield n+3
         def f(n):
             gen = g(n)
-            return gen.next() * gen.next() * gen.next()
+            return next(gen) * next(gen) * next(gen)
         res = self.interp_operations(f, [10])
         assert res == 11 * 12 * 13
         self.check_operations_history(int_add=3, int_mul=2)
@@ -4584,63 +4585,63 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
 
     def test_cmp_fastpaths(self):
         class Z: pass
-        def make_int(cmp):
+        def make_int(cmpname):
             def f(x):
-                if cmp == 'eq':
+                if cmpname == 'eq':
                     return x == x and x == x
-                if cmp == 'ne':
+                if cmpname == 'ne':
                     return x != x or x != x
-                if cmp == 'lt':
+                if cmpname == 'lt':
                     return x < x or x != x
-                if cmp == 'le':
+                if cmpname == 'le':
                     return x <= x and x <= x
-                if cmp == 'gt':
+                if cmpname == 'gt':
                     return x > x or x > x
-                if cmp == 'ge':
+                if cmpname == 'ge':
                     return x >= x and x >= x
                 assert 0
             return f
 
-        def make_str(cmp):
+        def make_str(cmpname):
             def f(x):
                 x = str(x)
-                if cmp == 'eq':
+                if cmpname == 'eq':
                     return x is x or x is x
-                if cmp == 'ne':
+                if cmpname == 'ne':
                     return x is not x and x is not x
                 assert 0
             return f
 
-        def make_object(cmp):
+        def make_object(cmpname):
             def f(x):
                 y = Z()
                 y.x = x
                 x = y
-                if cmp == 'eq':
+                if cmpname == 'eq':
                     return x is x
-                if cmp == 'ne':
+                if cmpname == 'ne':
                     return x is not x
                 assert 0
             return f
 
-        for cmp in 'eq ne lt le gt ge'.split():
-            f = make_int(cmp)
+        for cmpname in 'eq ne lt le gt ge'.split():
+            f = make_int(cmpname)
             res = self.interp_operations(f, [42])
             assert res == f(42)
-            opname = "int_%s" % cmp
+            opname = "int_%s" % cmpname
             self.check_operations_history(**{opname: 0})
 
-        for cmp in 'eq ne'.split():
-            f = make_str(cmp)
+        for cmpname in 'eq ne'.split():
+            f = make_str(cmpname)
             res = self.interp_operations(f, [42])
             assert res == f(42)
-            opname = "ptr_%s" % cmp
+            opname = "ptr_%s" % cmpname
             self.check_operations_history(**{opname: 0})
 
-            f = make_object(cmp)
+            f = make_object(cmpname)
             res = self.interp_operations(f, [42])
             assert res == f(42)
-            opname = "instance_ptr_%s" % cmp
+            opname = "instance_ptr_%s" % cmpname
             self.check_operations_history(**{opname: 0})
 
     def test_compile_framework_9(self):

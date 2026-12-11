@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 import random, os
 try:
     import cffi
@@ -29,7 +30,7 @@ def test_insert_search_remove():
     my_head = ffi.new("skipnode_t *")
     assert lib.skiplist_search(my_head, 0) == my_head
     #
-    keys = random.sample(xrange(2, 10**9), 50000)
+    keys = random.sample(twothree.xrange(2, 10**9), 50000)
     nodes = {}
     for key in keys:
         node = lib.skiplist_malloc(4)

@@ -983,7 +983,7 @@ class Regalloc(BaseRegalloc):
         self.rm.possibly_free_var(length_box)
         #
         itemsize = op.getarg(1).getint()
-        maxlength = (gc_ll_descr.max_size_of_young_obj - WORD * 2) / itemsize
+        maxlength = (gc_ll_descr.max_size_of_young_obj - WORD * 2) // itemsize
         self.assembler.malloc_cond_varsize(
             op.getarg(0).getint(),
             gc_ll_descr.get_nursery_free_addr(),
@@ -1198,5 +1198,6 @@ for key, value in rop.__dict__.items():
         continue
     methname = 'prepare_op_%s' % key
     if hasattr(Regalloc, methname):
-        func = getattr(Regalloc, methname).im_func
+        meth = getattr(Regalloc, methname)
+        func = getattr(meth, '__func__', meth)
         operations[value] = func

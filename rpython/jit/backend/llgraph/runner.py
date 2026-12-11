@@ -1,4 +1,5 @@
 import py, weakref
+from rpython.tool import twothree
 from rpython.jit.backend import model
 from rpython.jit.backend.llgraph import support
 from rpython.jit.backend.llsupport import symbolic
@@ -856,7 +857,7 @@ class LLGraphCPU(model.AbstractCPU):
         return ord(string._obj.container.chars.getitem(index))
 
     def bh_unicodesetitem(self, string, index, newvalue):
-        string._obj.container.chars.setitem(index, unichr(newvalue))
+        string._obj.container.chars.setitem(index, twothree.unichr(newvalue))
 
     def bh_copyunicodecontent(self, src, dst, srcstart, dststart, length):
         src = lltype.cast_opaque_ptr(lltype.Ptr(rstr.UNICODE), src)
@@ -1633,7 +1634,7 @@ def _setup():
         execute.__name__ = 'execute_' + opname
         return execute
 
-    for k, v in rop.__dict__.iteritems():
+    for k, v in rop.__dict__.items():
         if not k.startswith("_"):
             fname = 'execute_' + k.lower()
             if not hasattr(LLFrame, fname):

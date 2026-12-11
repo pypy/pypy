@@ -415,7 +415,7 @@ class ExceptionTests:
     def test_div_ovf(self):
         def f(x, y):
             try:
-                return ovfcheck(x/y)
+                return ovfcheck(x//y)
             except OverflowError:
                 return 42
 

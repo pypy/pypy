@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+from rpython.tool import twothree
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi, rstr
 from rpython.rtyper import rclass
 from rpython.rtyper.lltypesystem.lloperation import llop
@@ -801,7 +802,7 @@ class AbstractLLCPU(AbstractCPU):
 
     def bh_unicodesetitem(self, string, index, newvalue):
         u = lltype.cast_opaque_ptr(lltype.Ptr(rstr.UNICODE), string)
-        u.chars[index] = unichr(newvalue)
+        u.chars[index] = twothree.unichr(newvalue)
 
     def bh_copystrcontent(self, src, dst, srcstart, dststart, length):
         src = lltype.cast_opaque_ptr(lltype.Ptr(rstr.STR), src)

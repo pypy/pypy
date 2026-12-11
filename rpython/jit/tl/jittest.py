@@ -10,10 +10,10 @@ from rpython import conftest
 from rpython.rtyper.llinterp import LLInterpreter
 from rpython.rtyper.annlowlevel import llstr
 from rpython.jit.metainterp import warmspot
-from rpython.tool import runsubprocess
+from rpython.tool import runsubprocess, twothree
 
 os.environ['PYPY_DONT_RUN_SUBPROCESS'] = '1'
-reload(runsubprocess)
+twothree.reload(runsubprocess)
 
 
 #ARGS = ["--jit", "threshold=100000,trace_eagerness=100000",

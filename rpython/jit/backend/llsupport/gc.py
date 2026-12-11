@@ -227,7 +227,7 @@ class GcLLDescr_boehm(GcLLDescription):
             res = self.malloc_fn_ptr(totalsize)
             if res:
                 arrayptr = rffi.cast(rffi.CArrayPtr(lltype.Signed), res)
-                arrayptr[ofs_length/WORD] = num_elem
+                arrayptr[ofs_length//WORD] = num_elem
             return res
         self.generate_function('malloc_array', malloc_array,
                                [lltype.Signed] * 4)
@@ -286,11 +286,12 @@ class WriteBarrierDescr(AbstractDescr):
         # if convenient for the backend, we compute the info about
         # the flag as (byte-offset, single-byte-flag).
         import struct
-        value = struct.pack(lltype.SignedFmt, flag_word)
+        from rpython.tool.twothree import bytes2str, str2bytes
+        value = bytes2str(struct.pack(lltype.SignedFmt, flag_word))
         assert value.count('\x00') == len(value) - 1    # only one byte is != 0
         i = 0
         while value[i] == '\x00': i += 1
-        return (i, struct.unpack('b', value[i])[0])
+        return (i, struct.unpack('b', str2bytes(value[i]))[0])
 
     def get_write_barrier_fn(self, cpu):
         llop1 = self.llop1
@@ -603,10 +604,11 @@ class GcLLDescr_framework(GcLLDescription):
     def _setup_guard_is_object(self):
         from rpython.memory.gctypelayout import GCData, T_IS_RPYTHON_INSTANCE
         import struct
+        from rpython.tool.twothree import bytes2str
         infobits_offset, _ = symbolic.get_field_token(GCData.TYPE_INFO,
                                                       'infobits', True)
         # compute the offset to the actual *byte*, and the byte mask
-        mask = struct.pack("l", T_IS_RPYTHON_INSTANCE)
+        mask = bytes2str(struct.pack("l", T_IS_RPYTHON_INSTANCE))
         assert mask.count('\x00') == len(mask) - 1
         infobits_offset_plus = 0
         while mask.startswith('\x00'):

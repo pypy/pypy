@@ -235,7 +235,8 @@ class BlackholeInterpBuilder(object):
         # it means that either the implementation is missing, or that it
         # should not appear here at all but instead be transformed away
         # by codewriter/jtransform.py.
-        unboundmethod = getattr(BlackholeInterpreter, 'bhimpl_' + name).im_func
+        meth = getattr(BlackholeInterpreter, 'bhimpl_' + name)
+        unboundmethod = getattr(meth, '__func__', meth)
         verbose = self.verbose
         argtypes = unrolling_iterable(unboundmethod.argtypes)
         resulttype = unboundmethod.resulttype
@@ -1582,20 +1583,20 @@ class BlackholeInterpreter(object):
     def bhimpl_newunicode(cpu, length):
         return cpu.bh_newunicode(length)
     @arguments("cpu", "r", returns="i")
-    def bhimpl_unicodelen(cpu, unicode):
-        return cpu.bh_unicodelen(unicode)
+    def bhimpl_unicodelen(cpu, u):
+        return cpu.bh_unicodelen(u)
     @arguments("cpu", "r", "i", returns="i")
-    def bhimpl_unicodegetitem(cpu, unicode, index):
-        return cpu.bh_unicodegetitem(unicode, index)
+    def bhimpl_unicodegetitem(cpu, u, index):
+        return cpu.bh_unicodegetitem(u, index)
     @arguments("cpu", "r", "i", "i")
-    def bhimpl_unicodesetitem(cpu, unicode, index, newchr):
-        cpu.bh_unicodesetitem(unicode, index, newchr)
+    def bhimpl_unicodesetitem(cpu, u, index, newchr):
+        cpu.bh_unicodesetitem(u, index, newchr)
     @arguments("cpu", "r", "r", "i", "i", "i")
     def bhimpl_copyunicodecontent(cpu, src, dst, srcstart, dststart, length):
         cpu.bh_copyunicodecontent(src, dst, srcstart, dststart, length)
     @arguments("cpu", "r", returns="i")
-    def bhimpl_unicodehash(cpu, unicode):
-        return cpu.bh_unicodehash(unicode)
+    def bhimpl_unicodehash(cpu, u):
+        return cpu.bh_unicodehash(u)
 
     @arguments("i", "i")
     def bhimpl_rvmprof_code(leaving, unique_id):

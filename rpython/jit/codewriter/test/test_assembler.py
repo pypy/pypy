@@ -1,5 +1,6 @@
 import pytest
 import py, struct, sys
+from rpython.tool import twothree
 from rpython.jit.codewriter.assembler import Assembler, AssemblerError
 from rpython.jit.codewriter.flatten import SSARepr, Label, TLabel, Register
 from rpython.jit.codewriter.flatten import ListOfKind, IndirectCallTargets
@@ -96,7 +97,7 @@ def test_assemble_cast_consts():
     f = lltype.functionptr(F, 'f')
     ssarepr.insns = [
         ('int_return', Constant('X', lltype.Char)),
-        ('int_return', Constant(unichr(0x1234), lltype.UniChar)),
+        ('int_return', Constant(twothree.unichr(0x1234), lltype.UniChar)),
         ('int_return', Constant(f, lltype.Ptr(F))),
         ('ref_return', Constant(s, lltype.Ptr(S))),
         ('ref_return', Constant(np, lltype.Ptr(S))),
@@ -189,7 +190,7 @@ def test_assemble_descr():
     ssarepr.insns = [('foobar', d) for d in descrs[::-1]]
     assembler = Assembler()
     jitcode = assembler.assemble(ssarepr, num_regs={})
-    assert jitcode.code == ''.join(["\x00" + struct.pack("<H", i)
+    assert jitcode.code == ''.join(["\x00" + twothree.bytes2str(struct.pack("<H", i))
                                        for i in range(300)])
     assert assembler.insns == {'foobar/d': 0}
     assert assembler.descrs == descrs[::-1]

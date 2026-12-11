@@ -1,6 +1,7 @@
 from __future__ import print_function
 
 import sys
+from rpython.tool import twothree
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi
 from rpython.rtyper.annlowlevel import (
@@ -400,7 +401,7 @@ def get_const_ptr_for_unicode(s):
         except KeyError:
             pass
     if isinstance(s, str):
-        s = unicode(s)
+        s = twothree.unicode_type(s)
     result = ConstPtr(lltype.cast_opaque_ptr(llmemory.GCREF, llunicode(s)))
     if not we_are_translated():
         _const_ptr_for_unicode[s] = result

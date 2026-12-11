@@ -610,8 +610,9 @@ class InstrBuilder(BlockBuilderMixin, AbstractAarch64Builder):
             dir = udir.ensure('asm', dir=True)
             f = dir.join(name).open('wb')
             data = rffi.cast(rffi.CCHARP, addr)
+            from rpython.tool.twothree import str2bytes
             for i in range(self.currpos()):
-                f.write(data[i])
+                f.write(str2bytes(data[i]))
             f.close()
 
     def clear_cache(self, addr):

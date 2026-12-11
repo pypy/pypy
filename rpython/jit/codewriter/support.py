@@ -690,7 +690,8 @@ def setup_extra_builtin(rtyper, oopspec_name, nb_args, extra=None):
     try:
         wrapper = globals()[name]
     except KeyError:
-        wrapper = getattr(LLtypeHelpers, name).im_func
+        meth = getattr(LLtypeHelpers, name)
+        wrapper = getattr(meth, '__func__', meth)
     if extra is not None:
         wrapper = wrapper(*extra)
     return wrapper

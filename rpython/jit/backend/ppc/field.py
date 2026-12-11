@@ -14,6 +14,7 @@ ValueError: field 'test' can't accept value 65536
 >>> 
 
 """
+from rpython.tool import twothree
 
 
 class Field(object):
@@ -41,7 +42,7 @@ class Field(object):
             raise ValueError("field '%s' can't accept value %s"
                              %(self.name, value))
         value &= self.mask
-        value = long(value)
+        value = twothree.long_type(value)
         value <<= (32 - self.right - 1)
         if value & 0x80000000:
             # yuck:

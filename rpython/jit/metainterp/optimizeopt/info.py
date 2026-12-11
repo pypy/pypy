@@ -384,18 +384,18 @@ class AbstractRawPtrInfo(AbstractVirtualPtrInfo):
         short.append(op)
 
 class RawBufferPtrInfo(AbstractRawPtrInfo):
-    buffer = None
+    rawbuffer = None
 
     def __init__(self, cpu, func, size=-1):
         self.func = func
         self.size = size
         if self.size != -1:
-            self.buffer = RawBuffer(cpu, None)
+            self.rawbuffer = RawBuffer(cpu, None)
 
     def _get_buffer(self):
-        buffer = self.buffer
-        assert buffer is not None
-        return buffer
+        buf = self.rawbuffer
+        assert buf is not None
+        return buf
 
     def all_items(self):
         return []
@@ -425,12 +425,12 @@ class RawBufferPtrInfo(AbstractRawPtrInfo):
         check_op = ResOperation(rop.CHECK_MEMORY_ERROR, [op])
         optforce.emit_extra(check_op)
         #
-        buffer = self._get_buffer()
-        for i in range(len(buffer.offsets)):
+        buf = self._get_buffer()
+        for i in range(len(buf.offsets)):
             # write the value
-            offset = buffer.offsets[i]
-            descr = buffer.descrs[i]
-            itembox = buffer.values[i]
+            offset = buf.offsets[i]
+            descr = buf.descrs[i]
+            itembox = buf.values[i]
             setfield_op = ResOperation(rop.RAW_STORE,
                               [op, ConstInt(offset), itembox], descr=descr)
             optforce.emit_extra(setfield_op)
@@ -443,11 +443,11 @@ class RawBufferPtrInfo(AbstractRawPtrInfo):
 
     @specialize.argtype(1)
     def visitor_dispatch_virtual_type(self, visitor):
-        buffer = self._get_buffer()
+        buf = self._get_buffer()
         return visitor.visit_vrawbuffer(self.func,
                                         self.size,
-                                        buffer.offsets[:],
-                                        buffer.descrs[:])
+                                        buf.offsets[:],
+                                        buf.descrs[:])
 
 class RawStructPtrInfo(AbstractRawPtrInfo):
     def __init__(self):

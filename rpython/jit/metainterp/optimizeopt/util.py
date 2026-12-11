@@ -142,7 +142,7 @@ def equaloplists(oplist1, oplist2, strict_fail_args=True, remap={},
     # (which is fd), you you need to use either -s or --capture=sys, else you
     # get the standard 80 columns width
     totwidth = py.io.get_terminal_width()
-    width = totwidth / 2 - 1
+    width = totwidth // 2 - 1
     print(' Comparing lists '.center(totwidth, '-'))
     text_right = text_right or 'expected'
     memo = {}

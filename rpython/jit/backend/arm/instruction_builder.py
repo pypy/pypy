@@ -305,7 +305,7 @@ def define_float_load_store_func(name, table):
     # the value actually encoded is imm / 4
     def f(self, dd, rn, imm=0, cond=cond.AL):
         assert imm % 4 == 0
-        imm = imm / 4
+        imm = imm // 4
         u, imm = self._encode_imm(imm)
         instr = (n
                 | (cond & 0xF) << 28
@@ -416,5 +416,5 @@ def define_instructions(target):
         except KeyError:
             print('No instr generator for %s instructions' % name)
             continue
-        for key, value in getattr(instructions, name).iteritems():
+        for key, value in getattr(instructions, name).items():
             define_instruction(func, key, value, target)

@@ -552,7 +552,7 @@ class VectorizeTests(object):
             vector_a = malloc(T, size)
             for i in range(size):
                 vector_a[i] = rffi.r_signedchar(1)
-            for i in range(size/2,size):
+            for i in range(size//2,size):
                 vector_a[i] = rffi.r_signedchar(i)
             i = 0
             max = -127
@@ -831,9 +831,9 @@ class VectorizeTests(object):
         count = 32
         va = alloc_raw_storage(4*count, zero=True)
         vb = alloc_raw_storage(8*count, zero=True)
-        for i,v in enumerate([1,2,3,4]*(count/4)):
+        for i,v in enumerate([1,2,3,4]*(count//4)):
             raw_storage_setitem(va, i*4, rffi.cast(rffi.INT,v))
-        for i,v in enumerate([-1.0,-2.0,-3.0,-4.0]*(count/4)):
+        for i,v in enumerate([-1.0,-2.0,-3.0,-4.0]*(count//4)):
             raw_storage_setitem(vb, i*8, rffi.cast(rffi.DOUBLE,v))
         vc = alloc_raw_storage(8*count, zero=True)
         self.meta_interp(f, [8*count, va, vb, vc], vec=True)
@@ -862,9 +862,9 @@ class VectorizeTests(object):
         count = 32
         va = alloc_raw_storage(8*count, zero=True)
         vb = alloc_raw_storage(4*count, zero=True)
-        for i,v in enumerate([1.0,2.0,3.0,4.0]*(count/4)):
+        for i,v in enumerate([1.0,2.0,3.0,4.0]*(count//4)):
             raw_storage_setitem(va, i*8, rffi.cast(rffi.DOUBLE,v))
-        for i,v in enumerate([-1,-2,-3,-4]*(count/4)):
+        for i,v in enumerate([-1,-2,-3,-4]*(count//4)):
             raw_storage_setitem(vb, i*4, rffi.cast(rffi.INT,v))
         vc = alloc_raw_storage(8*count, zero=True)
         self.meta_interp(f, [8*count, va, vb, vc], vec=True)

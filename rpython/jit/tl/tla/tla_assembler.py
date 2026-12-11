@@ -20,7 +20,8 @@ def main():
 
     outname = filename[:-len('.py')]
     mydict = {}
-    execfile(filename, mydict)
+    with open(filename) as f:
+        exec(compile(f.read(), filename, 'exec'), mydict)
     bytecode = assemble(mydict['code'])
     f = open(outname, 'w')
     f.write(bytecode)

@@ -1,4 +1,5 @@
 
+from rpython.tool import twothree
 from rpython.jit.codewriter import longlong
 from rpython.jit.metainterp.support import adr2int, ptr2int
 from rpython.jit.metainterp.history import getkind
@@ -64,7 +65,7 @@ def cast_from_floatstorage(TYPE, x):
 
 def cast_from_int(TYPE, x):
     if isinstance(TYPE, lltype.Ptr):
-        if isinstance(x, (int, long, llmemory.AddressAsInt)):
+        if isinstance(x, (int, twothree.long_type, llmemory.AddressAsInt)):
             x = llmemory.cast_int_to_adr(x)
         try:   # pom pom pom
             return llmemory.cast_adr_to_ptr(x, TYPE)
@@ -72,7 +73,7 @@ def cast_from_int(TYPE, x):
             # assume that we want a "C-style" cast, without typechecking the value
             return rffi.cast(TYPE, x)
     elif TYPE == llmemory.Address:
-        if isinstance(x, (int, long, llmemory.AddressAsInt)):
+        if isinstance(x, (int, twothree.long_type, llmemory.AddressAsInt)):
             x = llmemory.cast_int_to_adr(x)
         assert lltype.typeOf(x) == llmemory.Address
         return x
@@ -112,21 +113,21 @@ def cast_call_args(ARGS, args_i, args_r, args_f, args_in_order=None):
         else:
             if isinstance(TYPE, lltype.Ptr) and TYPE.TO._gckind == 'gc':
                 if args_in_order is not None:
-                    n = orderiter.next()
+                    n = next(orderiter)
                     assert n == 'r'
-                x = argsiter_r.next()
+                x = next(argsiter_r)
                 x = cast_from_ptr(TYPE, x)
             elif TYPE is lltype.Float or longlong.is_longlong(TYPE):
                 if args_in_order is not None:
-                    n = orderiter.next()
+                    n = next(orderiter)
                     assert n == 'f'
-                x = argsiter_f.next()
+                x = next(argsiter_f)
                 x = cast_from_floatstorage(TYPE, x)
             else:
                 if args_in_order is not None:
-                    n = orderiter.next()
+                    n = next(orderiter)
                     assert n == 'i'
-                x = argsiter_i.next()
+                x = next(argsiter_i)
                 x = cast_from_int(TYPE, x)
         args.append(x)
     assert list(argsiter_i) == []

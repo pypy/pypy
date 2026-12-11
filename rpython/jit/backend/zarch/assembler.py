@@ -1620,5 +1620,6 @@ for key, value in rop.__dict__.items():
         continue
     methname = 'emit_%s' % key
     if hasattr(AssemblerZARCH, methname):
-        func = getattr(AssemblerZARCH, methname).im_func
+        meth = getattr(AssemblerZARCH, methname)
+        func = getattr(meth, '__func__', meth)
         asm_operations[value] = func

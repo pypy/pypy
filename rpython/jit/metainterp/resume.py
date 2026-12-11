@@ -700,13 +700,13 @@ class VRawBufferInfo(VAbstractRawInfo):
     @specialize.argtype(1)
     def allocate_int(self, decoder, index):
         length = len(self.fieldnums)
-        buffer = decoder.allocate_raw_buffer(self.func, self.size)
-        decoder.virtuals_cache.set_int(index, buffer)
+        buf = decoder.allocate_raw_buffer(self.func, self.size)
+        decoder.virtuals_cache.set_int(index, buf)
         for i in range(len(self.offsets)):
             offset = self.offsets[i]
             descr = self.descrs[i]
-            decoder.setrawbuffer_item(buffer, self.fieldnums[i], offset, descr)
-        return buffer
+            decoder.setrawbuffer_item(buf, self.fieldnums[i], offset, descr)
+        return buf
 
     def debug_prints(self):
         debug_print("\tvrawbufferinfo", " at ",  compute_unique_id(self))
@@ -723,9 +723,9 @@ class VRawSliceInfo(VAbstractRawInfo):
     def allocate_int(self, decoder, index):
         assert len(self.fieldnums) == 1
         base_buffer = decoder.decode_int(self.fieldnums[0])
-        buffer = decoder.int_add_const(base_buffer, self.offset)
-        decoder.virtuals_cache.set_int(index, buffer)
-        return buffer
+        buf = decoder.int_add_const(base_buffer, self.offset)
+        decoder.virtuals_cache.set_int(index, buf)
+        return buf
 
     def debug_prints(self):
         debug_print("\tvrawsliceinfo", " at ",  compute_unique_id(self))
@@ -1549,14 +1549,14 @@ class ResumeDataDirectReader(AbstractResumeDataReader):
         newvalue = self.decode_float(fieldnum)
         self.cpu.bh_setarrayitem_gc_f(array, index, newvalue, arraydescr)
 
-    def setrawbuffer_item(self, buffer, fieldnum, offset, descr):
+    def setrawbuffer_item(self, buf, fieldnum, offset, descr):
         assert not descr.is_array_of_pointers()
         if descr.is_array_of_floats():
             newvalue = self.decode_float(fieldnum)
-            self.cpu.bh_raw_store_f(buffer, offset, newvalue, descr)
+            self.cpu.bh_raw_store_f(buf, offset, newvalue, descr)
         else:
             newvalue = self.decode_int(fieldnum)
-            self.cpu.bh_raw_store_i(buffer, offset, newvalue, descr)
+            self.cpu.bh_raw_store_i(buf, offset, newvalue, descr)
 
     def decode_int(self, tagged):
         num, tag = untag(tagged)

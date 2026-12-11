@@ -98,7 +98,7 @@ class BaseAst(BaseBox):
     def __repr__(self):
         args = ["%s=%r" % (key, value) for key, value in self.__dict__.items()]
         if len(args) == 1:
-            args = [repr(self.__dict__.values()[0])]
+            args = [repr(next(iter(self.__dict__.values())))]
         return "%s(%s)" % (
             type(self).__name__,
             ", ".join(args),

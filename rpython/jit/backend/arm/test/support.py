@@ -1,7 +1,9 @@
 import os
 import py
 import pytest
+import subprocess
 
+from rpython.tool.twothree import bytes2str
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.jit.backend.detect_cpu import getcpuclass
 from rpython.jit.metainterp.test import support
@@ -37,13 +39,15 @@ def skip_unless_run_slow_tests():
         py.test.skip("use --slow to execute this long-running test")
 
 def requires_arm_as():
-    import commands
-    i = commands.getoutput("%s -version </dev/null -o /dev/null 2>&1" % AS)
+    p = subprocess.Popen("%s -version </dev/null -o /dev/null 2>&1" % AS,
+                         shell=True, stdout=subprocess.PIPE)
+    i = bytes2str(p.communicate()[0])
     check_skip(i)
 
 def get_as_version():
-    import commands
-    i = commands.getoutput("%s -v </dev/null -o /dev/null 2>&1" % AS)
+    p = subprocess.Popen("%s -v </dev/null -o /dev/null 2>&1" % AS,
+                         shell=True, stdout=subprocess.PIPE)
+    i = bytes2str(p.communicate()[0])
     return tuple([int(j) for j in i.split()[-1].split('.')])
 
 def check_skip(inp, search='arm', msg='only for arm'):

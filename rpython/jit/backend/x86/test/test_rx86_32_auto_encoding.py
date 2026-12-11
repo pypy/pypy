@@ -1,9 +1,10 @@
 from __future__ import print_function
 
-import sys, os, random, struct
+import sys, os, random, struct, subprocess
 import py
 from rpython.jit.backend.x86 import rx86
 from rpython.rlib.rarithmetic import intmask
+from rpython.tool.twothree import bytes2str
 from rpython.tool.udir import udir
 
 INPUTNAME = 'checkfile_%s.s'
@@ -254,11 +255,10 @@ class TestRx86_32(object):
             oplist.append(op)
         g.write('\t.string "%s"\n' % END_TAG)
         g.close()
-        f, g = os.popen4('as --%d "%s" -o "%s"' %
-                         (self.WORD*8, inputname, filename), 'r')
-        f.close()
-        got = g.read()
-        g.close()
+        proc = subprocess.Popen(
+            'as --%d "%s" -o "%s"' % (self.WORD*8, inputname, filename),
+            shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        got = bytes2str(proc.communicate()[0])
         error = [line for line in got.splitlines() if 'error' in line.lower()]
         if error:
             if (sys.maxsize <= 2**32 and

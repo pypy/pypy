@@ -120,7 +120,7 @@ class TestRunningAssembler(object):
         i = rop.INT_ADD
         from rpython.jit.backend.zarch import assembler
         assert assembler.asm_operations[i] \
-            is AssemblerZARCH.emit_int_add.im_func
+            is getattr(AssemblerZARCH.emit_int_add, '__func__', AssemblerZARCH.emit_int_add)
 
     def test_sync(self):
         self.a.mc.XGR(r.r2, r.r2)

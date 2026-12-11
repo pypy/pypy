@@ -1,4 +1,5 @@
 import py, struct
+from rpython.tool.twothree import bytes2str
 from rpython.rlib.rarithmetic import r_longlong
 from rpython.jit.backend.x86.rx86 import *
 globals().update(R.__dict__)
@@ -109,17 +110,17 @@ def test_lea32_rb():
 def test_call_l(s=None):
     s = s or CodeBuilder32()
     s.CALL_l(0x01234567)   # relative offset
-    assert s.getvalue() == '\xE8' + struct.pack("<i", 0x01234567)
+    assert s.getvalue() == '\xE8' + bytes2str(struct.pack("<i", 0x01234567))
 
 def test_jmp_l():
     s = CodeBuilder32()
     s.JMP_l(0x01234567)   # relative offset
-    assert s.getvalue() == '\xE9' + struct.pack("<i", 0x01234567)
+    assert s.getvalue() == '\xE9' + bytes2str(struct.pack("<i", 0x01234567))
 
 def test_j_il():
     s = CodeBuilder32()
     s.J_il(5, 0x01234567)   # relative offset
-    assert s.getvalue() == '\x0F\x85' + struct.pack("<i", 0x01234567)
+    assert s.getvalue() == '\x0F\x85' + bytes2str(struct.pack("<i", 0x01234567))
 
 def test_set_ir():
     s = CodeBuilder32()

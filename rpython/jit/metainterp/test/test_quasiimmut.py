@@ -77,7 +77,7 @@ class QuasiImmutTests(object):
         loops = get_stats().loops
         for loop in loops:
             assert len(loop.quasi_immutable_deps) == 1
-            assert isinstance(loop.quasi_immutable_deps.keys()[0], QuasiImmut)
+            assert isinstance(next(iter(loop.quasi_immutable_deps)), QuasiImmut)
 
     def test_simple_optimize_during_tracing(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
@@ -376,7 +376,7 @@ class QuasiImmutTests(object):
         loops = get_stats().loops
         for loop in loops:
             assert len(loop.quasi_immutable_deps) == 1
-            assert isinstance(loop.quasi_immutable_deps.keys()[0], QuasiImmut)
+            assert isinstance(next(iter(loop.quasi_immutable_deps)), QuasiImmut)
 
     def test_list_optimized_while_tracing(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
@@ -437,7 +437,7 @@ class QuasiImmutTests(object):
         loops = get_stats().loops
         for loop in loops:
             assert len(loop.quasi_immutable_deps) == 1
-            assert isinstance(loop.quasi_immutable_deps.keys()[0], QuasiImmut)
+            assert isinstance(next(iter(loop.quasi_immutable_deps)), QuasiImmut)
 
     def test_list_pass_around(self):
         py.test.skip("think about a way to fix it")
@@ -472,7 +472,7 @@ class QuasiImmutTests(object):
         loops = get_stats().loops
         for loop in loops:
             assert len(loop.quasi_immutable_deps) == 1
-            assert isinstance(loop.quasi_immutable_deps.keys()[0], QuasiImmut)
+            assert isinstance(next(iter(loop.quasi_immutable_deps)), QuasiImmut)
 
     def test_list_change_during_running(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])

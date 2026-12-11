@@ -7,6 +7,7 @@ import os
 import struct
 import operator
 import math
+from rpython.tool import twothree
 from rpython.jit.metainterp.history import (
     AbstractFailDescr, AbstractDescr, BasicFailDescr, BasicFinalDescr,
     JitCellToken, TargetToken, ConstInt, ConstPtr, ConstFloat, Const)
@@ -478,9 +479,9 @@ class BaseBackendTest(Runner):
             (rop.INT_SUB_OVF, [(-20, -23, 3),
                                (-2, sys.maxsize, boom),
                                (sys.maxsize//2, -(sys.maxsize//2+2), boom)]),
-            (rop.INT_MUL_OVF, [(minint/2, 2, minint),
-                               (-2, -(minint/2), minint),
-                               (minint/2, -2, boom)]),
+            (rop.INT_MUL_OVF, [(minint//2, 2, minint),
+                               (-2, -(minint//2), minint),
+                               (minint//2, -2, boom)]),
             ]:
             v1 = InputArgInt(testcases[0][0])
             v2 = InputArgInt(testcases[0][1])
@@ -1831,7 +1832,7 @@ class BaseBackendTest(Runner):
             delay_max = 20600000
             delay = int(exp((log(delay_min)+log(delay_max))/2))
             def wait_a_bit():
-                for i in xrange(delay): pass
+                for i in twothree.xrange(delay): pass
         else:
             def wait_a_bit():
                 pass
@@ -1942,10 +1943,10 @@ class LLtypeBackendTest(BaseBackendTest):
         s = string_box.getref(lltype.Ptr(rstr.STR))
         return ''.join(s.chars)
 
-    def alloc_unicode(self, unicode):
-        u = rstr.mallocunicode(len(unicode))
-        for i in range(len(unicode)):
-            u.chars[i] = unicode[i]
+    def alloc_unicode(self, s):
+        u = rstr.mallocunicode(len(s))
+        for i in range(len(s)):
+            u.chars[i] = s[i]
         u_box = InputArgRef(lltype.cast_opaque_ptr(llmemory.GCREF, u))
         return u_box
 
@@ -2248,7 +2249,7 @@ class LLtypeBackendTest(BaseBackendTest):
         funcbox = self.get_funcbox(self.cpu, func_ptr)
         class WriteBarrierDescr(AbstractDescr):
             jit_wb_if_flag = 4096
-            jit_wb_if_flag_byteofs = struct.pack("l", 4096).index('\x10')
+            jit_wb_if_flag_byteofs = twothree.bytes2str(struct.pack("l", 4096)).index('\x10')
             jit_wb_if_flag_singlebyte = 0x10
             def get_write_barrier_fn(self, cpu):
                 return funcbox.getint()
@@ -2282,7 +2283,7 @@ class LLtypeBackendTest(BaseBackendTest):
         funcbox = self.get_funcbox(self.cpu, func_ptr)
         class WriteBarrierDescr(AbstractDescr):
             jit_wb_if_flag = 4096
-            jit_wb_if_flag_byteofs = struct.pack("l", 4096).index('\x10')
+            jit_wb_if_flag_byteofs = twothree.bytes2str(struct.pack("l", 4096)).index('\x10')
             jit_wb_if_flag_singlebyte = 0x10
             jit_wb_cards_set = 0       # <= without card marking
             def get_write_barrier_fn(self, cpu):
@@ -2329,10 +2330,10 @@ class LLtypeBackendTest(BaseBackendTest):
         funcbox = self.get_funcbox(self.cpu, func_ptr)
         class WriteBarrierDescr(AbstractDescr):
             jit_wb_if_flag = 4096
-            jit_wb_if_flag_byteofs = struct.pack("l", 4096).index('\x10')
+            jit_wb_if_flag_byteofs = twothree.bytes2str(struct.pack("l", 4096)).index('\x10')
             jit_wb_if_flag_singlebyte = 0x10
             jit_wb_cards_set = 32768
-            jit_wb_cards_set_byteofs = struct.pack("l", 32768).index('\x80')
+            jit_wb_cards_set_byteofs = twothree.bytes2str(struct.pack("l", 32768)).index('\x80')
             jit_wb_cards_set_singlebyte = -0x80
             jit_wb_card_page_shift = 7
             def get_write_barrier_from_array_fn(self, cpu):
@@ -2794,12 +2795,12 @@ class LLtypeBackendTest(BaseBackendTest):
 
         cwd = os.getcwd()
         buflen = len(cwd) + 10
-        buffer = lltype.malloc(rffi.CCHARP.TO, buflen, flavor='raw')
-        argchain = ArgChain().arg(rffi.cast(DWORD, buflen)).arg(buffer)
+        buf = lltype.malloc(rffi.CCHARP.TO, buflen, flavor='raw')
+        argchain = ArgChain().arg(rffi.cast(DWORD, buflen)).arg(buf)
         res = c_GetCurrentDir.call(argchain, DWORD)
         assert rffi.cast(lltype.Signed, res) == len(cwd)
-        assert rffi.charp2strn(buffer, buflen) == cwd
-        lltype.free(buffer, flavor='raw')
+        assert rffi.charp2strn(buf, buflen) == cwd
+        lltype.free(buf, flavor='raw')
 
         cpu = self.cpu
         funcbox = ConstInt(ptr2int(c_GetCurrentDir.funcsym))
@@ -2828,14 +2829,14 @@ class LLtypeBackendTest(BaseBackendTest):
         looptoken = JitCellToken()
         self.cpu.compile_loop([i1, i2], ops, looptoken)
 
-        buffer = lltype.malloc(rffi.CCHARP.TO, buflen, flavor='raw')
-        args = [buflen, rffi.cast(lltype.Signed, buffer)]
+        buf = lltype.malloc(rffi.CCHARP.TO, buflen, flavor='raw')
+        args = [buflen, rffi.cast(lltype.Signed, buf)]
         deadframe = self.cpu.execute_token(looptoken, *args)
         fail = self.cpu.get_latest_descr(deadframe)
         assert fail.identifier == 0
         assert self.cpu.get_int_value(deadframe, 0) == len(cwd)
-        assert rffi.charp2strn(buffer, buflen) == cwd
-        lltype.free(buffer, flavor='raw')
+        assert rffi.charp2strn(buf, buflen) == cwd
+        lltype.free(buf, flavor='raw')
 
     def test_call_release_gil_return_types(self):
         from rpython.rlib.libffi import types

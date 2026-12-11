@@ -207,7 +207,7 @@ def splitloops(loops):
     for i, loop in enumerate(loops):
         if i > MAX_LOOPS:
             return real_loops, allloops
-        bar.render((i * 100) / len(loops))
+        bar.render((i * 100) // len(loops))
         firstline = loop[:loop.find("\n")]
         m = re.match('# Loop (\d+)', firstline)
         if m:
@@ -309,7 +309,7 @@ def postprocess_loop(loop, loops, memo, counts):
     loop.linksource = "loop" + str(loop.no)
     loop.header = ("%s loop%d\nrun %s times\n%d operations\n%d opcodes" %
                    (name, loop.no, counts.get(loop.key, '?'), opsno, bcodes))
-    loop.header += "\n" * (opsno / 100)
+    loop.header += "\n" * (opsno // 100)
     if bcodes == 0:
         loop.ratio = opsno
     else:

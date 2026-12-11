@@ -1,6 +1,7 @@
 
 import py
 
+from rpython.tool import twothree
 from rpython.jit.metainterp.test.support import LLJitMixin
 from rpython.rlib.debug import debug_print
 from rpython.rlib.jit import (JitDriver, dont_look_inside, we_are_jitted,
@@ -418,7 +419,7 @@ class StringTests:
             while i < n:
                 mydriver.jit_merge_point(i=i, n=n, sa=sa, s=s, s1=s1)
                 sa += len(s)
-                if i < n/2:
+                if i < n//2:
                     s = s1[1:3]
                 else:
                     s = s1[2:3]
@@ -438,7 +439,7 @@ class StringTests:
             while i < n:
                 mydriver.jit_merge_point(i=i, n=n, sa=sa, s=s, s1=s1)
                 sa += len(s.value)
-                if i < n/2:
+                if i < n//2:
                     s = Str(s1.value[1:3])
                 else:
                     s = Str(s1.value[2:3])
@@ -455,7 +456,7 @@ class StringTests:
             while i < n:
                 mydriver.jit_merge_point(i=i, n=n, sa=sa, s=s, s1=s1)
                 sa += len(s[0])
-                if i < n/2:
+                if i < n//2:
                     s = [s1[0][1:3]]
                 else:
                     s = [s1[0][2:3]]
@@ -524,7 +525,7 @@ class StringTests:
         def f(n):
             while n < 21:
                 driver.jit_merge_point(n=n)
-                promote_unicode(unicode(str(n % 3)))
+                promote_unicode(twothree.unicode_type(str(n % 3)))
                 n += 1
             return 0
 
@@ -621,11 +622,11 @@ class StringTests:
                 jitdriver.jit_merge_point(n=n)
                 sb = UnicodeBuilder()
                 sb.append(u"a")
-                sb.append(unichr(n))
+                sb.append(twothree.unichr(n))
                 s = sb.build()
                 if len(s) != 2: raise ValueError
                 if s[0] != u"a": raise ValueError
-                if s[1] != unichr(n): raise ValueError
+                if s[1] != twothree.unichr(n): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -689,7 +690,7 @@ class StringTests:
     def test_stringbuilder_append_len2_1(self):
         jitdriver = JitDriver(reds=['n', 'str1'], greens=[])
         def f(n):
-            str1 = unicode(str(n))
+            str1 = twothree.unicode_type(str(n))
             while n > 0:
                 jitdriver.jit_merge_point(n=n, str1=str1)
                 sb = UnicodeBuilder()
@@ -813,7 +814,7 @@ class StringTests:
         def escape(x):
             pass
         def f(n):
-            s1 = unicode(str(n) * 16)
+            s1 = twothree.unicode_type(str(n) * 16)
             while n > 0:
                 jitdriver.jit_merge_point(n=n, s1=s1)
                 sb = UnicodeBuilder(32)
@@ -895,7 +896,7 @@ class TestLLtype(StringTests, LLJitMixin):
 
 
 class TestLLtypeUnicode(TestLLtype):
-    _str, _chr, _StringBuilder = unicode, unichr, UnicodeBuilder
+    _str, _chr, _StringBuilder = twothree.unicode_type, twothree.unichr, UnicodeBuilder
 
     def test_str2unicode(self):
         _str = self._str

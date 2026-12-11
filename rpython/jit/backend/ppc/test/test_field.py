@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 from rpython.jit.backend.ppc.field import Field
 from py.test import raises
 
@@ -26,16 +27,16 @@ class TestFields(object):
     def test_decode_unsigned(self):
         field = Field("test", 16, 31)
         for i in range(1000):
-            hi = long(random.randrange(0x10000)) << 16
-            lo = long(random.randrange(0x10000))
+            hi = twothree.long_type(random.randrange(0x10000)) << 16
+            lo = twothree.long_type(random.randrange(0x10000))
             assert field.decode(hi|lo) == lo
 
 
     def test_decode_signed(self):
         field = Field("test", 16, 31, 'signed')
         for i in range(1000):
-            hi = long(random.randrange(0x10000)) << 16
-            lo = long(random.randrange(0x10000))
+            hi = twothree.long_type(random.randrange(0x10000)) << 16
+            lo = twothree.long_type(random.randrange(0x10000))
             word = hi|lo
             if lo & 0x8000:
                 lo |= ~0xFFFF

@@ -56,7 +56,7 @@ class FloatTests:
         def g(f):
             return intmask(r_uint(f))
         res = self.interp_operations(g, [sys.maxsize*2.0])
-        assert res == intmask(long(sys.maxsize*2.0))
+        assert res == intmask(int(sys.maxsize*2.0))
         res = self.interp_operations(g, [-12345.9])
         assert res == -12345
 
@@ -82,7 +82,7 @@ class FloatTests:
         res = self.interp_operations(g, [intmask(sys.maxsize*2)])
         assert type(res) is float and res == float(sys.maxsize*2)
         res = self.interp_operations(g, [-12345])
-        assert type(res) is float and res == float(long(r_uint(-12345)))
+        assert type(res) is float and res == float(int(r_uint(-12345)))
 
 
 class TestLLtype(FloatTests, LLJitMixin):

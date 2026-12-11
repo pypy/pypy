@@ -1,4 +1,5 @@
 import struct, sys
+from rpython.tool.twothree import bytes2str
 from rpython.jit.backend.x86.rx86 import R, fits_in_32bits
 from rpython.jit.backend.x86.regloc import *
 from rpython.jit.backend.x86.test.test_rx86 import CodeBuilder32, CodeBuilder64, assert_encodes_as
@@ -83,7 +84,7 @@ def test_relocation():
         if IS_X86_32:
             assert length == 5
             assert mc.relocations == [5]
-            expected = "\xE8" + struct.pack('<i', target - (rawstart + 5))
+            expected = "\xE8" + bytes2str(struct.pack('<i', target - (rawstart + 5)))
         elif IS_X86_64:
             assert mc.relocations is None
             if 0 <= target <= 0xffffffff:

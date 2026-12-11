@@ -1167,7 +1167,7 @@ class ImplicitVirtualizableTests(object):
         t = get_translator()
         f_graph, portal_graph = [graph for graph in t.graphs
                                        if getattr(graph, 'func', None) is f]
-        init_graph = t._graphof(Frame.__init__.im_func)
+        init_graph = t._graphof(getattr(Frame.__init__, '__func__', Frame.__init__))
 
         def direct_calls(graph):
             return [op.args[0].value._obj._callable.__name__

@@ -11,13 +11,14 @@ from rpython.jit.metainterp.optimizeopt.intutils import (IntBound,
      leading_zeros_mask, saturating_mul, same_sign, inverse_odd_word)
 from rpython.jit.metainterp.optimizeopt.info import (INFO_NONNULL,
      INFO_UNKNOWN, INFO_NULL)
-from rpython.rlib.rarithmetic import LONG_BIT, ovfcheck, r_uint, intmask
+from rpython.rlib.rarithmetic import (LONG_BIT, ovfcheck, r_uint, intmask,
+                                      is_valid_int)
 from rpython.jit.metainterp.optimize import InvalidLoop
 
 from hypothesis import given, strategies, example, seed, assume
 
 special_values_set = (
-    range(100) + range(-1, -100, -1) +
+    list(range(100)) + list(range(-1, -100, -1)) +
     [2 ** i for i in range(1, LONG_BIT)] +
     [-2 ** i for i in range(1, LONG_BIT)] +
     [2 ** i - 1 for i in range(1, LONG_BIT)] +
@@ -28,17 +29,17 @@ special_values_set = (
 )
 
 special_values = strategies.sampled_from(
-    [int(v) for v in special_values_set if type(int(v)) is int])
+    [int(v) for v in special_values_set if is_valid_int(v)])
 
 pos_special_values_set = (
-    range(0, 100) +
+    list(range(0, 100)) +
     [sys.maxsize] +
     [2 ** i for i in range(1, LONG_BIT)] +
     [2 ** i - 1 for i in range(1, LONG_BIT)] +
     [2 ** i + 1 for i in range(1, LONG_BIT)])
 
 pos_special_values = strategies.sampled_from(
-    [int(v) for v in pos_special_values_set if type(int(v)) is int])
+    [int(v) for v in pos_special_values_set if is_valid_int(v)])
 
 pos_relatively_small_values = strategies.sampled_from(
     [int(v) for v in range(0, 128)])
@@ -512,7 +513,7 @@ def test_shift_bound():
 def test_shift_overflow():
     b10 = IntBound(0, 10)
     b100 = IntBound(0, 100)
-    bmax = IntBound(0, sys.maxsize/2)
+    bmax = IntBound(0, sys.maxsize//2)
     assert b10.lshift_bound(b100).upper == MAXINT
     assert bmax.lshift_bound(b10).upper == MAXINT
     assert b10.lshift_bound(b10).upper == 10 << 10
@@ -560,7 +561,7 @@ def test_div_bound():
                 for n2 in nbr:
                     if b1.contains(n1) and b2.contains(n2):
                         if n2 != 0:
-                            assert b3.contains(n1 / n2)   # Python-style div
+                            assert b3.contains(n1 // n2)   # Python-style div
 
     a=bound(2, 4).py_div_bound(bound(1, 2))
     assert not a.contains(0)
@@ -939,7 +940,7 @@ def test_div_random(t1, t2):
     if n1 == -sys.maxsize-1 and n2 == -1:
         return # overflow
     if n2 != 0:
-        assert b3.contains(n1 / n2)   # Python-style div
+        assert b3.contains(n1 // n2)   # Python-style div
 
 def test_mod_bound_example():
     b1 = IntBound()

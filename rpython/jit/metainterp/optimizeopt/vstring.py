@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.jit.metainterp.history import (Const, ConstInt, ConstPtr,
     get_const_ptr_for_string, get_const_ptr_for_unicode, REF, INT,
@@ -39,7 +40,8 @@ class StrOrUnicode(object):
 mode_string = StrOrUnicode(rstr.STR, annlowlevel.hlstr, '', chr,
                            rop.NEWSTR, rop.STRLEN, rop.STRGETITEM,
                            rop.STRSETITEM, rop.COPYSTRCONTENT, 0)
-mode_unicode = StrOrUnicode(rstr.UNICODE, annlowlevel.hlunicode, u'', unichr,
+mode_unicode = StrOrUnicode(rstr.UNICODE, annlowlevel.hlunicode, u'',
+                            twothree.unichr,
                             rop.NEWUNICODE, rop.UNICODELEN, rop.UNICODEGETITEM,
                             rop.UNICODESETITEM, rop.COPYUNICODECONTENT,
                             EffectInfo._OS_offset_uni)
@@ -643,7 +645,7 @@ class OptString(Optimization):
         if s is None:
             return False
         try:
-            u = unicode(s)
+            u = twothree.unicode_type(s)
         except UnicodeDecodeError:
             return False
         self.make_constant(op, get_const_ptr_for_unicode(u))

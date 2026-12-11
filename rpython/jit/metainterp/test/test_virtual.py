@@ -1192,7 +1192,7 @@ class VirtualMiscTests:
             while i < n:
                 mydriver.jit_merge_point(i=i, sa=sa, n=n, node=node)
                 sa += node.v1 + node.v2 + 2*node.v1
-                if i < n/2:
+                if i < n//2:
                     node = A(n, 2*n)
                 else:
                     node = A(n, 3*n)
@@ -1215,7 +1215,7 @@ class VirtualMiscTests:
             while i < n:
                 mydriver.jit_merge_point(i=i, sa=sa, n=n, node1=node1, node2=node2)
                 sa += node1.v1 + node2.v1 + node2.v2
-                if i < n/2:
+                if i < n//2:
                     node1 = A(node2.v1, 2)
                 else:
                     node1 = A(i, 2)
@@ -1233,11 +1233,11 @@ class VirtualMiscTests:
             res = 0
             while i < n:
                 mydriver.jit_merge_point()
-                buffer = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
-                buffer[0] = chr(i+1)
-                res += ord(buffer[0])
-                i = ord(buffer[0])
-                lltype.free(buffer, flavor='raw')
+                buf = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
+                buf[0] = chr(i+1)
+                res += ord(buf[0])
+                i = ord(buf[0])
+                lltype.free(buf, flavor='raw')
             return res
         assert f(10) == 55
         res = self.meta_interp(f, [10])
@@ -1252,14 +1252,14 @@ class VirtualMiscTests:
             res = 0
             while i < n:
                 mydriver.jit_merge_point()
-                buffer = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
-                buffer[0] = chr(i+1)
-                res += ord(buffer[0])
-                i = ord(buffer[0])
+                buf = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
+                buf[0] = chr(i+1)
+                res += ord(buf[0])
+                i = ord(buf[0])
                 if i > 5:
                     # when the guard fails, we need to resume the virtual
-                    res += ord(buffer[0])*100
-                lltype.free(buffer, flavor='raw')
+                    res += ord(buf[0])*100
+                lltype.free(buf, flavor='raw')
             return res
         assert f(10) == 4000+55
         res = self.meta_interp(f, [10])
@@ -1273,16 +1273,16 @@ class VirtualMiscTests:
         mydriver = JitDriver(greens=[], reds='auto')
         def f(n):
             res = 0
-            buffer = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
-            buffer[0] = chr(0)
-            while ord(buffer[0]) < n:
+            buf = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
+            buf[0] = chr(0)
+            while ord(buf[0]) < n:
                 mydriver.jit_merge_point()
-                i = ord(buffer[0])
-                lltype.free(buffer, flavor='raw')
-                buffer = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
-                buffer[0] = chr(i+1)
+                i = ord(buf[0])
+                lltype.free(buf, flavor='raw')
+                buf = lltype.malloc(rffi.CCHARP.TO, 1, flavor='raw')
+                buf[0] = chr(i+1)
                 res += i
-            lltype.free(buffer, flavor='raw')
+            lltype.free(buf, flavor='raw')
             return res
         assert f(10) == 45
         res = self.meta_interp(f, [10])
@@ -1299,11 +1299,11 @@ class VirtualMiscTests:
             while i < n:
                 mydriver.jit_merge_point()
                 # this is not virtualized because it's not a buffer of chars
-                buffer = lltype.malloc(rffi.SIGNEDP.TO, 1, flavor='raw')
-                buffer[0] = i+1
-                res += buffer[0]
-                i = buffer[0]
-                lltype.free(buffer, flavor='raw')
+                buf = lltype.malloc(rffi.SIGNEDP.TO, 1, flavor='raw')
+                buf[0] = i+1
+                res += buf[0]
+                i = buf[0]
+                lltype.free(buf, flavor='raw')
             return res
         assert f(10) == 55
         res = self.meta_interp(f, [10])

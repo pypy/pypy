@@ -1455,7 +1455,8 @@ for key, value in rop.__dict__.items():
         continue
     methname = 'emit_%s' % key
     if hasattr(AssemblerPPC, methname):
-        func = getattr(AssemblerPPC, methname).im_func
+        meth = getattr(AssemblerPPC, methname)
+        func = getattr(meth, '__func__', meth)
         operations[value] = func
 
 class BridgeAlreadyCompiled(Exception):

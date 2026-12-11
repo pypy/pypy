@@ -56,7 +56,9 @@ PASS_OP_ON = OptimizationResult(None, None)
 
 @specialize.memo()
 def have_postprocess(cls):
-    return cls.propagate_postprocess.im_func is not Optimization.propagate_postprocess.im_func
+    m1 = cls.propagate_postprocess
+    m2 = Optimization.propagate_postprocess
+    return getattr(m1, '__func__', m1) is not getattr(m2, '__func__', m2)
 
 class Optimization(object):
     next_optimization = None
@@ -886,11 +888,11 @@ class Optimizer(Optimization):
 
         elif (opnum == rop.UNICODEGETITEM or
               opnum == rop.UNICODELEN):
-            unicode = self.get_constant_box(op.getarg(0)).getref_base()
-            cpu.protect_speculative_unicode(unicode)
+            u = self.get_constant_box(op.getarg(0)).getref_base()
+            cpu.protect_speculative_unicode(u)
             if opnum == rop.UNICODELEN:
                 return
-            arraylength = cpu.bh_unicodelen(unicode)
+            arraylength = cpu.bh_unicodelen(u)
 
         else:
             return

@@ -181,8 +181,8 @@ class BasicPPCAssembler(object):
     andc_x = XS(31, XO1=60, Rc=1)
 
     # is the L bit for 64 bit compares? hmm
-    cmp  = Form("crfD", "L", "rA", "rB", "XO1")(31, XO1=0)
-    cmp.default(L=0).default(crfD=0)
+    cmp_ = Form("crfD", "L", "rA", "rB", "XO1")(31, XO1=0)
+    cmp_.default(L=0).default(crfD=0)
     cmpl = Form("crfD", "L", "rA", "rB", "XO1")(31, XO1=32)
     cmpl.default(L=0).default(crfD=0)
 
@@ -760,8 +760,8 @@ class PPCAssembler(BasicPPCAssembler):
     cmpwi  = BA.cmpi(L=0)
     cmpldi = BA.cmpli(L=1)
     cmplwi = BA.cmpli(L=0)
-    cmpd   = BA.cmp(L=1)
-    cmpw   = BA.cmp(L=0)
+    cmpd   = BA.cmp_(L=1)
+    cmpw   = BA.cmp_(L=0)
     cmpld  = BA.cmpl(L=1)
     cmplw  = BA.cmpl(L=0)
 
@@ -1289,8 +1289,9 @@ class PPCBuilder(BlockBuilderMixin, PPCAssembler):
             dir = udir.ensure('asm', dir=True)
             f = dir.join(name).open('wb')
             data = rffi.cast(rffi.CCHARP, addr)
+            from rpython.tool.twothree import str2bytes
             for i in range(self.currpos()):
-                f.write(data[i])
+                f.write(str2bytes(data[i]))
             f.close()
 
     def write32(self, word):
@@ -1437,7 +1438,8 @@ def make_operations():
         opname = key.lower()
         methname = "emit_%s" % opname
         if hasattr(PPCBuilder, methname):
-            oplist[val] = getattr(PPCBuilder, methname).im_func
+            meth = getattr(PPCBuilder, methname)
+            oplist[val] = getattr(meth, '__func__', meth)
         else:
             oplist[val] = not_implemented
     return oplist

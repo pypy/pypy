@@ -48,7 +48,7 @@ def BitVec(name):
 
 def z3_with_reduced_bitwidth(width):
     def dec(test):
-        assert test.func_name.endswith("logic") # doesn't work for code in intutils.py
+        assert test.__name__.endswith("logic") # doesn't work for code in intutils.py
         def newtest(*args, **kwargs):
             global LONG_BIT, MAXINT, MININT
             old_value = LONG_BIT
@@ -61,7 +61,7 @@ def z3_with_reduced_bitwidth(width):
                 LONG_BIT = old_value
                 MAXINT = sys.maxsize
                 MININT = -sys.maxsize - 1
-        newtest.func_name = test.func_name + "_wrapped"
+        newtest.__name__ = test.__name__ + "_wrapped"
         return newtest
     return dec
 
