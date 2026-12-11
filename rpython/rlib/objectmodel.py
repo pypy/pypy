@@ -8,6 +8,7 @@ from __future__ import absolute_import
 import sys
 import types
 import math
+import inspect
 from collections import OrderedDict
 
 from rpython.tool.sourcetools import rpython_wrapper, func_with_new_name
