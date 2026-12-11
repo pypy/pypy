@@ -28,6 +28,7 @@ if PY2:
     xrange = builtins.xrange
     raw_input = builtins.raw_input
     cmp = builtins.cmp
+    reload = builtins.reload
 
     def str2bytes(s):
         return s
@@ -36,6 +37,7 @@ if PY2:
         return b
 else:
     import builtins
+    from importlib import reload
     from io import BytesIO
 
     long_type = int

@@ -36,6 +36,10 @@ def test_cmp():
     assert twothree.cmp((3, 'a'), (2, 'b')) == 1
 
 
+def test_reload():
+    assert twothree.reload(twothree) is twothree
+
+
 def test_bytesio():
     f = twothree.BytesIO()
     f.write(twothree.str2bytes('abc\xff'))
