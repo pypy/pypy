@@ -853,7 +853,7 @@ if _POSIX:
         else:
             mode = st[stat.ST_MODE]
             size = st[stat.ST_SIZE]
-            if stat.S_ISREG(mode):
+            if (mode & 0o170000) == stat.S_IFREG:
                 if map_size == 0:
                     if size == 0:
                         raise RValueError("cannot mmap an empty file")

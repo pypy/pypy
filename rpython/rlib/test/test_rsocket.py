@@ -232,7 +232,7 @@ def test_socketpair_recvfrom_into():
 def test_simple_tcp(do_recv):
     from rpython.rlib import rthread
     sock = RSocket()
-    try_ports = [1023] + range(20000, 30000, 437)
+    try_ports = [1023] + list(range(20000, 30000, 437))
     for port in try_ports:
         print('binding to port %d:' % (port,), end=' ')
         try:
@@ -302,7 +302,7 @@ def test_simple_tcp(do_recv):
 
 def test_simple_udp(do_recv):
     s1 = RSocket(AF_INET, SOCK_DGRAM)
-    try_ports = [1023] + range(20000, 30000, 437)
+    try_ports = [1023] + list(range(20000, 30000, 437))
     for port in try_ports:
         print('binding to port %d:' % (port,), end=' ')
         try:
@@ -339,7 +339,7 @@ def test_nonblocking(do_recv):
     with RSocket() as sock:
         sock.setsockopt_int(SOL_SOCKET, SO_REUSEADDR, 1)
         sock.setblocking(False)
-        try_ports = [1023] + range(20000, 30000, 437)
+        try_ports = [1023] + list(range(20000, 30000, 437))
         for port in try_ports:
             print('binding to port %d:' % (port,), end=' ')
             try:
@@ -487,7 +487,7 @@ def test_connect_with_timeout_succeed():
 def test_connect_with_default_timeout_fail():
     rsocket.setdefaulttimeout(0.1)
     s = RSocket()
-    rsocket.setdefaulttimeout(None)
+    rsocket.setdefaulttimeout(-1.0)
     assert s.gettimeout() == 0.1
     with pytest.raises(SocketTimeout):
         s.connect(INETAddress('172.30.172.30', 12345))
@@ -505,13 +505,14 @@ def test_getsetsockopt():
     assert reuse != 0
     # Test string case
     s = RSocket(AF_INET, SOCK_STREAM)
+    from rpython.tool.twothree import str2bytes, bytes2str
     reusestr = s.getsockopt(SOL_SOCKET, SO_REUSEADDR, rffi.sizeof(rffi.INT))
-    value, = struct.unpack("i", reusestr)
+    value, = struct.unpack("i", str2bytes(reusestr))
     assert value == 0
-    optstr = struct.pack("i", 1)
+    optstr = bytes2str(struct.pack("i", 1))
     s.setsockopt(SOL_SOCKET, SO_REUSEADDR, optstr)
     reusestr = s.getsockopt(SOL_SOCKET, SO_REUSEADDR, rffi.sizeof(rffi.INT))
-    value, = struct.unpack("i", reusestr)
+    value, = struct.unpack("i", str2bytes(reusestr))
     assert value != 0
 
 def test_getsetsockopt_global():
@@ -663,7 +664,7 @@ def _test_cond_include(cond):
     if srcfile.lower().endswith('c') or srcfile.lower().endswith('o'):
         srcfile = srcfile[:-1]      # .pyc => .py
     assert srcfile.lower().endswith('.py')
-    sourcelines = open(srcfile, 'rb').read().splitlines()
+    sourcelines = open(srcfile, 'r').read().splitlines()
     found = False
     for i, line in enumerate(sourcelines):
         line2 = re.sub(r"(\s*COND_HEADER\s*=)",
@@ -844,7 +845,7 @@ def test_msg_trunc_weirdness_linux():
     import socket
     (a, b) = socketpair(rsocket.AF_UNIX, rsocket.SOCK_DGRAM)
     a.send('abcdefgh')
-    result = b.recv(2, socket.MSG_TRUNC)
+    result = b.recv(2, int(socket.MSG_TRUNC))
     assert result == 'ab'
 
 def test_if_nameindex():

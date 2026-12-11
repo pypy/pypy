@@ -143,7 +143,7 @@ def _dircheck(ll_file):
     except OSError:
         pass
     else:
-        if stat.S_ISDIR(st[0]):
+        if (st[0] & 0o170000) == stat.S_IFDIR:
             err = errno.EISDIR
             raise IOError(err, os.strerror(err))
 

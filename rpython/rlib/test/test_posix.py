@@ -80,7 +80,7 @@ class TestPosix(BaseRtypingTest):
         fi = os.open(path, os.O_RDONLY, 0o777)
         func = self.interpret(f, [fi, 5])
         res = os.read(fi, 2)
-        assert res =='is'
+        assert res == b'is'
 
     def test_isatty(self):
         def f(fi):
@@ -113,14 +113,14 @@ class TestPosix(BaseRtypingTest):
         os.close(fi)
         fi = os.open(path,os.O_RDONLY,0o777)
         res = os.read(fi,20)
-        assert res == text
+        assert res == b'This is a test'
 
     def test_read(self):
         def f(fi,len):
             return posix.read(fi,len)
         fi = os.open(path,os.O_WRONLY,0o777)
         text = 'This is a test'
-        os.write(fi,text)
+        os.write(fi, b'This is a test')
         os.close(fi)
         fi = os.open(path,os.O_RDONLY,0o777)
         res = self.interpret(f,[fi,20])
@@ -147,7 +147,7 @@ class TestPosix(BaseRtypingTest):
             return posix.close(fi)
         fi = os.open(path,os.O_WRONLY,0o777)
         text = 'This is a test'
-        os.write(fi,text)
+        os.write(fi, b'This is a test')
         res = self.interpret(f,[fi])
         py.test.raises( OSError, os.fstat, fi)
 
@@ -191,7 +191,7 @@ class TestPosix(BaseRtypingTest):
                 return os.confstr(i)
             except OSError:
                 return "oooops!!"
-        some_value = os.confstr_names.values()[-1]
+        some_value = list(os.confstr_names.values())[-1]
         res = self.interpret(f, [some_value])
         assert hlstr(res) == f(some_value)
         res = self.interpret(f, [94781413])

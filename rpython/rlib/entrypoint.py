@@ -66,7 +66,7 @@ def entrypoint_highlevel(key, argtypes, c_name=None):
             # this should not raise
             try:
                 res = func(%(args)s)
-            except Exception, e:
+            except Exception as e:
                 if not we_are_translated():
                     import traceback
                     traceback.print_exc()

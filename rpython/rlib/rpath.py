@@ -20,7 +20,7 @@ def risdir(s):
         st = os.stat(s)
     except OSError:
         return False
-    return stat.S_ISDIR(st.st_mode)
+    return (st.st_mode & 0o170000) == stat.S_IFDIR
 
 
 # ____________________________________________________________
