@@ -34,6 +34,7 @@ import math
 import weakref
 from types import BuiltinFunctionType, MethodType
 from collections import OrderedDict, defaultdict
+from functools import reduce
 
 import rpython
 from rpython.tool import descriptor
@@ -238,7 +239,7 @@ class SomeBool(SomeInteger):
 
     def set_knowntypedata(self, knowntypedata):
         assert not hasattr(self, 'knowntypedata')
-        for key, value in knowntypedata.items():
+        for key, value in list(knowntypedata.items()):
             if not value:
                 del knowntypedata[key]
         if knowntypedata:

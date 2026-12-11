@@ -193,7 +193,7 @@ class Bookkeeper(object):
         for s_value in s_values:
             listdef.generalize(s_value)
         if flags:
-            assert flags.keys() == ['range_step']
+            assert list(flags.keys()) == ['range_step']
             listdef.generalize_range_step(flags['range_step'])
         return SomeList(listdef)
 
@@ -337,7 +337,8 @@ class Bookkeeper(object):
             # a SomePBC().  Otherwise it's just SomeInstance().
             result = SomePBC([self.getdesc(x)])
         elif hasattr(x, '__class__') \
-                 and x.__class__.__module__ != builtins.__name__:
+                 and (x.__class__.__module__ != builtins.__name__ or
+                      isinstance(x, BaseException)):
             if hasattr(x, '_cleanup_'):
                 x._cleanup_()
             classdef = self.getuniqueclassdef(x.__class__)
@@ -367,7 +368,8 @@ class Bookkeeper(object):
             elif inspect.isclass(pyobj):
                 if pyobj is object:
                     raise AnnotatorError("ClassDesc for object not supported")
-                if pyobj.__module__ == builtins.__name__: # avoid making classdefs for builtin types
+                if (pyobj.__module__ == builtins.__name__ and
+                        not issubclass(pyobj, BaseException)): # avoid making classdefs for builtin types
                     result = self.getfrozen(pyobj)
                 else:
                     result = ClassDesc(self, pyobj)

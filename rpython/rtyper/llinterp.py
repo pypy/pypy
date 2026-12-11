@@ -318,16 +318,17 @@ class LLFrame(object):
             is None, values is the concrete return value.
         """
         self.curr_block = block
-        e = None
+        exc = None
 
         try:
             for i, op in enumerate(block.operations):
                 self.curr_operation_index = i
                 self.eval_operation(op)
         except LLException as e:
+            exc = e
             if op is not block.raising_op:
                 raise
-        except RuntimeError as e:
+        except RuntimeError:
             rstackovf.check_stack_overflow()
             # xxx fish fish fish for proper etype and evalue to use
             rtyper = self.llinterpreter.typer
@@ -336,9 +337,9 @@ class LLFrame(object):
             exdata = rtyper.exceptiondata
             evalue = exdata.get_standard_ll_exc_instance(rtyper, classdef)
             etype = exdata.fn_type_of_exc_inst(evalue)
-            e = LLException(etype, evalue)
+            exc = LLException(etype, evalue)
             if op is not block.raising_op:
-                raise e
+                raise exc
 
         # determine nextblock and/or return value
         if len(block.exits) == 0:
@@ -375,10 +376,10 @@ class LLFrame(object):
             link = block.exits[0]
         elif block.canraise:
             link = block.exits[0]
-            if e:
+            if exc:
                 exdata = self.llinterpreter.typer.exceptiondata
-                cls = e.args[0]
-                inst = e.args[1]
+                cls = exc.args[0]
+                inst = exc.args[1]
                 for link in block.exits[1:]:
                     assert issubclass(link.exitcase, py.builtin.BaseException)
                     if self.op_direct_call(exdata.fn_exception_match,
@@ -388,7 +389,7 @@ class LLFrame(object):
                         break
                 else:
                     # no handler found, pass on
-                    raise e
+                    raise exc
         else:
             llexitvalue = self.getval(block.exitswitch)
             if block.exits[-1].exitcase == "default":

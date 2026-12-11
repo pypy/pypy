@@ -1121,12 +1121,12 @@ def attr_reverse_size(args):
     # randomness, and then (stably) sorted by 'attr_reverse_size'.
     _, T = args
     if T is lltype.Void:
-        return None
+        return (0, 0)
     from rpython.rtyper.lltypesystem.rffi import sizeof
     try:
-        return -sizeof(T)
-    except StandardError:
-        return None
+        return (1, -sizeof(T))
+    except Exception:
+        return (0, 0)
 
 # ____________________________________________________________
 #

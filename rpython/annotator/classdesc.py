@@ -474,7 +474,9 @@ def is_mixin(cls):
 
 def is_primitive_type(cls):
     from rpython.rlib.rarithmetic import base_int
-    return cls.__module__ == builtins.__name__ or issubclass(cls, base_int)
+    return ((cls.__module__ == builtins.__name__ and
+             not issubclass(cls, BaseException)) or
+            issubclass(cls, base_int))
 
 
 class BuiltinTypeDesc(object):
@@ -515,7 +517,8 @@ class ClassDesc(Desc):
             raise AnnotatorError("cannot use directly the class %r because "
                                  "it is a _mixin_" % (cls,))
 
-        assert cls.__module__ != builtins.__name__
+        assert (cls.__module__ != builtins.__name__ or
+                issubclass(cls, BaseException))
         baselist = list(cls.__bases__)
 
         # special case: skip BaseException, and pretend
@@ -738,7 +741,7 @@ class ClassDesc(Desc):
 
     def is_builtin_exception_class(self):
         if self.is_exception_class():
-            if self.pyobj.__module__ == 'exceptions':
+            if self.pyobj.__module__ == Exception.__module__:
                 return True
             if issubclass(self.pyobj, AssertionError):
                 return True

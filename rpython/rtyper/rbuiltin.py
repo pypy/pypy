@@ -156,7 +156,7 @@ class __extend__(pairtype(BuiltinMethodRepr, BuiltinMethodRepr)):
 def parse_kwds(hop, *argspec_i_r):
     lst = [i for (i, r) in argspec_i_r if i is not None]
     lst.sort()
-    if lst != range(hop.nb_args - len(lst), hop.nb_args):
+    if lst != list(range(hop.nb_args - len(lst), hop.nb_args)):
         raise TyperError("keyword args are expected to be at the end of "
                          "the 'hop' arg list")
     result = []
