@@ -452,7 +452,7 @@ class InstanceSource(object):
         return s_value
 
     def all_instance_attributes(self):
-        result = getattr(self.obj, '__dict__', {}).keys()
+        result = list(getattr(self.obj, '__dict__', {}).keys())
         tp = self.obj.__class__
         if isinstance(tp, type):
             for basetype in tp.__mro__:
@@ -485,6 +485,9 @@ class BuiltinTypeDesc(object):
         self.pyobj = cls
 
     def issubclass(self, other):
+        from rpython.rlib.rarithmetic import base_int
+        if other.pyobj is int and issubclass(self.pyobj, base_int):
+            return False
         return issubclass(self.pyobj, other.pyobj)
 
 

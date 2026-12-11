@@ -56,7 +56,7 @@ def call_args_expand(hop):
     from rpython.annotator.argument import ArgumentsForTranslation
     arguments = ArgumentsForTranslation.fromshape(
             hop.args_s[1].const, # shape
-            range(hop.nb_args-2))
+            list(range(hop.nb_args-2)))
     assert arguments.w_stararg is None
     keywords = arguments.keywords
     # prefix keyword arguments with 'i_'

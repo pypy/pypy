@@ -1,7 +1,11 @@
 import pytest
 
-from hypothesis import given, assume, settings, HealthCheck
-from hypothesis import strategies as st
+try:
+    from hypothesis import given, assume, settings, HealthCheck
+    from hypothesis import strategies as st
+    has_hypothesis = True
+except ImportError:
+    has_hypothesis = False
 
 from rpython.flowspace.model import Variable
 from rpython.flowspace.operation import op
@@ -143,87 +147,88 @@ def compatible(s1, s2):
 def compatible_pair(pair_s):
     return compatible(*pair_s)
 
-st_const_float = st.builds(const_float, st.floats())
-st_float = st.just(SomeFloat()) | st_const_float
-st_const_int = st.builds(const_int, st.integers())
-st_int = st.builds(SomeInteger, st.booleans(), st.booleans()) | st_const_int
-st_const_bool = st.sampled_from([s_True, s_False])
-st_bool = st.sampled_from([s_Bool, s_True, s_False])
-st_numeric = st.one_of(st_float, st_int, st_bool)
-st_const_str = st.builds(const_str, st.binary())
-st_str = st.builds(SomeString, st.booleans(), st.booleans()) | st_const_str
-st_const_unicode = st.builds(const_unicode, st.text())
-st_unicode = (st.builds(SomeUnicodeString, st.booleans(), st.booleans())
-              | st_const_unicode)
-st_simple = st.one_of(st_numeric, st_str, st_unicode, st.just(s_ImpossibleValue), st.just(s_None))
-st_const = st.one_of(st_const_float, st_const_int, st_const_bool,
-                     st_const_str, st_const_unicode, st.just(s_None))
+if has_hypothesis:
+    st_const_float = st.builds(const_float, st.floats())
+    st_float = st.just(SomeFloat()) | st_const_float
+    st_const_int = st.builds(const_int, st.integers())
+    st_int = st.builds(SomeInteger, st.booleans(), st.booleans()) | st_const_int
+    st_const_bool = st.sampled_from([s_True, s_False])
+    st_bool = st.sampled_from([s_Bool, s_True, s_False])
+    st_numeric = st.one_of(st_float, st_int, st_bool)
+    st_const_str = st.builds(const_str, st.binary())
+    st_str = st.builds(SomeString, st.booleans(), st.booleans()) | st_const_str
+    st_const_unicode = st.builds(const_unicode, st.text())
+    st_unicode = (st.builds(SomeUnicodeString, st.booleans(), st.booleans())
+                  | st_const_unicode)
+    st_simple = st.one_of(st_numeric, st_str, st_unicode, st.just(s_ImpossibleValue), st.just(s_None))
+    st_const = st.one_of(st_const_float, st_const_int, st_const_bool,
+                         st_const_str, st_const_unicode, st.just(s_None))
 
-def valid_unions(st_ann):
-    """From a strategy generating annotations, create a strategy returning
-    unions of these annotations."""
-    pairs = st.tuples(st_ann, st_ann)
-    return pairs.filter(compatible_pair).map(lambda t: union(*t))
-
-
-st_annotation = st.recursive(st_simple,
-    lambda st_ann: valid_unions(st_ann) | st.builds(SomeTuple, st.lists(st_ann)),
-    max_leaves=3)
-
-@given(s=st_annotation)
-def test_union_unary(s):
-    assert union(s, s) == s
-    assert union(s_ImpossibleValue, s) == s
-
-@given(s1=st_annotation, s2=st_annotation)
-@settings(max_examples=500, suppress_health_check=[
-    HealthCheck.filter_too_much, HealthCheck.too_slow])
-def test_commutativity_of_union_compatibility(s1, s2):
-    assert compatible(s1, s2) == compatible(s2, s1)
-
-@given(st_annotation, st_annotation)
-@settings(max_examples=500, suppress_health_check=[
-    HealthCheck.filter_too_much, HealthCheck.too_slow])
-def test_union_commutative(s1, s2):
-    try:
-        s_union = union(s1, s2)
-    except UnionError:
-        assume(False)
-    assert union(s2, s1) == s_union
-    assert s_union.contains(s1)
-    assert s_union.contains(s2)
-
-@pytest.mark.xfail
-@settings(max_examples=500, suppress_health_check=[
-    HealthCheck.filter_too_much, HealthCheck.too_slow])
-@given(st_annotation, st_annotation, st_annotation)
-def test_union_associative(s1, s2, s3):
-    assume(compatible(s1, s2) and compatible(union(s1, s2), s3))
-    assert union(union(s1, s2), s3) == union(s1, union(s2, s3))
-
-@given(s_const=st_const, s_obj=st_annotation)
-@settings(max_examples=500, suppress_health_check=[
-    HealthCheck.filter_too_much, HealthCheck.too_slow])
-def test_constants_are_atoms(s_const, s_obj):
-    assume(s_const.contains(s_obj))
-    assert s_const == s_obj or s_obj == s_ImpossibleValue
+    def valid_unions(st_ann):
+        """From a strategy generating annotations, create a strategy returning
+        unions of these annotations."""
+        pairs = st.tuples(st_ann, st_ann)
+        return pairs.filter(compatible_pair).map(lambda t: union(*t))
 
 
-@pytest.mark.xfail
-@given(st_annotation, st_annotation)
-@settings(max_examples=500, suppress_health_check=[
-    HealthCheck.filter_too_much, HealthCheck.too_slow])
-def test_generalize_isinstance(annotator, s1, s2):
-    try:
-        s_12 = union(s1, s2)
-    except UnionError:
-        assume(False)
-    assume(s1 != s_ImpossibleValue)
-    from rpython.annotator.unaryop import s_isinstance
-    s_int = annotator.bookkeeper.immutablevalue(int)
-    s_res_12 = s_isinstance(annotator, s_12, s_int, [])
-    s_res_1 = s_isinstance(annotator, s1, s_int, [])
-    assert s_res_12.contains(s_res_1)
+    st_annotation = st.recursive(st_simple,
+        lambda st_ann: valid_unions(st_ann) | st.builds(SomeTuple, st.lists(st_ann)),
+        max_leaves=3)
+
+    @given(s=st_annotation)
+    def test_union_unary(s):
+        assert union(s, s) == s
+        assert union(s_ImpossibleValue, s) == s
+
+    @given(s1=st_annotation, s2=st_annotation)
+    @settings(max_examples=500, suppress_health_check=[
+        HealthCheck.filter_too_much, HealthCheck.too_slow])
+    def test_commutativity_of_union_compatibility(s1, s2):
+        assert compatible(s1, s2) == compatible(s2, s1)
+
+    @given(st_annotation, st_annotation)
+    @settings(max_examples=500, suppress_health_check=[
+        HealthCheck.filter_too_much, HealthCheck.too_slow])
+    def test_union_commutative(s1, s2):
+        try:
+            s_union = union(s1, s2)
+        except UnionError:
+            assume(False)
+        assert union(s2, s1) == s_union
+        assert s_union.contains(s1)
+        assert s_union.contains(s2)
+
+    @pytest.mark.xfail
+    @settings(max_examples=500, suppress_health_check=[
+        HealthCheck.filter_too_much, HealthCheck.too_slow])
+    @given(st_annotation, st_annotation, st_annotation)
+    def test_union_associative(s1, s2, s3):
+        assume(compatible(s1, s2) and compatible(union(s1, s2), s3))
+        assert union(union(s1, s2), s3) == union(s1, union(s2, s3))
+
+    @given(s_const=st_const, s_obj=st_annotation)
+    @settings(max_examples=500, suppress_health_check=[
+        HealthCheck.filter_too_much, HealthCheck.too_slow])
+    def test_constants_are_atoms(s_const, s_obj):
+        assume(s_const.contains(s_obj))
+        assert s_const == s_obj or s_obj == s_ImpossibleValue
+
+
+    @pytest.mark.xfail
+    @given(st_annotation, st_annotation)
+    @settings(max_examples=500, suppress_health_check=[
+        HealthCheck.filter_too_much, HealthCheck.too_slow])
+    def test_generalize_isinstance(annotator, s1, s2):
+        try:
+            s_12 = union(s1, s2)
+        except UnionError:
+            assume(False)
+        assume(s1 != s_ImpossibleValue)
+        from rpython.annotator.unaryop import s_isinstance
+        s_int = annotator.bookkeeper.immutablevalue(int)
+        s_res_12 = s_isinstance(annotator, s_12, s_int, [])
+        s_res_1 = s_isinstance(annotator, s1, s_int, [])
+        assert s_res_12.contains(s_res_1)
 
 def compile_function(function, annotation=[]):
     t = TranslationContext()

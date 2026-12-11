@@ -649,6 +649,8 @@ class _fixedsizedarray_mixin(_parentable_mixin):
     __slots__ = ()
 
     def __getattr__(self, field_name):
+        if field_name.startswith('_'):
+            raise AttributeError(field_name)
         if hasattr(self, '_items'):
             obj = getattr(lltype._fixedsizearray.__getattr__, '__func__',
                           lltype._fixedsizearray.__getattr__)(self, field_name)

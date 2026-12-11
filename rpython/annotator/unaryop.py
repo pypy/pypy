@@ -51,7 +51,11 @@ def s_isinstance(annotator, s_obj, s_type, variables):
     typ = s_type.const
     bk = annotator.bookkeeper
     if s_obj.is_constant():
-        r.const = isinstance(s_obj.const, typ)
+        from rpython.rlib.rarithmetic import base_int
+        if typ is int and isinstance(s_obj.const, base_int):
+            r.const = False
+        else:
+            r.const = isinstance(s_obj.const, typ)
     elif our_issubclass(bk, s_obj.knowntype, typ):
         if not s_obj.can_be_none():
             r.const = True

@@ -247,6 +247,9 @@ class Typedef(LowLevelType):
     def __eq__(self, other):
         return other == self.OF
 
+    def __hash__(self):
+        return hash(self.OF)
+
     def __getattr__(self, name):
         return self.OF.get(name)
 

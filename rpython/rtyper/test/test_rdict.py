@@ -16,11 +16,18 @@ from rpython.rlib.objectmodel import r_dict, iterkeys, itervalues, iteritems
 from rpython.rlib.rarithmetic import r_int, r_uint, r_longlong, r_ulonglong
 
 import py
-from hypothesis import settings, assume
-from hypothesis.strategies import (
-    builds, sampled_from, binary, just, integers, text, characters, tuples,
-    lists, sets, composite)
-from hypothesis.stateful import GenericStateMachine, run_state_machine_as_test
+try:
+    from hypothesis import settings, assume
+    from hypothesis.strategies import (
+        builds, sampled_from, binary, just, integers, text, characters, tuples,
+        lists, sets, composite)
+    from hypothesis.stateful import GenericStateMachine, run_state_machine_as_test
+    has_hypothesis = True
+except ImportError:
+    has_hypothesis = False
+    GenericStateMachine = object
+    def composite(fn):
+        return fn
 
 def ann2strategy(s_value):
     if isinstance(s_value, SomeChar):
@@ -1214,8 +1221,9 @@ class PseudoRTyper:
 keytypes_s = [
     SomeString(), SomeInteger(), SomeChar(),
     SomeUnicodeString(), SomeUnicodeCodePoint()]
-st_keys = sampled_from(keytypes_s)
-st_values = sampled_from(keytypes_s + [SomeString(can_be_None=True)])
+if has_hypothesis:
+    st_keys = sampled_from(keytypes_s)
+    st_values = sampled_from(keytypes_s + [SomeString(can_be_None=True)])
 
 class MappingSpace(object):
     def __init__(self, s_key, s_value):
@@ -1421,6 +1429,7 @@ class DictSM(MappingSM):
 
     Space = DictSpace
 
+@py.test.mark.skipif(not has_hypothesis, reason="hypothesis not installed")
 def test_hypothesis():
     run_state_machine_as_test(
         DictSM, settings(max_examples=50, stateful_step_count=10))

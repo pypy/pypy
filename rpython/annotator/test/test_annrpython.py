@@ -260,9 +260,9 @@ class TestAnnotateTestCase:
         a.build_types(snippet._methodcall1, [int])
         # the user classes should have the following attributes:
         getcdef = a.bookkeeper.getuniqueclassdef
-        assert getcdef(snippet.F).attrs.keys() == ['m']
-        assert getcdef(snippet.G).attrs.keys() == ['m2']
-        assert getcdef(snippet.H).attrs.keys() == ['attr']
+        assert list(getcdef(snippet.F).attrs.keys()) == ['m']
+        assert list(getcdef(snippet.G).attrs.keys()) == ['m2']
+        assert list(getcdef(snippet.H).attrs.keys()) == ['attr']
         assert getcdef(snippet.H).about_attribute('attr') == (
                           a.bookkeeper.immutablevalue(1))
 
@@ -466,6 +466,7 @@ class TestAnnotateTestCase:
         assert s.knowntype == str
         assert s.no_nul
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_join(self):
         a = self.RPythonAnnotator()
         def g(n):
@@ -1167,7 +1168,7 @@ class TestAnnotateTestCase:
         acc1 = a.bookkeeper.getdesc(c1).getattrfamily()
         acc2 = a.bookkeeper.getdesc(c2).getattrfamily()
         assert acc1 is acc2
-        assert acc1.attrs.keys() == ['v1']
+        assert list(acc1.attrs.keys()) == ['v1']
 
     def test_isinstance_unsigned_1(self):
         def f(x):
@@ -1330,7 +1331,7 @@ class TestAnnotateTestCase:
         a = self.RPythonAnnotator()
         s = a.build_types(f, [int, int])
 
-        executedesc = a.bookkeeper.getdesc(I.execute.im_func)
+        executedesc = a.bookkeeper.getdesc(getattr(I.execute, '__func__', I.execute))
         assert len(executedesc._cache) == 2
 
         assert len(executedesc._cache[(0, 'star', 2)].startblock.inputargs) == 4
@@ -1347,7 +1348,7 @@ class TestAnnotateTestCase:
         a = self.RPythonAnnotator()
         a.build_types(fn, [int])
         executedesc = a.bookkeeper.getdesc(f)
-        assert sorted(executedesc._cache.keys()) == [None, (3,)]
+        assert set(executedesc._cache.keys()) == {None, (3,)}
         # we got two different special
 
     def test_specialize_call_location(self):
@@ -1547,7 +1548,7 @@ class TestAnnotateTestCase:
             return n / 2
         a = self.RPythonAnnotator()
         s = a.build_types(f, [int])
-        assert s.knowntype == int
+        assert s.knowntype == (int if twothree.PY2 else float)
 
     def test_prime(self):
         a = self.RPythonAnnotator()
@@ -2173,6 +2174,7 @@ class TestAnnotateTestCase:
         assert isinstance(s, annmodel.SomeString)
         assert s.no_nul
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_iteritems_unicode0(self):
         def it(d):
             return iteritems(d)
@@ -2195,6 +2197,7 @@ class TestAnnotateTestCase:
         assert isinstance(s, annmodel.SomeString)
         assert s.no_nul
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_no_nul_mod_unicode(self):
         def f(x):
             s = u"%d" % x
@@ -2454,7 +2457,7 @@ class TestAnnotateTestCase:
         t = a.translator
         s = a.build_types(f, [])
         assert s.knowntype == int
-        graph = tgraphof(t, A.__del__.im_func)
+        graph = tgraphof(t, getattr(A.__del__, '__func__', A.__del__))
         assert graph.startblock in a.annotated
 
     def test_annotate__del__baseclass(self):
@@ -2472,7 +2475,7 @@ class TestAnnotateTestCase:
         t = a.translator
         s = a.build_types(f, [])
         assert s.knowntype == int
-        graph = tgraphof(t, A.__del__.im_func)
+        graph = tgraphof(t, getattr(A.__del__, '__func__', A.__del__))
         assert graph.startblock in a.annotated
 
     def test_annotate_type(self):
@@ -3426,6 +3429,7 @@ class TestAnnotateTestCase:
         s = a.build_types(g, [int])
         assert isinstance(s, annmodel.SomeSingleFloat)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_simple(self):
         def f():
             return u'xxx'
@@ -3434,6 +3438,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode(self):
         def g(n):
             if n > 0:
@@ -3452,6 +3457,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [int])
         assert isinstance(s, annmodel.SomeUnicodeCodePoint)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_from_string(self):
         def f(x):
             return unicode_type(x)
@@ -3460,6 +3466,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [str])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_add(self):
         def f(x):
             return unicode_type(x) + twothree.unichr(1234)
@@ -3474,6 +3481,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [int])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_startswith(self):
         def f(x):
             return u'xxxx'.replace(x, u'z')
@@ -3499,14 +3507,16 @@ class TestAnnotateTestCase:
         assert isinstance(s, annmodel.SomeString)
         assert s.no_nul
 
-        def f(x):
-            return u'a'.replace(x, u'b')
+        if twothree.PY2:
+            def f(x):
+                return u'a'.replace(x, u'b')
 
-        a = self.RPythonAnnotator()
-        s = a.build_types(f, [unicode_type])
-        assert isinstance(s, annmodel.SomeUnicodeString)
-        assert s.no_nul
+            a = self.RPythonAnnotator()
+            s = a.build_types(f, [unicode_type])
+            assert isinstance(s, annmodel.SomeUnicodeString)
+            assert s.no_nul
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_strformatting_unicode(self):
         def f(x):
             return '%s' % twothree.unichr(x)
@@ -3543,6 +3553,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [str])
         assert isinstance(s, annmodel.SomeString)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicodeformatting(self):
         def f(x):
             return u'%s' % x
@@ -3551,6 +3562,7 @@ class TestAnnotateTestCase:
         s = a.build_types(f, [unicode_type])
         assert isinstance(s, annmodel.SomeUnicodeString)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicodeformatting_tuple(self):
         def f(x):
             return u'%s' % (x,)

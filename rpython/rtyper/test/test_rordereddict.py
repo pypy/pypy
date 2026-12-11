@@ -3,8 +3,12 @@ import random
 import sys
 from collections import OrderedDict
 
-from hypothesis import settings, given, strategies
-from hypothesis.stateful import run_state_machine_as_test
+try:
+    from hypothesis import settings, given, strategies
+    from hypothesis.stateful import run_state_machine_as_test
+    has_hypothesis = True
+except ImportError:
+    has_hypothesis = False
 
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rtyper.lltypesystem import rordereddict, rstr
@@ -377,30 +381,31 @@ class TestRDictDirect(object):
             num_nonfrees += (got > 0)
         assert d.resize_counter <= idx.getlength() * 2 - num_nonfrees * 3
 
-    @given(strategies.lists(strategies.integers(min_value=1, max_value=5)))
-    def test_direct_move_to_end(self, lst):
-        DICT = self._get_int_dict()
-        ll_d = rordereddict.ll_newdict(DICT)
-        rordereddict.ll_dict_setitem(ll_d, 1, 11)
-        rordereddict.ll_dict_setitem(ll_d, 2, 22)
-        def content():
-            return [(entry.key, entry.value) for entry in self._ll_iter(ll_d)]
-        for case in lst:
-            if case == 1:
-                rordereddict.ll_dict_move_to_end(ll_d, 1, True)
-                assert content() == [(2, 22), (1, 11)]
-            elif case == 2:
-                rordereddict.ll_dict_move_to_end(ll_d, 2, True)
-                assert content() == [(1, 11), (2, 22)]
-            elif case == 3:
-                pytest.raises(KeyError, rordereddict.ll_dict_move_to_end,
-                                                 ll_d, 3, True)
-            elif case == 4:
-                rordereddict.ll_dict_move_to_end(ll_d, 2, False)
-                assert content() == [(2, 22), (1, 11)]
-            elif case == 5:
-                rordereddict.ll_dict_move_to_end(ll_d, 1, False)
-                assert content() == [(1, 11), (2, 22)]
+    if has_hypothesis:
+        @given(strategies.lists(strategies.integers(min_value=1, max_value=5)))
+        def test_direct_move_to_end(self, lst):
+            DICT = self._get_int_dict()
+            ll_d = rordereddict.ll_newdict(DICT)
+            rordereddict.ll_dict_setitem(ll_d, 1, 11)
+            rordereddict.ll_dict_setitem(ll_d, 2, 22)
+            def content():
+                return [(entry.key, entry.value) for entry in self._ll_iter(ll_d)]
+            for case in lst:
+                if case == 1:
+                    rordereddict.ll_dict_move_to_end(ll_d, 1, True)
+                    assert content() == [(2, 22), (1, 11)]
+                elif case == 2:
+                    rordereddict.ll_dict_move_to_end(ll_d, 2, True)
+                    assert content() == [(1, 11), (2, 22)]
+                elif case == 3:
+                    pytest.raises(KeyError, rordereddict.ll_dict_move_to_end,
+                                                     ll_d, 3, True)
+                elif case == 4:
+                    rordereddict.ll_dict_move_to_end(ll_d, 2, False)
+                    assert content() == [(2, 22), (1, 11)]
+                elif case == 5:
+                    rordereddict.ll_dict_move_to_end(ll_d, 1, False)
+                    assert content() == [(1, 11), (2, 22)]
 
     def test_direct_move_to_start_bug(self):
         DICT = self._get_int_dict()
@@ -633,7 +638,7 @@ class ODictSM(MappingSM):
 
     Space = ODictSpace
 
-@pytest.mark.skipif(sys.platform=='win32', reason='too slow')
+@pytest.mark.skipif(not has_hypothesis or sys.platform=='win32', reason='hypothesis not installed or too slow')
 def test_hypothesis():
     run_state_machine_as_test(
         ODictSM, settings(max_examples=500, stateful_step_count=100))

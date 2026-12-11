@@ -63,7 +63,7 @@ class __extend__(annmodel.SomePBC):
 
     def rtyper_makekey(self):
         lst = list(self.descriptions)
-        lst.sort()
+        lst.sort(key=id)
         if self.subset_of:
             t = self.subset_of.rtyper_makekey()
         else:

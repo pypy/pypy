@@ -23,7 +23,7 @@ class Arena(object):
         Arena._count_arenas += 1
         self._arena_index = Arena._count_arenas
         self.nbytes = nbytes
-        self.usagemap = array.array('c')
+        self.usagemap = array.array('B')
         self.objectptrs = {}        # {offset: ptr-to-container}
         self.objectsizes = {}       # {offset: size}
         self.freed = False
@@ -40,7 +40,7 @@ class Arena(object):
         else:
             stop = start + llmemory.raw_malloc_usage(size)
         assert 0 <= start <= stop <= self.nbytes
-        for offset, ptr in self.objectptrs.items():
+        for offset, ptr in list(self.objectptrs.items()):
             size = self.objectsizes[offset]
             if offset < start:   # object is before the cleared area
                 assert offset + size <= start, "object overlaps cleared area"
@@ -53,10 +53,10 @@ class Arena(object):
                 del self.objectsizes[offset]
                 obj._free()
         if zero in (1, 2):
-            initialbyte = "0"
+            initialbyte = ord("0")
         else:
-            initialbyte = "#"
-        self.usagemap[start:stop] = array.array('c', initialbyte*(stop-start))
+            initialbyte = ord("#")
+        self.usagemap[start:stop] = array.array('B', [initialbyte] * (stop - start))
 
     def check(self):
         if self.freed:
@@ -80,16 +80,16 @@ class Arena(object):
             raise ArenaError("object overflows beyond the end of the arena")
         zero = True
         for c in self.usagemap[offset:offset+bytes]:
-            if c == '0':
+            if c == ord('0'):
                 pass
-            elif c == '#':
+            elif c == ord('#'):
                 zero = False
             else:
                 raise ArenaError("new object overlaps a previous object")
         assert offset not in self.objectptrs
         addr2 = size._raw_malloc([], zero=zero)
-        pattern = letter.upper() + letter*(bytes-1)
-        self.usagemap[offset:offset+bytes] = array.array('c', pattern)
+        pattern = [ord(letter.upper())] + [ord(letter)] * (bytes - 1)
+        self.usagemap[offset:offset+bytes] = array.array('B', pattern)
         self.setobject(addr2, offset, bytes)
         # common case: 'size' starts with a GCHeaderOffset.  In this case
         # we can also remember that the real object starts after the header.
@@ -124,8 +124,8 @@ class Arena(object):
                 self.objectsizes[adr] = newbytes - i
         # fix self.usagemap
         for i in range(offset + newbytes, offset + oldbytes):
-            assert self.usagemap[i] == 'x'
-            self.usagemap[i] = '#'
+            assert self.usagemap[i] == ord('x')
+            self.usagemap[i] = ord('#')
 
     def mark_freed(self):
         self.freed = True    # this method is a hook for tests
