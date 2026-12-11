@@ -112,7 +112,7 @@ def remove_repeated_live(ssarepr):
         for live in lives:
             liveset.update(live[1:])
         res.extend(labels)
-        res.append(('-live-', ) + tuple(sorted(liveset)))
+        res.append(('-live-', ) + tuple(sorted(liveset, key=lambda r: (r.kind, r.index))))
     ssarepr.insns = res
 
 

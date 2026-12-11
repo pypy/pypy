@@ -960,7 +960,8 @@ class WarmRunnerDesc(object):
                 if isinstance(e, EnterJitAssembler):
                     try:
                         return e.execute()
-                    except jitexc.JitException as e:
+                    except jitexc.JitException as exc:
+                        e = exc
                         continue
                 #
                 if isinstance(e, jitexc.ContinueRunningNormally):
@@ -972,7 +973,8 @@ class WarmRunnerDesc(object):
                     try:
                         result = support.maybe_on_top_of_llinterp(rtyper,
                                                             portal_ptr)(*args)
-                    except jitexc.JitException as e:
+                    except jitexc.JitException as exc:
+                        e = exc
                         continue
                     if result_kind != 'void':
                         result = unspecialize_value(result)

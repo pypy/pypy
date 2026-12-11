@@ -837,14 +837,16 @@ class TestFlatten:
         """, transform=True)
 
     def test_uint_operations(self):
+        from rpython.tool.twothree import PY3
+        L = '' if PY3 else 'L'
         def f(n):
             return ((r_uint(n) - 123) >> 1) <= r_uint(456)
         self.encoding_test(f, [200], """
-            int_sub %i0, $123L -> %i1
-            uint_rshift %i1, $1 -> %i2
-            uint_le %i2, $456L -> %i3
-            int_return %i3
-        """, transform=True)
+            int_sub %%i0, $123%s -> %%i1
+            uint_rshift %%i1, $1 -> %%i2
+            uint_le %%i2, $456%s -> %%i3
+            int_return %%i3
+        """ % (L, L), transform=True)
 
     def test_int_between(self):
         from rpython.rtyper.lltypesystem.lloperation import llop
