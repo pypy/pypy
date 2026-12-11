@@ -1978,6 +1978,26 @@ def test_knownbits_rshift_backwards_example():
     assert not res3.is_constant()
     assert check_knownbits_string(res3, "1???", '0')
 
+def test_rshift_bound_backwards_range():
+    one = IntBound.from_constant(1)
+    assert str(IntBound(2, MAXINT).rshift_bound_backwards(one)) == "(4 <= 0b0?...?)"
+    assert str(IntBound(-7, -3).rshift_bound_backwards(one)) == "(-14 <= 0b1...1???? <= -5)"
+    assert bound_eq(IntBound(MININT, -3).rshift_bound_backwards(one),
+                    IntBound(MININT, -5))
+    assert bound_eq(IntBound(-7, 5).rshift_bound_backwards(IntBound.from_constant(0)),
+                    IntBound(-7, 5))
+
+def test_rshift_bound_backwards_sign_bit():
+    shift = IntBound.from_constant(LONG_BIT - 1)
+    one = IntBound.from_constant(1)
+    with pytest.raises(InvalidLoop):
+        one.rshift_bound_backwards(shift)
+    with pytest.raises(InvalidLoop):
+        IntBound(MININT, -2).rshift_bound_backwards(shift)
+    assert bound_eq(one.urshift_bound_backwards(shift), IntBound(MININT, -1))
+    assert bound_eq(IntBound.from_constant(-1).rshift_bound_backwards(shift),
+                    IntBound(MININT, -1))
+
 def test_knownbits_lshift_backwards_example():
     o = IntBound.from_constant(3)
     r1 = knownbits(0b101000,
@@ -2179,6 +2199,24 @@ def test_knownbits_rshift_backwards_random(t1, t2):
     assert newb1.contains(n1)
     # this should not fail
     b1.intersect(newb1)
+
+@given(ints, ints, strategies.integers(0, LONG_BIT - 1))
+def test_rshift_bound_backwards_range_random(a, b, shift):
+    # Generate result bounds independently of the forward transfer.
+    result = IntBound(min(a, b), max(a, b))
+    count = IntBound.from_constant(shift)
+    if result.upper < MININT >> shift or result.lower > MAXINT >> shift:
+        with pytest.raises(InvalidLoop):
+            result.rshift_bound_backwards(count)
+        return
+    inputs = result.rshift_bound_backwards(count)
+    # Both endpoints work, and stepping outside either one leaves the range.
+    assert result.contains(inputs.lower >> shift)
+    assert result.contains(inputs.upper >> shift)
+    if inputs.lower > MININT:
+        assert not result.contains((inputs.lower - 1) >> shift)
+    if inputs.upper < MAXINT:
+        assert not result.contains((inputs.upper + 1) >> shift)
 
 def test_knownbits_div_bug():
     b1 = IntBound.unbounded()

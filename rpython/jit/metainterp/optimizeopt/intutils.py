@@ -1541,22 +1541,35 @@ class IntBound(AbstractInfo):
         return tvalue, tmask, inconsistent == 0
 
     def rshift_bound_backwards(self, other):
-        """
-        Performs a `urshift`/`rshift` backwards on `self`. Basically
-        left-shifts `self` by `other` binary digits, filling the lower part
-        with ?, and returns the result.
-        """
+        return self._rshift_bound_backwards(other, signed=True)
+
+    def urshift_bound_backwards(self, other):
+        return self._rshift_bound_backwards(other, signed=False)
+
+    def _rshift_bound_backwards(self, other, signed):
         if not other.is_constant():
             return IntBound.unbounded()
-        c_other = other.get_constant_int()
-        tvalue, tmask = TNUM_UNKNOWN
-        if 0 <= c_other < LONG_BIT:
-            tvalue = self.tvalue << r_uint(c_other)
-            tmask = self.tmask << r_uint(c_other)
-            # shift ? in from the right,
-            tmask |= (r_uint(1) << r_uint(c_other)) - 1
-        return IntBound.from_knownbits(tvalue, tmask)
-    urshift_bound_backwards = rshift_bound_backwards
+        shift = other.get_constant_int()
+        if not 0 <= shift < LONG_BIT:
+            return IntBound.unbounded()
+        tvalue, tmask = self._tnum_rshift_backwards(shift)
+        if not signed:
+            # TODO: implement the unsigned case too
+            return IntBound.from_knownbits(tvalue, tmask)
+        # Clip to attainable arithmetic-shift results before shifting back.
+        lower = max(self.lower, MININT >> shift)
+        upper = min(self.upper, MAXINT >> shift)
+        if lower > upper:
+            raise InvalidLoop("rshift result outside attainable range")
+        low_mask = (r_uint(1) << shift) - 1
+        return IntBound(lower << shift, (upper << shift) | intmask(low_mask),
+                        tvalue, tmask)
+
+    @always_inline
+    def _tnum_rshift_backwards(self, shift):
+        # The low shift bits of the input were discarded and are unknown.
+        low_mask = (self.r_uint(1) << shift) - 1
+        return self.tvalue << shift, (self.tmask << shift) | low_mask
 
     def lshift_bound_backwards(self, other):
         """

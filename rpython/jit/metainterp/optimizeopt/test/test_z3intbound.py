@@ -1920,20 +1920,33 @@ def test_prove_lshift_bound_backwards_logic():
         ),
     )
 
-def test_prove_rshift_bound_backwards_logic():
+@pytest.mark.parametrize("rshift", [operator.rshift, z3.LShR])
+def test_prove_rshift_bound_backwards_knownbits(rshift):
     b1 = make_z3_intbounds_instance('self')
     c_other = BitVec('const')
-    res = b1.concrete_variable >> c_other
+    res = rshift(b1.concrete_variable, c_other)
     bresult = make_z3_intbounds_instance('result', res)
-    tvalue = bresult.tvalue << c_other
-    tmask = bresult.tmask << c_other
-    tmask |= (1 << c_other) - 1
+    tvalue, tmask = bresult._tnum_rshift_backwards(c_other)
     b1.prove_implies(
         bresult,
         0 <= c_other,
         c_other < LONG_BIT,
         conclusion=z3_tnum_condition(b1.concrete_variable, tvalue, tmask)
     )
+
+
+def test_prove_rshift_bound_backwards_range_logic():
+    x, lower, upper = z3.BitVecs("x lower upper", LONG_BIT)
+    for shift in range(LONG_BIT):
+        result = x >> shift
+        min_result = BitVecVal(MININT >> shift)
+        max_result = BitVecVal(MAXINT >> shift)
+        lo = z3.If(lower > min_result, lower, min_result)
+        hi = z3.If(upper < max_result, upper, max_result)
+        input_lower = lo << shift
+        input_upper = (hi << shift) | ((1 << shift) - 1)
+        prove(z3.And(lower <= result, result <= upper) ==
+              z3.And(lo <= hi, input_lower <= x, x <= input_upper))
 
 
 def test_prove_inverse_odd_word_logic():

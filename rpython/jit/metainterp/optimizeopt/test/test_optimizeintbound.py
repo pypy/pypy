@@ -2712,6 +2712,25 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_rshift_guard_refines_input_range(self):
+        ops = """
+        [i0]
+        i1 = int_rshift(i0, 1)
+        i2 = int_lt(1, i1)
+        guard_true(i2) []
+        i3 = int_is_zero(i0)
+        guard_false(i3) []
+        jump(i0)
+        """
+        expected = """
+        [i0]
+        i1 = int_rshift(i0, 1)
+        i2 = int_lt(1, i1)
+        guard_true(i2) []
+        jump(i0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_knownbits_int_rshift_and_backwards(self):
         ops = """
         [i262]
