@@ -5,6 +5,7 @@ import py
 
 from rpython.flowspace.model import (
     Constant, mkentrymap, const)
+from rpython.tool import twothree
 from rpython.translator.simplify import simplify_graph
 from rpython.flowspace.objspace import build_flow
 from rpython.flowspace.flowcontext import FlowingError
@@ -293,11 +294,12 @@ class TestFlowObjSpace(Base):
         def g(x):
             return {i: i for i in x}
         for func, what in [(f, 'building sets'), (g, 'dict comprehensions')]:
-            [code] = [c for c in func.__code__.co_consts
-                      if isinstance(c, types.CodeType)]
-            comprehension = types.FunctionType(code, func.__globals__)
+            codes = [c for c in func.__code__.co_consts
+                     if isinstance(c, types.CodeType)]
+            target = (types.FunctionType(codes[0], func.__globals__)
+                      if codes else func)
             with py.test.raises(FlowingError) as excinfo:
-                build_flow(comprehension)
+                build_flow(target)
             assert excinfo.value.args[0] == '%s is not RPython' % what
 
     def test_flowingerror_lineno(self):
@@ -793,7 +795,7 @@ class TestFlowObjSpace(Base):
         for block in graph.iterblocks():
             for op in block.operations:
                 assert op.opname == "call_args"
-                assert op.args == map(Constant, [g, (0, ('x',), False), 2])
+                assert op.args == list(map(Constant, [g, (0, ('x',), False), 2]))
 
     def test_catch_importerror_1(self):
         def f():
@@ -854,24 +856,27 @@ class TestFlowObjSpace(Base):
             return x[s]
         graph = self.codetest(myfunc)
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode/unichr")
     @py.test.mark.xfail
     def test_unichr_constfold(self):
         def myfunc():
-            return unichr(1234)
+            return twothree.unichr(1234)
         graph = self.codetest(myfunc)
         assert graph.startblock.exits[0].target is graph.returnblock
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode")
     @py.test.mark.xfail
     def test_unicode_constfold(self):
         def myfunc():
-            return unicode("1234")
+            return twothree.unicode_type("1234")
         graph = self.codetest(myfunc)
         assert graph.startblock.exits[0].target is graph.returnblock
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode")
     def test_unicode(self):
         def myfunc(n):
             try:
-                return unicode(chr(n))
+                return twothree.unicode_type(chr(n))
             except UnicodeDecodeError:
                 return None
         graph = self.codetest(myfunc)
@@ -1184,9 +1189,10 @@ class TestFlowObjSpace(Base):
         assert str(rex.exconly()).find("global variable 'a' undeclared")
 
     def test_eval(self):
-        exec("def f(): return a")
+        ns = {}
+        exec("def f(): return a", ns)
         with py.test.raises(FlowingError):
-            self.codetest(f)
+            self.codetest(ns['f'])
 
     @py.test.mark.xfail(reason="closures aren't supported")
     def test_cellvar_store(self):
@@ -1408,6 +1414,14 @@ class TestFlowObjSpace(Base):
             return str()
         graph = self.codetest(f)
         assert graph.startblock.exits[0].args[0].value == ''
+
+    def test_overflow_constfold(self):
+        from rpython.flowspace.operation import op
+        assert op.add(const(sys.maxsize), const(1)).constfold() is None
+        assert op.sub(const(-sys.maxsize - 1), const(1)).constfold() is None
+        assert op.neg(const(-sys.maxsize - 1)).constfold() is None
+        assert op.add(const(sys.maxsize - 1), const(1)).constfold() == const(sys.maxsize)
+        assert op.sub(const(-sys.maxsize), const(1)).constfold() == const(-sys.maxsize - 1)
 
 DATA = {'x': 5,
         'y': 6}

@@ -9,7 +9,7 @@ import types
 from rpython.tool.pairtype import pair, DoubleDispatchRegistry
 from rpython.rlib.unroll import unrolling_iterable, _unroller
 from rpython.tool.sourcetools import compile2
-from rpython.tool.twothree import builtins
+from rpython.tool.twothree import builtins, int_types, with_metaclass
 from rpython.flowspace.model import (Constant, WrapException, const, Variable,
                                      SpaceOperation)
 from rpython.flowspace.specialcase import register_flow_sc
@@ -65,8 +65,7 @@ class HLOperationMeta(type):
             cls._transform = DoubleDispatchRegistry()
 
 
-class HLOperation(SpaceOperation):
-    __metaclass__ = HLOperationMeta
+class HLOperation(with_metaclass(HLOperationMeta, SpaceOperation)):
     pure = False
     can_overflow = False
     dispatch = None  # number of arguments to dispatch on
@@ -140,7 +139,8 @@ class PureOperation(HLOperation):
                 # result.  The result is probably meant to be sent to
                 # an intmask(), but the 'long' constant confuses the
                 # annotator a lot.
-                if self.can_overflow and type(result) is long:
+                if (self.can_overflow and type(result) in int_types and
+                        not (-sys.maxsize - 1 <= result <= sys.maxsize)):
                     pass
                 # don't constant-fold getslice on lists, either
                 elif self.opname == 'getslice' and type(result) is list:
@@ -416,7 +416,7 @@ def inplace_xor(x, y):
     return x
 
 def next(x):
-    return x.next()
+    return builtins.next(x)
 
 def get(x, y, z=None):
     return x.__get__(y, z)
@@ -652,16 +652,20 @@ class GetAttr(SingleDispatchMixin, HLOperation):
             except WrapException:
                 pass
 
+_BUILTIN_CALLABLE_TYPES = (
+    types.BuiltinFunctionType,
+    types.BuiltinMethodType,
+    type,
+    getattr(types, 'ClassType', type),
+)
+
 class CallOp(HLOperation):
     @property
     def canraise(self):
         w_callable = self.args[0]
         if isinstance(w_callable, Constant):
             c = w_callable.value
-            if (isinstance(c, (types.BuiltinFunctionType,
-                               types.BuiltinMethodType,
-                               types.ClassType,
-                               types.TypeType)) and
+            if (isinstance(c, _BUILTIN_CALLABLE_TYPES) and
                     c.__module__ in [builtins.__name__, 'exceptions']):
                 return builtins_exceptions.get(c, [])
         # *any* exception for non-builtins

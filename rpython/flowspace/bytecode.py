@@ -11,6 +11,8 @@ CO_VARKEYWORDS = 0x0008
 
 def cpython_code_signature(code):
     "([list-of-arg-names], vararg-name-or-None, kwarg-name-or-None)."
+    if getattr(code, 'co_kwonlyargcount', 0):
+        raise ValueError("keyword-only arguments are not RPython: %r" % (code,))
     argcount = code.co_argcount
     argnames = list(code.co_varnames[:argcount])
     if code.co_flags & CO_VARARGS:
@@ -56,7 +58,8 @@ class FlowCode(object):
     """
 
     def __init__(self, signature, nlocals, varnames, freevars, flags,
-                 filename, name, firstlineno, instrs, linetable):
+                 filename, name, firstlineno, instrs, linetable,
+                 exc_table=()):
         assert nlocals >= 0
         self.signature = signature
         self.nlocals = nlocals
@@ -68,6 +71,7 @@ class FlowCode(object):
         self.firstlineno = firstlineno
         self.instrs = instrs
         self.linetable = linetable
+        self.exc_table = exc_table
 
     @property
     def formalargcount(self):

@@ -101,7 +101,9 @@ class TestGenerator:
         GeneratorIterator = graph._tweaked_func._generator_next_method_of_
         assert hasattr(GeneratorIterator, 'next')
         #
-        graph_next = build_flow(GeneratorIterator.next.im_func)
+        next_fn = getattr(GeneratorIterator.next, 'im_func',
+                          GeneratorIterator.next)
+        graph_next = build_flow(next_fn)
         join_blocks(graph_next)
         if option.view:
             graph_next.show()

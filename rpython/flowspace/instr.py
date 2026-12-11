@@ -7,6 +7,10 @@ positions in the instruction list. Each instruction implements eval(ctx),
 which runs it on a FlowContext and returns the position of the next
 instruction, or None to continue with the following one.
 """
+import types
+
+from rpython.flowspace.bytecode import BytecodeCorruption
+from rpython.flowspace.framestate import _Null
 from rpython.flowspace.model import Constant, Variable, const
 from rpython.flowspace.operation import op
 from rpython.flowspace.specialcase import (
@@ -82,6 +86,11 @@ class Swap(Instr):
         ctx.settopvalue(w_top, self.n - 1)
 
 
+class PushNull(Instr):
+    def eval(self, ctx):
+        ctx.pushvalue(_Null)
+
+
 # ____________________________________________________________
 # Variables and names
 
@@ -96,6 +105,17 @@ class LoadFast(Instr):
         ctx.pushvalue(w_value)
 
 
+class LoadFastAndClear(Instr):
+    def __init__(self, index):
+        self.index = index
+
+    def eval(self, ctx):
+        w_value = ctx.locals_w[self.index]
+        ctx.pushvalue(_Null if w_value is None else w_value)
+        ctx.locals_w = ctx.locals_w[:]
+        ctx.locals_w[self.index] = None
+
+
 class StoreFast(Instr):
     def __init__(self, index):
         self.index = index
@@ -104,6 +124,11 @@ class StoreFast(Instr):
         w_newvalue = ctx.popvalue()
         assert w_newvalue is not None
         ctx.locals_w = ctx.locals_w[:]
+        if w_newvalue is _Null:
+            ctx.locals_w[self.index] = None
+            return
+        if isinstance(w_newvalue, Raise):
+            w_newvalue = w_newvalue.w_exc.w_value
         ctx.locals_w[self.index] = w_newvalue
         if isinstance(w_newvalue, Variable):
             w_newvalue.rename(ctx.code.varnames[self.index])
@@ -172,6 +197,22 @@ class StoreAttr(Instr):
         op.setattr(w_obj, Constant(self.name), w_newvalue).eval(ctx)
 
 
+class LoadSuperAttr(Instr):
+    def __init__(self, name, load_method):
+        self.name = name
+        self.load_method = load_method
+
+    def eval(self, ctx):
+        w_self = ctx.popvalue()
+        w_cls = ctx.popvalue()
+        w_super = ctx.popvalue()
+        w_super_obj = op.simple_call(w_super, w_cls, w_self).eval(ctx)
+        w_value = op.getattr(w_super_obj, Constant(self.name)).eval(ctx)
+        ctx.pushvalue(w_value)
+        if self.load_method:
+            ctx.pushvalue(_Null)
+
+
 class ImportName(Instr):
     def __init__(self, name):
         self.name = name
@@ -209,6 +250,13 @@ class UnaryNot(Instr):
     def eval(self, ctx):
         w_obj = ctx.popvalue()
         ctx.pushvalue(ctx.not_(w_obj))
+
+
+class Py3UnaryNot(Instr):
+    """Python 3.14 UNARY_NOT: TOS is already a bool (from TO_BOOL)."""
+    def eval(self, ctx):
+        w_obj = ctx.popvalue()
+        ctx.pushvalue(const(not ctx.guessbool(w_obj)))
 
 
 class BinaryOp(Instr):
@@ -265,6 +313,19 @@ class BuildMap(Instr):
         ctx.pushvalue(op.newdict().eval(ctx))
 
 
+class Py3BuildMap(Instr):
+    """Python 3 BUILD_MAP: pops 2*count key/value items and builds a dict."""
+    def __init__(self, count):
+        self.count = count
+
+    def eval(self, ctx):
+        items = ctx.popvalues(2 * self.count)
+        w_dict = op.newdict().eval(ctx)
+        for i in range(0, len(items), 2):
+            op.setitem(w_dict, items[i], items[i + 1]).eval(ctx)
+        ctx.pushvalue(w_dict)
+
+
 class BuildSlice(Instr):
     def __init__(self, has_step):
         self.has_step = has_step
@@ -276,6 +337,57 @@ class BuildSlice(Instr):
         ctx.pushvalue(op.newslice(w_start, w_end, w_step).eval(ctx))
 
 
+class _StarArgs(FlowSignal):
+    """Compile-time representation of the temporary argument list built before
+    CALL_INTRINSIC_1(INTRINSIC_LIST_TO_TUPLE) / CALL_FUNCTION_EX on Python 3."""
+    def __init__(self, pos_w, w_star=_Null):
+        self.pos_w = pos_w
+        self.w_star = w_star
+
+    @property
+    def args(self):
+        return self.pos_w + [self.w_star]
+
+    @staticmethod
+    def rebuild(*args):
+        return _StarArgs(list(args[:-1]), args[-1])
+
+
+class _KwArgs(FlowSignal):
+    """Compile-time representation of keyword arguments built by BUILD_MAP
+    immediately before CALL_FUNCTION_EX on Python 3."""
+    def __init__(self, keys, values_w):
+        self.keys = keys
+        self.values_w = values_w
+
+    @property
+    def args(self):
+        return self.values_w
+
+    def rebuild(self, *values_w):
+        return _KwArgs(self.keys, list(values_w))
+
+
+class StartStarArgs(Instr):
+    def __init__(self, count):
+        self.count = count
+
+    def eval(self, ctx):
+        items = ctx.popvalues(self.count)
+        ctx.pushvalue(_StarArgs(items, _Null))
+
+
+class BuildKwArgs(Instr):
+    def __init__(self, count):
+        self.count = count
+
+    def eval(self, ctx):
+        items = ctx.popvalues(2 * self.count)
+        keys = tuple(items[i].value for i in range(0, len(items), 2))
+        values = [items[i + 1] for i in range(0, len(items), 2)]
+        ctx.pushvalue(_KwArgs(keys, values))
+
+
 class ListAppend(Instr):
     """Append the top item to the list found 'depth' items below it."""
     def __init__(self, depth):
@@ -284,8 +396,55 @@ class ListAppend(Instr):
     def eval(self, ctx):
         w_value = ctx.popvalue()
         w_list = ctx.peekvalue(self.depth - 1)
+        if isinstance(w_list, _StarArgs):
+            if w_list.w_star is not _Null:
+                raise FlowingError(
+                    "positional arguments after *args are not RPython")
+            ctx.settopvalue(
+                _StarArgs(w_list.pos_w + [w_value], _Null), self.depth - 1)
+            return
         w_append_meth = op.getattr(w_list, const('append')).eval(ctx)
         op.simple_call(w_append_meth, w_value).eval(ctx)
+
+
+class ListExtend(Instr):
+    """Extend the list found 'depth' items below TOS with the iterable at TOS."""
+    def __init__(self, depth):
+        self.depth = depth
+
+    def eval(self, ctx):
+        w_iterable = ctx.popvalue()
+        w_list = ctx.peekvalue(self.depth - 1)
+        if isinstance(w_list, _StarArgs):
+            if w_list.w_star is not _Null:
+                raise FlowingError("multiple *args are not RPython")
+            if isinstance(w_iterable, Constant):
+                extra = [const(x) for x in w_iterable.value]
+                ctx.settopvalue(
+                    _StarArgs(w_list.pos_w + extra, _Null), self.depth - 1)
+            else:
+                ctx.settopvalue(
+                    _StarArgs(w_list.pos_w, w_iterable), self.depth - 1)
+            return
+        w_extend_meth = op.getattr(w_list, const('extend')).eval(ctx)
+        op.simple_call(w_extend_meth, w_iterable).eval(ctx)
+
+
+class ListToTuple(Instr):
+    def __init__(self, for_call=False):
+        self.for_call = for_call
+
+    def eval(self, ctx):
+        w_obj = ctx.popvalue()
+        if isinstance(w_obj, _StarArgs):
+            if self.for_call:
+                ctx.pushvalue(w_obj)
+            elif w_obj.w_star is _Null:
+                ctx.pushvalue(op.newtuple(*w_obj.pos_w).eval(ctx))
+            else:
+                raise FlowingError("variable tuple unpacking is not RPython")
+            return
+        ctx.pushvalue(op.simple_call(const(tuple), w_obj).eval(ctx))
 
 
 class StoreMap(Instr):
@@ -393,6 +552,96 @@ class MakeFunction(Instr):
         ctx.pushvalue(ctx.newfunction(w_codeobj, defaults))
 
 
+class Py3Call(Instr):
+    """Python 3.14 CALL: stack is [callable, self_or_NULL, arg0, ..., argN-1]."""
+    def __init__(self, argc):
+        self.argc = argc
+
+    def eval(self, ctx):
+        arguments = ctx.popvalues(self.argc)
+        w_self_or_null = ctx.popvalue()
+        w_callable = ctx.popvalue()
+        if w_self_or_null is not _Null:
+            arguments = [w_self_or_null] + arguments
+        ctx.pushvalue(ctx.call_function(w_callable, arguments, {}))
+
+
+class Py3CallKw(Instr):
+    """Python 3.14 CALL_KW: stack is [callable, self_or_NULL, args..., kwnames]."""
+    def __init__(self, argc):
+        self.argc = argc
+
+    def eval(self, ctx):
+        w_kwnames = ctx.popvalue()
+        kwnames = w_kwnames.value
+        nkw = len(kwnames)
+        kwvalues = ctx.popvalues(nkw)
+        keywords = dict(zip(kwnames, kwvalues))
+        arguments = ctx.popvalues(self.argc - nkw)
+        w_self_or_null = ctx.popvalue()
+        w_callable = ctx.popvalue()
+        if w_self_or_null is not _Null:
+            arguments = [w_self_or_null] + arguments
+        ctx.pushvalue(ctx.call_function(w_callable, arguments, keywords))
+
+
+class Py3CallEx(Instr):
+    """Python 3.14 CALL_FUNCTION_EX: stack is [callable, self_or_NULL, args, kwargs_or_NULL]."""
+    def eval(self, ctx):
+        w_kwargs = ctx.popvalue()
+        w_args = ctx.popvalue()
+        w_self_or_null = ctx.popvalue()
+        w_callable = ctx.popvalue()
+        if w_kwargs is _Null:
+            keywords = {}
+        elif isinstance(w_kwargs, _KwArgs):
+            keywords = dict(zip(w_kwargs.keys, w_kwargs.values_w))
+        else:
+            raise FlowingError("Dict-unpacking is not RPython")
+        if isinstance(w_args, _StarArgs):
+            arguments = list(w_args.pos_w)
+            w_star = None if w_args.w_star is _Null else w_args.w_star
+        else:
+            arguments = []
+            w_star = w_args
+        if w_self_or_null is not _Null:
+            arguments = [w_self_or_null] + arguments
+        ctx.pushvalue(ctx.call_function(w_callable, arguments, keywords, w_star))
+
+
+class SetFunctionAttribute(Instr):
+    """Python 3.14 SET_FUNCTION_ATTRIBUTE."""
+    def __init__(self, flag):
+        self.flag = flag
+
+    def eval(self, ctx):
+        w_func = ctx.popvalue()
+        w_attr = ctx.popvalue()
+        if self.flag == 1:  # defaults
+            if not isinstance(w_attr, Constant):
+                raise FlowingError("Dynamically created function must"
+                                   " have constant default values.")
+            fn = w_func.value
+            new_fn = types.FunctionType(fn.__code__, fn.__globals__,
+                                        fn.__name__, w_attr.value)
+            ctx.pushvalue(Constant(new_fn))
+        elif self.flag == 2:
+            raise FlowingError("keyword-only defaults are not RPython")
+        elif self.flag == 8:
+            raise FlowingError("closures are not RPython")
+        elif self.flag in (4, 16):
+            raise FlowingError("function annotations are not RPython")
+        else:
+            raise BytecodeCorruption(
+                "bad SET_FUNCTION_ATTRIBUTE %d" % (self.flag,))
+
+
+class IntrinsicStopIterationError(Instr):
+    """Python 3.14 CALL_INTRINSIC_1(INTRINSIC_STOPITERATION_ERROR)."""
+    def eval(self, ctx):
+        pass
+
+
 # ____________________________________________________________
 # Control flow
 
@@ -410,6 +659,31 @@ class PopJumpIf(JumpInstr):
     def eval(self, ctx):
         w_value = ctx.popvalue()
         if ctx.guessbool(op.bool(w_value).eval(ctx)) == self.cond:
+            return self.target
+
+
+class Py3PopJumpIf(JumpInstr):
+    """Python 3.14 POP_JUMP_IF_FALSE/TRUE: TOS is already a bool."""
+    def __init__(self, cond, target):
+        self.cond = cond
+        self.target = target
+
+    def eval(self, ctx):
+        w_value = ctx.popvalue()
+        if ctx.guessbool(w_value) == self.cond:
+            return self.target
+
+
+class PopJumpIfNone(JumpInstr):
+    """Python 3.14 POP_JUMP_IF_NONE / POP_JUMP_IF_NOT_NONE."""
+    def __init__(self, is_none, target):
+        self.is_none = is_none
+        self.target = target
+
+    def eval(self, ctx):
+        w_value = ctx.popvalue()
+        w_is_none = op.is_(w_value, w_None).eval(ctx)
+        if ctx.guessbool(w_is_none) == self.is_none:
             return self.target
 
 
@@ -435,10 +709,15 @@ class GetIter(Instr):
 
 class ForIter(JumpInstr):
     """Push the next item of the iterator on top of the stack. When it
-    is exhausted, pop the iterator and jump to 'target'."""
+    is exhausted, pop the iterator (Py2) or push None (Py3.14) and jump
+    to 'target'."""
+    def __init__(self, target, pop_on_exhaust=True):
+        self.target = target
+        self.pop_on_exhaust = pop_on_exhaust
+
     def eval(self, ctx):
         w_iterator = ctx.peekvalue()
-        ctx.blockstack.append(IterBlock(ctx, self.target))
+        ctx.blockstack.append(IterBlock(ctx, self.target, self.pop_on_exhaust))
         w_nextitem = op.next(w_iterator).eval(ctx)
         ctx.blockstack.pop()
         ctx.pushvalue(w_nextitem)
@@ -483,6 +762,87 @@ class Py2Raise(Instr):
             w_type = ctx.popvalue()
             operror = ctx.exc_from_raise(w_type, w_None)
         raise Raise(operror)
+
+
+# ____________________________________________________________
+# Python 3 zero-cost exception handling
+
+class PushExcInfo(Instr):
+    def eval(self, ctx):
+        signal = ctx.popvalue()
+        assert isinstance(signal, Raise)
+        prev = (Raise(ctx.last_exception)
+                if ctx.last_exception is not None else w_None)
+        ctx.last_exception = signal.w_exc
+        ctx.pushvalue(prev)
+        ctx.pushvalue(signal)
+
+
+class PopExcept(Instr):
+    def eval(self, ctx):
+        prev = ctx.popvalue()
+        if isinstance(prev, Raise):
+            ctx.last_exception = prev.w_exc
+        else:
+            ctx.last_exception = None
+
+
+class CheckExcMatch(Instr):
+    def eval(self, ctx):
+        w_check_class = ctx.popvalue()
+        signal = ctx.peekvalue()
+        assert isinstance(signal, Raise)
+        ctx.pushvalue(const(ctx.exception_match(signal.w_exc.w_type,
+                                                w_check_class)))
+
+
+class Reraise(Instr):
+    def __init__(self, oparg):
+        self.oparg = oparg
+
+    def eval(self, ctx):
+        signal = ctx.popvalue()
+        assert isinstance(signal, Raise)
+        raise signal
+
+
+class Py3Raise(Instr):
+    """Python 3 RAISE_VARARGS with 0, 1, or 2 arguments."""
+    def __init__(self, nargs):
+        self.nargs = nargs
+
+    def eval(self, ctx):
+        nargs = self.nargs
+        if nargs == 0:
+            if ctx.last_exception is not None:
+                w_exc = ctx.last_exception
+            else:
+                w_exc = const(RuntimeError(
+                    "No active exception to reraise"))
+            raise Raise(w_exc)
+        if nargs == 1:
+            w_exc = ctx.popvalue()
+            operror = ctx.exc_from_raise(w_exc, w_None)
+            raise Raise(operror)
+        if nargs == 2:
+            raise FlowingError("raise ... from ... is not RPython")
+        raise BytecodeCorruption("bad RAISE_VARARGS %d" % (nargs,))
+
+
+class WithExceptStart(Instr):
+    def eval(self, ctx):
+        # Note: RPython context managers receive None in lieu of tracebacks
+        # and cannot suppress the exception.
+        signal = ctx.peekvalue(0)
+        assert isinstance(signal, Raise)
+        w_exc = signal.w_exc
+        w_self_or_null = ctx.peekvalue(3)
+        w_exitfunc = ctx.peekvalue(4)
+        args = [w_exc.w_value, w_exc.w_value, w_None]
+        if w_self_or_null is not _Null:
+            args = [w_self_or_null] + args
+        op.simple_call(w_exitfunc, *args).eval(ctx)
+        ctx.pushvalue(const(False))
 
 
 # ____________________________________________________________

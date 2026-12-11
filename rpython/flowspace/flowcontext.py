@@ -5,7 +5,7 @@ import collections
 import types
 
 from rpython.tool.error import source_lines
-from rpython.tool.twothree import builtins
+from rpython.tool.twothree import builtins, PY2
 from rpython.rlib import rstackovf
 from rpython.flowspace.argument import CallSpec
 from rpython.flowspace.model import (Constant, Variable, Block, Link,
@@ -196,6 +196,7 @@ class FlowContext(object):
 
         self.init_closure(func.__closure__)
         self.last_offset = 0
+        self.cur_pos = 0
 
         self.init_locals_stack(code)
 
@@ -302,8 +303,16 @@ class FlowContext(object):
             self.recorder.guessexception(self, *exceptions)
 
     def has_exc_handler(self):
-        return any(isinstance(block, (ExceptBlock, FinallyBlock))
-                for block in self.blockstack)
+        if any(isinstance(block, (ExceptBlock, FinallyBlock))
+               for block in self.blockstack):
+            return True
+        return self._find_exc_entry(self.cur_pos) is not None
+
+    def _find_exc_entry(self, pos):
+        for entry in self.code.exc_table:
+            if entry[0] <= pos < entry[1]:
+                return entry
+        return None
 
     def build_flow(self):
         graph = self.graph
@@ -395,6 +404,7 @@ class FlowContext(object):
                     break
 
     def handle_instr(self, pos):
+        self.cur_pos = pos
         instr = self.code.instrs[pos]
         self.last_offset = instr.offset
         try:
@@ -409,6 +419,15 @@ class FlowContext(object):
             if isinstance(signal, block.handles):
                 return block.handle(self, signal)
             block.cleanupstack(self)
+        if isinstance(signal, Raise):
+            entry = self._find_exc_entry(self.cur_pos)
+            if entry is not None:
+                _, _, target, depth, lasti = entry
+                self.dropvaluesuntil(depth)
+                if lasti:
+                    self.pushvalue(const(self.last_offset))
+                self.pushvalue(signal)
+                return target
         return signal.nomoreblocks(self)
 
     def appcall(self, func, *args_w):
@@ -516,7 +535,8 @@ class FlowContext(object):
         w_type = op.type(w_value).eval(self)
         return FSException(w_type, w_value)
 
-    def import_name(self, name, glob=None, loc=None, frm=None, level=-1):
+    def import_name(self, name, glob=None, loc=None, frm=None,
+                    level=-1 if PY2 else 0):
         try:
             mod = __import__(name, glob, loc, frm, level)
         except ImportError as e:
@@ -655,7 +675,8 @@ class Raise(FlowSignal):
 
     def nomoreblocks(self, ctx):
         w_exc = self.w_exc
-        if w_exc.w_type == const(ImportError):
+        if (isinstance(w_exc.w_type, Constant) and
+                issubclass(w_exc.w_type.value, ImportError)):
             msg = 'ImportError is raised in RPython: %s' % (
                 getattr(w_exc.w_value, 'value', '<not a constant message>'),)
             raise ImportError(msg)
@@ -780,10 +801,17 @@ class ExceptBlock(FrameBlock):
 
 class IterBlock(ExceptBlock):
     """A pseudo-block to catch the StopIteration inside FOR_ITER"""
+    def __init__(self, ctx, handlerposition, pop_on_exhaust=True):
+        ExceptBlock.__init__(self, ctx, handlerposition)
+        self.pop_on_exhaust = pop_on_exhaust
+
     def handle(self, ctx, unroller):
         w_exc = unroller.w_exc
         if ctx.exception_match(w_exc.w_type, const(StopIteration)):
-            ctx.popvalue()
+            if self.pop_on_exhaust:
+                ctx.popvalue()
+            else:
+                ctx.pushvalue(w_None)
             return self.handlerposition
         else:
             return ctx.unroll(unroller)

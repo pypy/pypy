@@ -1,6 +1,15 @@
 from rpython.flowspace.model import Variable, Constant, FSException
 from rpython.rlib.unroll import SpecTag
 
+
+class _NullType(object):
+    """Sentinel for CPython 3's internal NULL stack slot (PUSH_NULL and
+    LOAD_FAST_AND_CLEAR on an unbound local)."""
+    def __repr__(self):
+        return '<NULL>'
+
+_Null = _NullType()
+
 def _copy(v):
     from rpython.flowspace.flowcontext import FlowSignal
     if isinstance(v, Variable):
@@ -108,6 +117,8 @@ def union(w1, w2):
     from rpython.flowspace.flowcontext import FlowSignal
     if w1 == w2:
         return w1
+    if w1 is _Null or w2 is _Null:
+        raise UnionError
     if w1 is None or w2 is None:
         return None  # if w1 or w2 is an undefined local, we "kill" the value
                      # coming from the other path and return an undefined local
@@ -119,7 +130,7 @@ def union(w1, w2):
         else:
             return Variable()  # generalize different constants
     if isinstance(w1, FlowSignal) and isinstance(w2, FlowSignal):
-        if type(w1) is not type(w2):
+        if type(w1) is not type(w2) or len(w1.args) != len(w2.args):
             raise UnionError
         vars = [union(v1, v2) for v1, v2 in zip(w1.args, w2.args)]
         return w1.rebuild(*vars)

@@ -365,6 +365,9 @@ class Variable(object):
         return mapping.get(self, self)
 
 
+_IMMUTABLE_TYPES = (type, types.ModuleType, getattr(types, 'ClassType', type))
+
+
 class Constant(Hashable):
     __slots__ = ["concretetype"]
 
@@ -375,13 +378,13 @@ class Constant(Hashable):
 
     def foldable(self):
         to_check = self.value
-        if hasattr(to_check, 'im_self'):
-            to_check = to_check.im_self
-        if isinstance(to_check, (type, types.ClassType, types.ModuleType)):
+        if isinstance(to_check, types.MethodType) and to_check.__self__ is not None:
+            to_check = to_check.__self__
+        if isinstance(to_check, _IMMUTABLE_TYPES):
             # classes/types/modules are assumed immutable
             return True
         if (hasattr(to_check, '__class__') and
-                to_check.__class__.__module__ == '__builtin__'):
+                to_check.__class__.__module__ == twothree.builtins.__name__):
             # builtin object
             return True
         # User-created instance
@@ -669,7 +672,7 @@ def checkgraph(graph):
                             continue
                         if isinstance(n, (r_longlong, r_ulonglong, r_uint)):
                             continue
-                        if isinstance(n, (str, unicode)) and len(n) == 1:
+                        if isinstance(n, (str, twothree.unicode_type)) and len(n) == 1:
                             continue
                         assert n != 'default', (
                             "'default' branch of a switch is not the last exit"
