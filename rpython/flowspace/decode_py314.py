@@ -46,7 +46,6 @@ BINARY_OPS = {
     23: op.inplace_sub,       # NB_INPLACE_SUBTRACT
     24: op.inplace_truediv,   # NB_INPLACE_TRUE_DIVIDE
     25: op.inplace_xor,       # NB_INPLACE_XOR
-    26: op.getitem,           # NB_SUBSCR
 }
 
 UNSUPPORTED_BINARY_OPS = {
@@ -410,6 +409,8 @@ def decode_store_global(decoder, oparg):
 
 @decodes('BINARY_OP')
 def decode_binary_op(decoder, oparg):
+    if oparg == 26:
+        return [I.Py3Subscr()]
     if oparg in BINARY_OPS:
         return [I.BinaryOp(BINARY_OPS[oparg])]
     if oparg in UNSUPPORTED_BINARY_OPS:
@@ -524,6 +525,16 @@ register_all({
 decodes('RETURN_GENERATOR')(lambda decoder, oparg: [I.LoadConst(None)])
 
 
+decodes('FORMAT_SIMPLE')(no_operand(I.FormatSimple))
+decodes('BUILD_STRING')(with_oparg(I.BuildString))
+
+@decodes('CONVERT_VALUE')
+def decode_convert_value(decoder, oparg):
+    if oparg in (1, 2):
+        return [I.ConvertValue(oparg)]
+    return [I.Unsupported("CONVERT_VALUE(%d) is not RPython" % (oparg,))]
+
+
 # ____________________________________________________________
 # Unsupported opcodes (all remaining opcodes in CPython 3.14)
 
@@ -545,10 +556,7 @@ register_all({
     'DELETE_DEREF': 'closures',
     'LOAD_CLOSURE': 'closures',
     'UNPACK_EX': 'starred unpacking',
-    'FORMAT_SIMPLE': 'f-strings',
     'FORMAT_WITH_SPEC': 'f-strings',
-    'BUILD_STRING': 'f-strings',
-    'CONVERT_VALUE': 'f-strings',
     'BUILD_TEMPLATE': 'template strings',
     'BUILD_INTERPOLATION': 'template strings',
     'GET_AITER': 'async/await',

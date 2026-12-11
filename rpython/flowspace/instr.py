@@ -455,19 +455,78 @@ class StoreMap(Instr):
         op.setitem(w_dict, w_key, w_value).eval(ctx)
 
 
+class Py3Subscr(Instr):
+    def eval(self, ctx):
+        w_subscr = ctx.popvalue()
+        w_obj = ctx.popvalue()
+        if (isinstance(w_subscr, Constant) and
+                isinstance(w_subscr.value, slice) and
+                w_subscr.value.step is None):
+            sl = w_subscr.value
+            ctx.pushvalue(
+                op.getslice(w_obj, const(sl.start), const(sl.stop)).eval(ctx))
+        else:
+            ctx.pushvalue(op.getitem(w_obj, w_subscr).eval(ctx))
+
+
 class StoreSubscr(Instr):
     def eval(self, ctx):
         w_subscr = ctx.popvalue()
         w_obj = ctx.popvalue()
         w_newvalue = ctx.popvalue()
-        op.setitem(w_obj, w_subscr, w_newvalue).eval(ctx)
+        if (isinstance(w_subscr, Constant) and
+                isinstance(w_subscr.value, slice) and
+                w_subscr.value.step is None):
+            sl = w_subscr.value
+            op.setslice(w_obj, const(sl.start), const(sl.stop),
+                        w_newvalue).eval(ctx)
+        else:
+            op.setitem(w_obj, w_subscr, w_newvalue).eval(ctx)
 
 
 class DeleteSubscr(Instr):
     def eval(self, ctx):
         w_subscr = ctx.popvalue()
         w_obj = ctx.popvalue()
-        op.delitem(w_obj, w_subscr).eval(ctx)
+        if (isinstance(w_subscr, Constant) and
+                isinstance(w_subscr.value, slice) and
+                w_subscr.value.step is None):
+            sl = w_subscr.value
+            op.delslice(w_obj, const(sl.start), const(sl.stop)).eval(ctx)
+        else:
+            op.delitem(w_obj, w_subscr).eval(ctx)
+
+
+class ConvertValue(Instr):
+    def __init__(self, kind):
+        self.kind = kind
+
+    def eval(self, ctx):
+        w_val = ctx.popvalue()
+        fmt = '%s' if self.kind == 1 else '%r'
+        w_tup = op.newtuple(w_val).eval(ctx)
+        ctx.pushvalue(op.mod(const(fmt), w_tup).eval(ctx))
+
+
+class FormatSimple(Instr):
+    def eval(self, ctx):
+        w_val = ctx.popvalue()
+        ctx.pushvalue(op.str(w_val).eval(ctx))
+
+
+class BuildString(Instr):
+    def __init__(self, count):
+        self.count = count
+
+    def eval(self, ctx):
+        items = ctx.popvalues(self.count)
+        if not items:
+            ctx.pushvalue(const(''))
+            return
+        w_acc = items[0]
+        for w_item in items[1:]:
+            w_acc = op.add(w_acc, w_item).eval(ctx)
+        ctx.pushvalue(w_acc)
 
 
 class _SliceInstr(Instr):

@@ -57,11 +57,11 @@ def test_binary_op_division():
     assert decode_opcode('BINARY_OP', 2) == [I.BinaryOp(op.floordiv)]
     assert decode_opcode('BINARY_OP', 24) == [I.BinaryOp(op.inplace_truediv)]
     assert decode_opcode('BINARY_OP', 15) == [I.BinaryOp(op.inplace_floordiv)]
-    assert decode_opcode('BINARY_OP', 26) == [I.BinaryOp(op.getitem)]
+    assert decode_opcode('BINARY_OP', 26) == [I.Py3Subscr()]
     for code_num in UNSUPPORTED_BINARY_OPS:
         [instr] = decode_opcode('BINARY_OP', code_num)
         assert isinstance(instr, I.Unsupported)
-    assert set(BINARY_OPS) | set(UNSUPPORTED_BINARY_OPS) == set(range(27))
+    assert set(BINARY_OPS) | {26} | set(UNSUPPORTED_BINARY_OPS) == set(range(27))
 
 
 def test_jump_targets_and_exc_table_positions():
@@ -291,3 +291,30 @@ def test_raise_from_unsupported():
     exec('def f(e1, e2):\n    raise e1 from e2\n', ns)
     with pytest.raises(FlowingError):
         build_flow(ns['f'])
+
+
+def test_constant_slices():
+    def f(a):
+        x = a[:10]
+        a[1:2] = x
+        del a[1:2]
+        del a[:]
+        return x
+    graph = build_flow(f)
+    checkgraph(graph)
+    ops = summary(graph)
+    assert ops == {'getslice': 1, 'setslice': 1, 'delslice': 2}
+
+
+def test_percent_formatting_peephole():
+    def f(x, y):
+        a = '%s' % (x,)
+        b = '%r' % (x,)
+        c = '%s: %s' % (x, y)
+        return a, b, c
+    graph = build_flow(f)
+    simplify_graph(graph)
+    checkgraph(graph)
+    ops = summary(graph)
+    assert 'mod' in ops
+    assert 'add' in ops

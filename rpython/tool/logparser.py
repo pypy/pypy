@@ -12,16 +12,17 @@ from __future__ import print_function
 import sys, re
 from rpython.rlib.debug import DebugLog
 from rpython.tool import progressbar
+from rpython.tool.twothree import bytes2str
 
 def parse_log_file(filename, verbose=True):
-    f = open(filename, 'r')
-    if f.read(2) == 'BZ':
+    f = open(filename, 'rb')
+    if f.read(2) == b'BZ':
         f.close()
         import bz2
-        f = bz2.BZ2File(filename, 'r')
+        f = bz2.BZ2File(filename, 'rb')
     else:
         f.seek(0)
-    lines = f.readlines()
+    lines = [bytes2str(line) for line in f.readlines()]
     f.close()
     #
     return parse_log(lines, verbose=verbose)
