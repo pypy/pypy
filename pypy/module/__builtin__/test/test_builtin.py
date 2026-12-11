@@ -474,6 +474,21 @@ class AppTestBuiltinApp:
         # a case that runs till the end
         assert list(iter(count(), 100)) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
+    def test_iter_callable_sentinel_comparison(self):
+        # like CPython: the sentinel is the left operand of ==, and an
+        # identical result stops the iteration without calling __eq__
+        class Never(object):
+            def __eq__(self, other):
+                return False
+        class Always(object):
+            def __eq__(self, other):
+                return True
+        # next() rather than list(), which would never return on failure
+        assert next(iter(Never, Always()), 'stopped') == 'stopped'
+
+        never = Never()
+        assert next(iter(lambda: never, never), 'stopped') == 'stopped'
+
     def test_iter_callable_sentinel_pickle(self):
         # 'int' is a picklable, module-level callable; a locally-defined
         # class would itself be unpicklable and confound this test, which
