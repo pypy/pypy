@@ -15,6 +15,7 @@ from rpython.tool.sourcetools import rpython_wrapper, func_with_new_name
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.flowspace.specialcase import register_flow_sc
 from rpython.flowspace.model import Constant
+from rpython.tool.twothree import unicode_type
 
 # specialize is a decorator factory for attaching _annspecialcase_
 # attributes to functions: for example
@@ -548,7 +549,7 @@ def compute_hash(x):
     (Nowadays we could completely remove compute_hash() and decide that
     hash(x) is valid RPython instead, at least for the types listed here.)
     """
-    if isinstance(x, (str, unicode)):
+    if isinstance(x, (str, unicode_type)):
         return _hash_string(x)
     if isinstance(x, int):
         return x
@@ -879,7 +880,7 @@ class r_dict(object):
         return [dk.key for dk in self._dict]
 
     def values(self):
-        return self._dict.values()
+        return list(self._dict.values())
 
     def items(self):
         return [(dk.key, value) for dk, value in self._dict.items()]
@@ -974,6 +975,46 @@ def iteritems_with_hash(d):
     if not we_are_translated():
         return _iteritems_with_hash_untranslated(d)
     return d.iteritems_with_hash()
+
+def iterkeys(d):
+    """Iterate over the keys of the dict 'd'.  The same as iter(d), but
+    spelled like itervalues() and iteritems()."""
+    return iter(d)
+
+def itervalues(d):
+    """Iterate over the values of the dict 'd'.  Unlike d.values(), this
+    does not build a list when translated."""
+    return iter(d.values())
+
+def iteritems(d):
+    """Iterate over the (key, value) pairs of the dict 'd'.  Unlike
+    d.items(), this does not build a list when translated."""
+    return iter(d.items())
+
+class _DictIterEntry(ExtRegistryEntry):
+    # subclasses set _about_ and _method_name; the call is annotated and
+    # rtyped exactly like the dict method of that name
+
+    def compute_result_annotation(self, s_dict):
+        from rpython.annotator import model as annmodel
+        if annmodel.s_None.contains(s_dict):
+            return annmodel.s_ImpossibleValue
+        return getattr(s_dict, 'method_' + self._method_name)()
+
+    def specialize_call(self, hop):
+        return getattr(hop.args_r[0], 'rtype_method_' + self._method_name)(hop)
+
+class Entry(_DictIterEntry):
+    _about_ = iterkeys
+    _method_name = 'iterkeys'
+
+class Entry(_DictIterEntry):
+    _about_ = itervalues
+    _method_name = 'itervalues'
+
+class Entry(_DictIterEntry):
+    _about_ = iteritems
+    _method_name = 'iteritems'
 
 @specialize.call_location()
 def contains_with_hash(d, key, h):
@@ -1076,7 +1117,7 @@ def dict_to_switch(d, inline=True, default=NO_DEFAULT):
             return key[0]
 
     cached_size = len(d)
-    unrolling_iteritems = unrolling_iterable(d.iteritems())
+    unrolling_iteritems = unrolling_iterable(d.items())
 
     def lookup(query):
         if we_are_translated():

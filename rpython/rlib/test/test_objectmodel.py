@@ -9,7 +9,7 @@ from rpython.rlib.objectmodel import (
     setitem_with_hash, getitem_with_hash, delitem_with_hash, import_from_mixin,
     fetch_translated_config, try_inline, delitem_if_value_is, move_to_end,
     never_allocate, dont_inline, list_get_physical_size,
-    dict_to_switch)
+    dict_to_switch, iterkeys, itervalues, iteritems, r_ordereddict)
 from rpython.translator.translator import TranslationContext, graphof
 from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.rtyper.test.test_llinterp import interpret, LLException, gengraph
@@ -52,19 +52,19 @@ def play_with_r_dict(d):
     assert lst[0][0] == 'hello' and lst[0][1] == 42
 
     count = 0
-    for x in d.iterkeys():
+    for x in iterkeys(d):
         assert x == 'hello'
         count += 1
     assert count == 1
 
     count = 0
-    for x in d.itervalues():
+    for x in itervalues(d):
         assert x == 42
         count += 1
     assert count == 1
 
     count = 0
-    for x in d.iteritems():
+    for x in iteritems(d):
         assert len(x) == 2 and x[0] == 'hello' and x[1] == 42
         count += 1
     assert count == 1
@@ -636,6 +636,102 @@ def test_iteritems_with_hash():
     assert f(29) == 0.0
     r = interpret(f, [29])
     assert r == 0.0
+
+def _make_dict_iter_tests():
+    def make_dict(i):
+        return {i: i * 10, i + 1: i * 10 + 1}
+    def make_r_dict(i):
+        d = r_dict(lambda x, y: x == y, lambda x: x)
+        d[i] = i * 10
+        d[i + 1] = i * 10 + 1
+        return d
+    def make_r_ordereddict(i):
+        d = r_ordereddict(lambda x, y: x == y, lambda x: x)
+        d[i] = i * 10
+        d[i + 1] = i * 10 + 1
+        return d
+    def make_empty_dict(i):
+        d = {i: i}
+        del d[i]
+        return d
+    return [make_dict, make_r_dict, make_r_ordereddict, make_empty_dict]
+
+@pytest.mark.parametrize('make', _make_dict_iter_tests())
+def test_iterkeys(make):
+    def f(i):
+        total = 0
+        count = 0
+        for k in iterkeys(make(i)):
+            total += k
+            count += 1
+        return total * 10 + count
+    expected = sum(make(29).keys()) * 10 + len(make(29))
+    assert f(29) == expected
+    assert interpret(f, [29]) == expected
+
+@pytest.mark.parametrize('make', _make_dict_iter_tests())
+def test_itervalues(make):
+    def f(i):
+        total = 0
+        count = 0
+        for v in itervalues(make(i)):
+            total += v
+            count += 1
+        return total * 10 + count
+    expected = sum(make(29).values()) * 10 + len(make(29))
+    assert f(29) == expected
+    assert interpret(f, [29]) == expected
+
+@pytest.mark.parametrize('make', _make_dict_iter_tests())
+def test_iteritems(make):
+    def f(i):
+        total = 0
+        count = 0
+        for k, v in iteritems(make(i)):
+            assert v // 10 == i and v % 10 == k - i
+            total += k + v
+            count += 1
+        return total * 10 + count
+    expected = (sum(make(29).keys()) + sum(make(29).values())) * 10 + len(make(29))
+    assert f(29) == expected
+    assert interpret(f, [29]) == expected
+
+def test_dict_iter_does_not_build_a_list():
+    def f(i):
+        d = {i: i * 10}
+        total = 0
+        for k in iterkeys(d):
+            total += k
+        for v in itervalues(d):
+            total += v
+        for k, v in iteritems(d):
+            total += k + v
+        return total
+    t, typer, graph = gengraph(f, [int])
+    called = [op.args[0].value._obj._name for block in graph.iterblocks()
+                  for op in block.operations if op.opname == 'direct_call']
+    # three dict iterators, and no call that builds a list of keys,
+    # values or items
+    assert len([name for name in called
+                if name.startswith('ll_dictiter')]) == 3
+    assert [name for name in called
+            if not name.startswith(('ll_newdict', 'll_dict_setitem',
+                                    'll_dictiter', '_ll_dictnext'))] == []
+    assert interpret(f, [3]) == f(3) == 3 + 30 + 33
+
+def test_dict_iter_truly_empty():
+    def f():
+        d = {}
+        c = 0
+        for k in iterkeys(d):
+            c += 1
+        for v in itervalues(d):
+            c += 1
+        for k, v in iteritems(d):
+            c += 1
+        return c
+    assert f() == 0
+    assert interpret(f, []) == 0
 
 def test_contains_with_hash():
     def f(i):
