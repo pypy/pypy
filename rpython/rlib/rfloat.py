@@ -209,7 +209,7 @@ def round_double(value, ndigits, half_even=False):
 
             carry += digit - ord('0')
             buf[i+1] = chr(carry % 10 + ord('0'))
-            carry /= 10
+            carry //= 10
             i -= 1
         buf[0] = chr(carry + ord('0'))
         if ndigits < 0:

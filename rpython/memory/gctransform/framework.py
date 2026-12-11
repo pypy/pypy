@@ -754,7 +754,9 @@ class BaseFrameworkGCTransformer(GCTransformer):
         f.close()
         try:
             import zlib
-            z_data = zlib.compress(udir.join("typeids.txt").read(), 9)
+            from rpython.tool.twothree import str2bytes, bytes2str
+            z_data = bytes2str(
+                zlib.compress(str2bytes(udir.join("typeids.txt").read()), 9))
         except ImportError:
             z_data = ''
         return z_data, list_data

@@ -155,7 +155,8 @@ def test_select():
         try:
             iwtd, owtd, ewtd = select([readend], [], [], 0.0)
             assert iwtd == owtd == ewtd == []
-            os.write(writeend, 'X')
+            from rpython.rlib import rposix
+            rposix.write(writeend, 'X')
             iwtd, owtd, ewtd = select([readend], [], [])
             assert iwtd == [readend]
             assert owtd == ewtd == []

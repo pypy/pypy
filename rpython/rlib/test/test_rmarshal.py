@@ -4,6 +4,7 @@ from rpython.rlib.rmarshal import *
 from rpython.annotator import model as annmodel
 from rpython.rlib.rarithmetic import LONG_BIT
 from rpython.rlib.rfloat import formatd
+from rpython.tool.twothree import str2bytes
 
 types_that_can_be_none = [
     [int],
@@ -16,57 +17,57 @@ types_that_can_be_none = [
 def test_marshaller():
     buf = []
     get_marshaller(int)(buf, 5)
-    assert marshal.loads(''.join(buf)) == 5
+    assert marshal.loads(str2bytes(''.join(buf))) == 5
 
     buf = []
     get_marshaller(int)(buf, -555)
-    assert marshal.loads(''.join(buf)) == -555
+    assert marshal.loads(str2bytes(''.join(buf))) == -555
 
     buf = []
     get_marshaller(float)(buf, 3.25)
-    assert marshal.loads(''.join(buf)) == 3.25
+    assert marshal.loads(str2bytes(''.join(buf))) == 3.25
 
     buf = []
     get_marshaller(str)(buf, "hello, world")
-    assert marshal.loads(''.join(buf)) == "hello, world"
+    assert marshal.loads(str2bytes(''.join(buf))) == str2bytes("hello, world")
 
     buf = []
     get_marshaller(bool)(buf, False)
-    assert marshal.loads(''.join(buf)) is False
+    assert marshal.loads(str2bytes(''.join(buf))) is False
 
     buf = []
     get_marshaller(bool)(buf, True)
-    assert marshal.loads(''.join(buf)) is True
+    assert marshal.loads(str2bytes(''.join(buf))) is True
 
     buf = []
     get_marshaller(r_longlong)(buf, r_longlong(0x12380000007))
-    assert marshal.loads(''.join(buf)) == 0x12380000007
+    assert marshal.loads(str2bytes(''.join(buf))) == 0x12380000007
 
     buf = []
     get_marshaller(r_longlong)(buf, r_longlong(-0x12380000007))
-    assert marshal.loads(''.join(buf)) == -0x12380000007
+    assert marshal.loads(str2bytes(''.join(buf))) == -0x12380000007
 
     if LONG_BIT > 32:
         buf = []
         get_marshaller(int)(buf, -0x12340000007)
-        assert marshal.loads(''.join(buf)) == -0x12340000007
+        assert marshal.loads(str2bytes(''.join(buf))) == -0x12340000007
 
     buf = []
     get_marshaller([int])(buf, [2, 5, -7])
-    assert marshal.loads(''.join(buf)) == [2, 5, -7]
+    assert marshal.loads(str2bytes(''.join(buf))) == [2, 5, -7]
 
     buf = []
     get_marshaller((int, float, (str, ())))(buf, (7, -1.5, ("foo", ())))
-    assert marshal.loads(''.join(buf)) == (7, -1.5, ("foo", ()))
+    assert marshal.loads(str2bytes(''.join(buf))) == (7, -1.5, (str2bytes("foo"), ()))
 
     buf = []
     get_marshaller({int: str})(buf, {2: "foo", -3: "bar"})
-    assert marshal.loads(''.join(buf)) == {2: "foo", -3: "bar"}
+    assert marshal.loads(str2bytes(''.join(buf))) == {2: str2bytes("foo"), -3: str2bytes("bar")}
 
     for typ in types_that_can_be_none:
         buf = []
         get_marshaller(typ)(buf, None)
-        assert marshal.loads(''.join(buf)) is None
+        assert marshal.loads(str2bytes(''.join(buf))) is None
 
 
 def test_unmarshaller():
@@ -190,7 +191,7 @@ def test_stat_result():
     fn = compile(f, [str])
     res = fn('.')
     st = os.stat('.')
-    sttuple = marshal.loads(res)
+    sttuple = marshal.loads(str2bytes(res))
     assert sttuple[0] == st[0]
     assert sttuple[1] == st[1]
     assert sttuple[2] == st[2]

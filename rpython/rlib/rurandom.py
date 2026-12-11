@@ -7,6 +7,7 @@ import errno
 
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rlib.objectmodel import not_rpython
+from rpython.rlib import rposix
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.rtyper.tool import rffi_platform
 
@@ -126,7 +127,7 @@ else:  # Posix implementation
         try:
             while n > 0:
                 try:
-                    data = os.read(fd, n)
+                    data = rposix.read(fd, n)
                 except OSError as e:
                     if e.errno != errno.EINTR:
                         raise

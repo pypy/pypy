@@ -1,4 +1,5 @@
 import pytest
+from rpython.tool.twothree import bytes2str
 import struct
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rlib.mutbuffer import MutableStringBuffer
@@ -34,7 +35,7 @@ class TestMutableStringBuffer(object):
         assert buf.finish() == 'AB\x00\x00\x00FGH'
 
     def test_typed_write(self):
-        expected = struct.pack('ifqd', 0x1234, 123.456, 0x12345678, 789.123)
+        expected = bytes2str(struct.pack('ifqd', 0x1234, 123.456, 0x12345678, 789.123))
         buf = MutableStringBuffer(24)
         buf.typed_write(rffi.INT, 0, 0x1234)
         buf.typed_write(rffi.FLOAT, 4, 123.456)

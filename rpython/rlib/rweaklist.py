@@ -16,7 +16,7 @@ class RWeakListMixin(object):
 
     def initialize(self):
         self.handles = [dead_ref] * INITIAL_SIZE
-        self.free_list = range(INITIAL_SIZE)
+        self.free_list = list(range(INITIAL_SIZE))
 
     def get_all_handles(self):
         return self.handles
