@@ -42,6 +42,7 @@ from rpython.rlib import objectmodel
 from rpython.flowspace.model import Constant, const
 from rpython.flowspace.specialcase import register_flow_sc
 from rpython.rlib.objectmodel import specialize, not_rpython
+from rpython.tool.twothree import long_type, int_types
 
 """
 Long-term target:
@@ -107,7 +108,7 @@ to use long everywhere.
 """
 
 # XXX returning int(n) should not be necessary and should be simply n.
-# XXX TODO: replace all int(n) by long(n) and fix everything that breaks.
+# XXX TODO: replace all int(n) by long_type(n) and fix everything that breaks.
 # XXX       Then relax it and replace int(n) by n.
 @not_rpython
 def intmask(n):
@@ -116,7 +117,7 @@ def intmask(n):
     assert not isinstance(n, float)
     if is_valid_int(n):
         return int(n)
-    n = long(n)
+    n = long_type(n)
     n &= LONG_MASK
     if n >= LONG_TEST:
         n -= 2*LONG_TEST
@@ -124,8 +125,8 @@ def intmask(n):
 
 @not_rpython
 def longlongmask(n):
-    assert isinstance(n, (int, long))
-    n = long(n)
+    assert isinstance(n, int_types)
+    n = long_type(n)
     n &= LONGLONG_MASK
     if n >= LONGLONG_TEST:
         n -= 2*LONGLONG_TEST
@@ -165,8 +166,7 @@ assert maxint == sys.maxsize
 def is_valid_int(r):
     if objectmodel.we_are_translated():
         return isinstance(r, int)
-    return isinstance(r, (base_int, int, long, bool)) and (
-        -maxint - 1 <= r <= maxint)
+    return isinstance(r, int_types) and -maxint - 1 <= r <= maxint
 
 @not_rpython
 def ovfcheck(r):
@@ -176,9 +176,11 @@ def ovfcheck(r):
     assert not isinstance(r, r_uint), "unexpected ovf check on unsigned"
     assert not isinstance(r, r_longlong), "ovfcheck not supported on r_longlong"
     assert not isinstance(r, r_ulonglong), "ovfcheck not supported on r_ulonglong"
-    if type(r) is long and not is_valid_int(r):
-        # checks only if applicable to r's type.
-        # this happens in the garbage collector.
+    if type(r) in int_types and not is_valid_int(r):
+        # checks only plain integers: on Python 2 a result that overflowed
+        # turned into a long, on Python 3 it is an int out of range.
+        # base_int subclasses are not checked; this happens in the
+        # garbage collector.
         raise OverflowError("signed integer expression did overflow")
     return r
 
@@ -213,11 +215,11 @@ def compute_restype(self_type, other_type):
         if self_type is bool:
             return int
         return self_type
-    if other_type in (bool, int, long):
+    if other_type is bool or other_type in int_types:
         if self_type is bool:
             return int
         return self_type
-    if self_type in (bool, int, long):
+    if self_type is bool or self_type in int_types:
         return other_type
     if self_type is float or other_type is float:
         return float
@@ -227,7 +229,7 @@ def compute_restype(self_type, other_type):
 
 @specialize.memo()
 def signedtype(t):
-    if t in (bool, int, long):
+    if t is bool or t in int_types:
         return True
     else:
         return t.SIGNED
@@ -299,7 +301,7 @@ def highest_bit(n):
     return i
 
 
-class base_int(long):
+class base_int(long_type):
     """ fake unsigned integer implementation """
 
     def _widen(self, other, value):
@@ -325,195 +327,195 @@ class base_int(long):
             return super(base_int, klass).__new__(klass, val)
 
     def __add__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x + other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x + y)
 
     def __radd__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return other + x
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x + y)
 
     def __sub__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x - other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x - y)
 
     def __rsub__(self, other):
-        y = long(self)
-        if not isinstance(other, (int, long)):
+        y = long_type(self)
+        if not isinstance(other, int_types):
             return other - y
-        x = long(other)
+        x = long_type(other)
         return self._widen(other, x - y)
 
     def __mul__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x * other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x * y)
 
     def __rmul__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return other * x
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x * y)
 
     def __div__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x / other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x // y)
 
     def __rdiv__(self, other):
-        y = long(self)
-        if not isinstance(other, (int, long)):
+        y = long_type(self)
+        if not isinstance(other, int_types):
             return other / y
-        x = long(other)
+        x = long_type(other)
         return self._widen(other, x // y)
 
     def __floordiv__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x // other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x // y)
 
     def __rfloordiv__(self, other):
-        y = long(self)
-        if not isinstance(other, (int, long)):
+        y = long_type(self)
+        if not isinstance(other, int_types):
             return other // y
-        x = long(other)
+        x = long_type(other)
         return self._widen(other, x // y)
 
     def __mod__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x % other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x % y)
 
     def __rmod__(self, other):
-        y = long(self)
-        if not isinstance(other, (int, long)):
+        y = long_type(self)
+        if not isinstance(other, int_types):
             return other % y
-        x = long(other)
+        x = long_type(other)
         return self._widen(other, x % y)
 
     def __divmod__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return divmod(x, other)
-        y = long(other)
+        y = long_type(other)
         res = divmod(x, y)
         return (self._widen(other, res[0]), self._widen(other, res[1]))
 
     def __lshift__(self, n):
-        x = long(self)
-        if not isinstance(n, (int, long)):
+        x = long_type(self)
+        if not isinstance(n, int_types):
             raise TypeError
-        y = long(n)
+        y = long_type(n)
         return self.__class__(x << y)
 
     def __rlshift__(self, n):
-        y = long(self)
-        if not isinstance(n, (int, long)):
+        y = long_type(self)
+        if not isinstance(n, int_types):
             raise TypeError
-        x = long(n)
+        x = long_type(n)
         return n.__class__(x << y)
 
     def __rshift__(self, n):
-        x = long(self)
-        if not isinstance(n, (int, long)):
+        x = long_type(self)
+        if not isinstance(n, int_types):
             raise TypeError
-        y = long(n)
+        y = long_type(n)
         return self.__class__(x >> y)
 
     def __rrshift__(self, n):
-        y = long(self)
-        if not isinstance(n, (int, long)):
+        y = long_type(self)
+        if not isinstance(n, int_types):
             raise TypeError
-        x = long(n)
+        x = long_type(n)
         return n.__class__(x >> y)
 
     def __or__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x | other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x | y)
 
     def __ror__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return other | x
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x | y)
 
     def __and__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x & other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x & y)
 
     def __rand__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return other & x
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x & y)
 
     def __xor__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return x ^ other
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x ^ y)
 
     def __rxor__(self, other):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return other ^ x
-        y = long(other)
+        y = long_type(other)
         return self._widen(other, x ^ y)
 
     def __neg__(self):
-        x = long(self)
+        x = long_type(self)
         return self.__class__(-x)
 
     def __abs__(self):
-        x = long(self)
+        x = long_type(self)
         return self.__class__(abs(x))
 
     def __pos__(self):
         return self.__class__(self)
 
     def __invert__(self):
-        x = long(self)
+        x = long_type(self)
         return self.__class__(~x)
 
     def __pow__(self, other, m=None):
-        x = long(self)
-        if not isinstance(other, (int, long)):
+        x = long_type(self)
+        if not isinstance(other, int_types):
             return pow(x, other, m)
-        y = long(other)
+        y = long_type(other)
         res = pow(x, y, m)
         return self._widen(other, res)
 
     def __rpow__(self, other, m=None):
-        y = long(self)
-        if not isinstance(other, (int, long)):
+        y = long_type(self)
+        if not isinstance(other, int_types):
             return pow(other, y, m)
-        x = long(other)
+        x = long_type(other)
         res = pow(x, y, m)
         return self._widen(other, res)
 
@@ -523,7 +525,7 @@ class signed_int(base_int):
 
     def __new__(klass, val=0):
         if isinstance(val, (float, str)):
-            val = long(val)
+            val = long_type(val)
         if val > klass.MASK >> 1 or val < -(klass.MASK >> 1) - 1:
             raise OverflowError("%s does not fit in signed %d-bit integer" % (val, klass.BITS))
         if val < 0:
@@ -536,8 +538,8 @@ class unsigned_int(base_int):
     SIGNED = False
 
     def __new__(klass, val=0):
-        if isinstance(val, (float, long, str)):
-            val = long(val)
+        if isinstance(val, (float, long_type, str)):
+            val = long_type(val)
         return super(unsigned_int, klass).__new__(klass, val & klass.MASK)
     typemap = {}
 
@@ -897,7 +899,7 @@ def uint_mul_high(a, b):
 uint_mul_high.oopspec = "int.uint_mul_high(a, b)"
 
 def _uint_mul_high(a, b):
-    DIGIT = LONG_BIT / 2
+    DIGIT = LONG_BIT // 2
     MASK = (1 << DIGIT) - 1
 
     ah = a >> DIGIT
