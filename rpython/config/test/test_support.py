@@ -53,29 +53,78 @@ def test_cpuinfo_linux():
         os.environ = saved
 
 def test_cpuinfo_sysctl():
-    if sys.platform != 'darwin' and not sys.platform.startswith('freebsd'):
-        py.test.skip('mac and bsd only')
+    saved_platform = sys.platform
     saved_func = support.sysctl_get_cpu_count
-    saved = os.environ
-    def count(cmd):
-        if sys.platform == 'darwin':
-            assert cmd == '/usr/sbin/sysctl'
-        else:
-            assert cmd == '/sbin/sysctl'
+    saved_environ = os.environ
+    calls = []
+    def count(cmd, name='hw.ncpu'):
+        calls.append((cmd, name))
         return 42
+    cases = [
+        ('darwin', ('/usr/sbin/sysctl', 'hw.ncpu')),
+        ('freebsd13', ('/sbin/sysctl', 'hw.ncpu')),
+        ('openbsd7', ('/sbin/sysctl', 'hw.ncpuonline')),
+    ]
     try:
         support.sysctl_get_cpu_count = count
-        os.environ = FakeEnviron(None)
-        assert support.detect_number_of_processors() == 42
-        os.environ = FakeEnviron('-j2')
-        assert support.detect_number_of_processors() == 1
+        for platform, expected in cases:
+            del calls[:]
+            sys.platform = platform
+            os.environ = FakeEnviron(None)
+            assert support.detect_number_of_processors() == 42
+            assert calls == [expected]
+            os.environ = FakeEnviron('-j2')
+            assert support.detect_number_of_processors() == 1
+            assert calls == [expected]
     finally:
-        os.environ = saved
+        sys.platform = saved_platform
+        os.environ = saved_environ
         support.sysctl_get_cpu_count = saved_func
 
+def test_sysctl_get_cpu_count_mocked():
+    saved_popen = support.subprocess.Popen
+    calls = []
+    current = [None]
+
+    class FakeProc(object):
+        def __init__(self, output):
+            self._output = output
+        def communicate(self):
+            return (self._output, None)
+
+    def fake_popen(args, stdout):
+        calls.append((args, stdout))
+        outcome = current[0]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return FakeProc(outcome)
+
+    cases = [
+        (('/sbin/sysctl', 'hw.ncpuonline'), b'8\n', 8,
+         ['/sbin/sysctl', '-n', 'hw.ncpuonline']),
+        (('/sbin/sysctl',), b'invalid\n', 1,
+         ['/sbin/sysctl', '-n', 'hw.ncpu']),
+        (('/sbin/sysctl',), b'', 1,
+         ['/sbin/sysctl', '-n', 'hw.ncpu']),
+        (('/sbin/sysctl', 'hw.ncpu'), OSError('missing'), 1,
+         ['/sbin/sysctl', '-n', 'hw.ncpu']),
+    ]
+    try:
+        support.subprocess.Popen = fake_popen
+        for call_args, outcome, expected_count, expected_cmd in cases:
+            del calls[:]
+            current[0] = outcome
+            assert support.sysctl_get_cpu_count(*call_args) == expected_count
+            assert calls == [(expected_cmd, support.subprocess.PIPE)]
+    finally:
+        support.subprocess.Popen = saved_popen
+
 def test_sysctl_get_cpu_count():
-    if sys.platform != 'darwin' and not sys.platform.startswith('freebsd'):
+    if (sys.platform != 'darwin' and
+            not sys.platform.startswith('freebsd') and
+            not sys.platform.startswith('openbsd')):
         py.test.skip('mac and bsd only')
-    cmd = '/usr/sbin/sysctl' if sys.platform != 'darwin' else '/sbin/sysctl'
-    assert support.sysctl_get_cpu_count(cmd) > 0 # hopefully
+    cmd = '/usr/sbin/sysctl' if sys.platform == 'darwin' else '/sbin/sysctl'
+    name = 'hw.ncpuonline' if sys.platform.startswith('openbsd') else 'hw.ncpu'
+    assert support.sysctl_get_cpu_count(cmd, name) > 0 # hopefully
     assert support.sysctl_get_cpu_count(cmd, "false") == 1
