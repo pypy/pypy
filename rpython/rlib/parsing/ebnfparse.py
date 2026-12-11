@@ -160,7 +160,8 @@ class ParserBuilder(object):
         result = []
         newchange = node.children[0].additional_info
         for name, change in node.children[1].visit(self):
-            assert change == " " or change == newchange
+            assert (change == " " or change == newchange or
+                    (newchange == "[" and change == ">"))
             result.append((name, newchange))
         return result
 
