@@ -23,7 +23,8 @@ def _isspace(s, pos, isutf8=False):
         return rutf8.isspace(s, pos)
     char = s[pos]
     if isinstance(char, str):
-        return char.isspace()
+        c = ord(char)
+        return c == 32 or (9 <= c <= 13)
     else:
         assert isinstance(char, unicode_type)
         return unicodedb.isspace(ord(char))

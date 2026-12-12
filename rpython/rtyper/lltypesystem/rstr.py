@@ -474,10 +474,10 @@ class LLHelpers(AbstractLLHelpers):
         lpos = 0
         rpos = s_len - 1
         if left:
-            while lpos <= rpos and s.chars[lpos].isspace():
+            while lpos <= rpos and LLHelpers.ll_char_isspace(s.chars[lpos]):
                 lpos += 1
         if right:
-            while lpos <= rpos and s.chars[rpos].isspace():
+            while lpos <= rpos and LLHelpers.ll_char_isspace(s.chars[rpos]):
                 rpos -= 1
         if rpos < lpos:
             return s.empty()
