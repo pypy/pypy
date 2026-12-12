@@ -107,9 +107,7 @@ def get_im_class(meth):
     if not inspect.isfunction(meth):
         return None
     path = meth.__qualname__.split('.')[:-1]
-    if not path:
-        return None
-    if '<locals>' not in path:
+    if path and '<locals>' not in path:
         # fast path: follow the qualified name from the defining module
         cls = sys.modules[meth.__module__]
         for name in path:

@@ -118,3 +118,8 @@ def test_get_im_class():
         m = make_m()
 
     assert twothree.get_im_class(D.m) is D
+
+    ns = {}
+    exec("def exec_m(self):\n    pass\n", ns)
+    E = type('E', (object,), ns)
+    assert twothree.get_im_class(E.exec_m) is E
