@@ -181,6 +181,8 @@ class VStringPlainInfo(StrPtrInfo):
         for c in self._chars:
             if c is None or not c.is_constant():
                 return None
+        if mode is mode_unicode and twothree.PY3:
+            return None
         return mode.emptystr.join([mode.chr(c.getint())
                                    for c in self._chars])
 

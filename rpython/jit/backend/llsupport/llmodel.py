@@ -802,7 +802,7 @@ class AbstractLLCPU(AbstractCPU):
 
     def bh_unicodesetitem(self, string, index, newvalue):
         u = lltype.cast_opaque_ptr(lltype.Ptr(rstr.UNICODE), string)
-        u.chars[index] = twothree.unichr(newvalue)
+        u.chars[index] = rffi.cast(lltype.UniChar, newvalue)
 
     def bh_copystrcontent(self, src, dst, srcstart, dststart, length):
         src = lltype.cast_opaque_ptr(lltype.Ptr(rstr.STR), src)

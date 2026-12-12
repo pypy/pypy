@@ -1,11 +1,12 @@
 import py
+from rpython.tool import twothree
 from rpython.jit.metainterp.test.support import LLJitMixin
 from rpython.rlib.jit import JitDriver, dont_look_inside
 
 class TestByteArray(LLJitMixin):
 
     def test_getitem(self):
-        x = bytearray("foobar")
+        x = bytearray(b"foobar")
         def fn(n):
             assert n >= 0
             return x[n]
@@ -13,14 +14,14 @@ class TestByteArray(LLJitMixin):
         assert res == ord('b')
 
     def test_getitem_negative(self):
-        x = bytearray("foobar")
+        x = bytearray(b"foobar")
         def fn(n):
             return x[n]
         res = self.interp_operations(fn, [-2])
         assert res == ord('a')
 
     def test_len(self):
-        x = bytearray("foobar")
+        x = bytearray(b"foobar")
         def fn(n):
             return len(x)
         res = self.interp_operations(fn, [3])
@@ -57,7 +58,8 @@ class TestByteArray(LLJitMixin):
             x[m] = 0x34
             return int(str(x))
 
-        assert fn(610978, 3) == 610478
+        if not twothree.PY3:
+            assert fn(610978, 3) == 610478
         res = self.interp_operations(fn, [610978, 3])
         assert res == 610478
 

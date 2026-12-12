@@ -4936,6 +4936,8 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
 
     @pytest.mark.skipif(sys.platform=='darwin', reason='symbolics comparison breaks the untranslated optimizer')
     def test_call_time_clock(self):
+        if twothree.PY3:
+            py.test.skip("time.clock() removed in Python 3.8")
         import time
         def g():
             time.clock()

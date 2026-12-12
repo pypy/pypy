@@ -133,7 +133,7 @@ class SwitchDictDescr(AbstractDescr):
 
     def attach(self, as_dict):
         self.dict = as_dict
-        self.const_keys_in_order = map(ConstInt, sorted(as_dict.keys()))
+        self.const_keys_in_order = list(map(ConstInt, sorted(as_dict.keys())))
 
     def __repr__(self):
         dict = getattr(self, 'dict', '?')

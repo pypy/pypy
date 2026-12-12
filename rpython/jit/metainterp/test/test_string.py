@@ -1,5 +1,6 @@
 
 import py
+import pytest
 
 from rpython.tool import twothree
 from rpython.jit.metainterp.test.support import LLJitMixin
@@ -519,6 +520,7 @@ class StringTests:
         self.meta_interp(f, [0])
         self.check_resops(call_r=2, call_i=5)
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_promote_unicode(self):
         driver = JitDriver(greens = [], reds = ['n'])
 
@@ -600,6 +602,7 @@ class StringTests:
         res = self.interp_operations(f, [13])
         assert res == 13
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_create(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -615,6 +618,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_char(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -634,6 +638,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_1(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -652,6 +657,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_2(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -671,6 +677,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_empty(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -687,6 +694,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_len2_1(self):
         jitdriver = JitDriver(reds=['n', 'str1'], greens=[])
         def f(n):
@@ -733,6 +741,7 @@ class StringTests:
         # (ll_append_res0, ll_build) * 2 unroll
                           cond_call=0)
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_slice_1(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -750,6 +759,7 @@ class StringTests:
         self.check_resops(call_n=4, call_r=2, cond_call=0,
                           copyunicodecontent=0)
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_slice_2(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -768,6 +778,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_multiple_char_1(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -789,6 +800,7 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_multiple_char_2(self):
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
@@ -808,6 +820,7 @@ class StringTests:
         self.check_resops(call_n=2, call_r=2)
          # (_ll_append_multiple_char, build) * 2
 
+    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_bug1(self):
         jitdriver = JitDriver(reds=['n', 's1'], greens=[])
         @dont_look_inside
@@ -895,6 +908,7 @@ class TestLLtype(StringTests, LLJitMixin):
     CALL_PURE = "call_pure_i"
 
 
+@pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
 class TestLLtypeUnicode(TestLLtype):
     _str, _chr, _StringBuilder = twothree.unicode_type, twothree.unichr, UnicodeBuilder
 

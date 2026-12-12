@@ -453,7 +453,7 @@ class TestLLOrderedDict(DictTests, LLJitMixin):
             d[n] = 9
             d[2] = 6
             d[1] = 4
-            lst = d.items()
+            lst = list(d.items())
             assert len(lst) == 4
             return (    lst[0][0] +       10*lst[0][1] +
                     100*lst[1][0] +     1000*lst[1][1] +

@@ -716,6 +716,6 @@ class TestWarmspotDirect(object):
         try:
             jd._assembler_call_helper(FakeDeadFrame(3), 0)
         except LLException as lle:
-            assert lle[0] == self.exc_vtable
+            assert lle.args[0] == self.exc_vtable
         else:
             py.test.fail("DID NOT RAISE")
