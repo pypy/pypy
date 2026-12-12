@@ -26,8 +26,3 @@ class Module(MixedModule):
                         stream.flush()
                     except StreamErrors:
                         pass
-
-    def setup_after_space_initialization(self):
-        from pypy.module._file.interp_file import W_File
-        from pypy.objspace.std.transparent import register_proxyable
-        register_proxyable(self.space, W_File)

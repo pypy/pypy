@@ -4,7 +4,7 @@ from pypy.interpreter.baseobjspace import ObjSpace, W_Root
 from pypy.interpreter.error import OperationError, oefmt
 from pypy.interpreter.typedef import get_unique_interplevel_subclass
 from pypy.objspace.descroperation import DescrOperation, raiseattrerror
-from pypy.objspace.std import frame, transparent, callmethod
+from pypy.objspace.std import frame, callmethod
 from rpython.rlib.objectmodel import instantiate, specialize, is_annotation_constant
 from rpython.rlib.debug import make_sure_not_resized
 from rpython.rlib.rarithmetic import base_int, widen, is_valid_int
@@ -116,9 +116,6 @@ class StdObjSpace(ObjSpace):
 
         # final setup
         self.setup_builtin_modules()
-        # Adding transparent proxy call
-        if self.config.objspace.std.withtproxy:
-            transparent.setup(self)
 
     def get_builtin_types(self):
         return self.builtin_types
