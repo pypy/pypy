@@ -1072,7 +1072,7 @@ def lshift_func(i=numtype):
     try:
         hugo(2, 3, 5)
         return ovfcheck((-maxsize-1) << i)
-    except (hugelmugel, OverflowError, StandardError, ValueError):
+    except (hugelmugel, OverflowError, Exception, ValueError):
         raise
 
 def unary_func(i=numtype):

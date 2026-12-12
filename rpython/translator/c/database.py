@@ -340,7 +340,7 @@ class LowLevelDatabase(object):
 
             if finish_callbacks:
                 logmsg, finish = finish_callbacks.pop(0)
-                if not hasattr(finish, 'next'):
+                if callable(finish):
                     newdependencies = finish()
                 else:
                     # if 'finish' is a generator, consume the next element

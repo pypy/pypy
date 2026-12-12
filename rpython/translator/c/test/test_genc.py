@@ -32,7 +32,7 @@ def llrepr_in(v):
     elif isinstance(v, float):
         return repr(v)    # extra precision than str(v)
     elif isinstance(v, str):
-        if v.isalnum():
+        if v.isalnum() and all(ord(c) < 128 for c in v):
             return v
         else:   # escape the string
             return '/' + ','.join([str(ord(c)) for c in v])
@@ -659,12 +659,13 @@ def test_generated_c_source():
     # Check that the C source contains embedded comments with source lines:
     c_src = get_generated_c_source(is_perfect_number, [int])
     c_fn_src = extract_c_function(c_src, 'pypy_g_is_perfect_number')
+    first = is_perfect_number.__code__.co_firstlineno
     expected_comment_lines = [
-        '/* is_perfect_number:31: while div < n: */',
-        # line 32 (if n % div == 0:) is eliminated by merge_if_blocks
-        '/* is_perfect_number:33: sum += div */',
-        '/* is_perfect_number:34: div += 1 */',
-        '/* is_perfect_number:35: return n == sum */']
+        '/* is_perfect_number:%d: while div < n: */' % (first + 3),
+        # (if n % div == 0:) is eliminated by merge_if_blocks
+        '/* is_perfect_number:%d: sum += div */' % (first + 5),
+        '/* is_perfect_number:%d: div += 1 */' % (first + 6),
+        '/* is_perfect_number:%d: return n == sum */' % (first + 7)]
     for exp_line in expected_comment_lines:
         assert c_fn_src.count(exp_line) == 1
 

@@ -603,7 +603,10 @@ class TestTypedTestCase(object):
     def _test_hash_string(self, algo):
         s = "hello"
         u = u"world"
-        v = u"\u1234\u2318+\u2bcd\u2102"
+        if twothree.PY2:
+            v = u"\u1234\u2318+\u2bcd\u2102"
+        else:
+            v = "\x80\xff+\xab\xcd"
         hash_s = compute_hash(s)
         hash_u = compute_hash(u)
         hash_v = compute_hash(v)
@@ -688,7 +691,7 @@ class TestTypedTestCase(object):
             r.reverse()
             return r[0]
         f = self.getcompiled(fn, [])
-        assert f() == fn()
+        assert f() == 34
 
     def test_range_idx(self):
         def fn(idx):

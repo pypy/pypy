@@ -91,14 +91,15 @@ def test_big_read():
 def test_ftruncate():
     if not hasattr(os, 'ftruncate'):
         py.test.skip("this os has no ftruncate :-(")
+    from rpython.rlib import rposix
     filename = str(udir.join('test_open_read_write_close.txt'))
     def does_stuff():
         fd = os.open(filename, os.O_WRONLY | os.O_CREAT, 0o777)
-        os.write(fd, "hello world\n")
+        rposix.write(fd, "hello world\n")
         os.close(fd)
         fd = os.open(filename, os.O_RDWR, 0o777)
         os.ftruncate(fd, 5)
-        data = os.read(fd, 500)
+        data = rposix.read(fd, 500)
         assert data == "hello"
         os.close(fd)
     does_stuff()
@@ -475,14 +476,14 @@ if hasattr(os, 'link'):
             assert os.readlink(tmpfile2) == tmpfile1
             flag= 0
             st = os.lstat(tmpfile1)
-            flag = flag*10 + stat.S_ISREG(st[0])
-            flag = flag*10 + stat.S_ISLNK(st[0])
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFREG)
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFLNK)
             st = os.lstat(tmpfile2)
-            flag = flag*10 + stat.S_ISREG(st[0])
-            flag = flag*10 + stat.S_ISLNK(st[0])
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFREG)
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFLNK)
             st = os.lstat(tmpfile3)
-            flag = flag*10 + stat.S_ISREG(st[0])
-            flag = flag*10 + stat.S_ISLNK(st[0])
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFREG)
+            flag = flag*10 + int((st[0] & 0o170000) == stat.S_IFLNK)
             return flag
         f1 = compile(does_stuff, [])
         res = f1()

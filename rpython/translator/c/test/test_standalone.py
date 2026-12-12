@@ -1141,6 +1141,8 @@ class TestStandalone(StandaloneTestsVerified):
         # assert did not explode
 
     def test_unicode_builder(self):
+        if twothree.PY3:
+            py.test.skip("no legacy RPython unicode type on Python 3")
         import random
         from rpython.rlib.rstring import UnicodeBuilder
 

@@ -1203,10 +1203,10 @@ class UsingFrameworkTest(object):
         for fn in [self.filename1_dump, self.filename2_dump]:
             assert os.path.exists(fn)
             assert os.path.getsize(fn) > 64
-        f = open(self.filename1_dump)
+        f = open(self.filename1_dump, 'rb')
         data1 = f.read()
         f.close()
-        f = open(self.filename2_dump)
+        f = open(self.filename2_dump, 'rb')
         data2 = f.read()
         f.close()
         assert data1 == data2

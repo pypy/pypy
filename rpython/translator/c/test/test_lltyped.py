@@ -262,7 +262,7 @@ class TestLowLevelType(object):
         def f(x):
             x = cast_primitive(UnsignedLongLong, x)
             x <<= 60
-            x /= 3
+            x //= 3
             x <<= 1
             x = cast_primitive(SignedLongLong, x)
             x >>= 32
