@@ -1,4 +1,5 @@
 import os
+import stat
 from rpython.flowspace.model import Constant
 
 SPECIAL_CASES = {}
@@ -66,6 +67,41 @@ redirect_function(os.path.abspath, 'rpython.rlib.rpath.rabspath')
 redirect_function(os.path.join,    'rpython.rlib.rpath.rjoin')
 if hasattr(os.path, 'splitdrive'):
     redirect_function(os.path.splitdrive, 'rpython.rlib.rpath.rsplitdrive')
+
+# In Python 3, stat.S_* are C builtins from _stat rather than Python functions.
+def _stat_S_IMODE(mode):
+    return mode & 0o7777
+def _stat_S_IFMT(mode):
+    return mode & 0o170000
+def _stat_S_ISDIR(mode):
+    return (mode & 0o170000) == stat.S_IFDIR
+def _stat_S_ISCHR(mode):
+    return (mode & 0o170000) == stat.S_IFCHR
+def _stat_S_ISBLK(mode):
+    return (mode & 0o170000) == stat.S_IFBLK
+def _stat_S_ISREG(mode):
+    return (mode & 0o170000) == stat.S_IFREG
+def _stat_S_ISFIFO(mode):
+    return (mode & 0o170000) == stat.S_IFIFO
+def _stat_S_ISLNK(mode):
+    return (mode & 0o170000) == stat.S_IFLNK
+def _stat_S_ISSOCK(mode):
+    return (mode & 0o170000) == stat.S_IFSOCK
+
+for _stat_name, _stat_fn in [
+    ('S_IMODE', _stat_S_IMODE),
+    ('S_IFMT', _stat_S_IFMT),
+    ('S_ISDIR', _stat_S_ISDIR),
+    ('S_ISCHR', _stat_S_ISCHR),
+    ('S_ISBLK', _stat_S_ISBLK),
+    ('S_ISREG', _stat_S_ISREG),
+    ('S_ISFIFO', _stat_S_ISFIFO),
+    ('S_ISLNK', _stat_S_ISLNK),
+    ('S_ISSOCK', _stat_S_ISSOCK),
+]:
+    _stat_fn._annspecialcase_ = 'specialize:argtype(0)'
+    redirect_function(getattr(stat, _stat_name),
+                      'rpython.flowspace.specialcase._stat_' + _stat_name)
 
 # _________________________________________________________________________
 # a simplified version of the basic printing routines, for RPython programs

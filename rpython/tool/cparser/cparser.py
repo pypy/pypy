@@ -8,7 +8,10 @@ from .error import FFIError, CDefError
 try:
     from cffi import _pycparser as pycparser
 except ImportError:
-    import pycparser
+    try:
+        import pycparser
+    except ImportError:
+        from lib_pypy.cffi import _pycparser as pycparser
 
 def _workaround_for_static_import_finders():
     # Issue #392: packaging tools like cx_Freeze can not find these
@@ -53,7 +56,10 @@ _r_float_dotdotdot = re.compile(r"\b(double|float)\s*\.\.\.")
 def _get_parser():
     global _parser_cache
     if _parser_cache is None:
-        _parser_cache = pycparser.CParser()
+        _parser_cache = pycparser.CParser(
+            lextab=pycparser.__name__ + '.lextab',
+            yacctab=pycparser.__name__ + '.yacctab',
+        )
     return _parser_cache
 
 def _workaround_for_old_pycparser(csource):

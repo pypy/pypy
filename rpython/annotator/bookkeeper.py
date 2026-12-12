@@ -289,7 +289,7 @@ class Bookkeeper(object):
                                                                     s_hashfn)
                 seen_elements = 0
                 while seen_elements != len(x):
-                    items = x.items()
+                    items = list(x.items())
                     for ek, ev in items:
                         result.dictdef.generalize_key(self.immutablevalue(ek))
                         result.dictdef.generalize_value(self.immutablevalue(ev))

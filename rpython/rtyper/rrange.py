@@ -29,6 +29,26 @@ class AbstractRangeRepr(Repr):
             v_step = self._getstep(v_rng, hop)
         return hop.gendirectcall(ll_rangelen, v_rng, v_step)
 
+    def rtype_bltn_list(self, hop):
+        v_rng, = hop.inputargs(self)
+        v_start = hop.genop(self.getfield_opname,
+                            [v_rng, hop.inputconst(Void, 'start')],
+                            resulttype=Signed)
+        v_stop = hop.genop(self.getfield_opname,
+                           [v_rng, hop.inputconst(Void, 'stop')],
+                           resulttype=Signed)
+        if self.step != 0:
+            v_step = hop.inputconst(Signed, self.step)
+        else:
+            v_step = self._getstep(v_rng, hop)
+        r_list = hop.r_result
+        ITEMTYPE = r_list.lowleveltype
+        if isinstance(ITEMTYPE, Ptr):
+            ITEMTYPE = ITEMTYPE.TO
+        cLIST = hop.inputconst(Void, ITEMTYPE)
+        hop.exception_is_here()
+        return hop.gendirectcall(_ll_range2list, cLIST, v_start, v_stop, v_step)
+
 class __extend__(pairtype(AbstractRangeRepr, IntegerRepr)):
 
     def rtype_getitem(args, hop):
@@ -126,9 +146,7 @@ def rtype_builtin_range(hop):
 
 rtype_builtin_xrange = rtype_builtin_range
 
-def ll_range2list(LIST, start, stop, step):
-    if step == 0:
-        raise ValueError
+def _ll_range2list(LIST, start, stop, step):
     length = _ll_rangelen(start, stop, step)
     l = LIST.ll_newlist(length)
     if LIST.ITEM is not Void:
@@ -138,6 +156,11 @@ def ll_range2list(LIST, start, stop, step):
             start += step
             idx += 1
     return l
+
+def ll_range2list(LIST, start, stop, step):
+    if step == 0:
+        raise ValueError
+    return _ll_range2list(LIST, start, stop, step)
 
 # ____________________________________________________________
 #

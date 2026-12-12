@@ -124,9 +124,9 @@ class CTypeSpace(object):
         # Cache it early, to avoid infinite recursion
         self.structs[obj] = struct
         if obj.fldtypes is not None:
-            struct.fields = zip(
+            struct.fields = list(zip(
                 obj.fldnames,
-                [self.convert_field(field) for field in obj.fldtypes])
+                [self.convert_field(field) for field in obj.fldtypes]))
         return struct
 
     def convert_field(self, obj):
