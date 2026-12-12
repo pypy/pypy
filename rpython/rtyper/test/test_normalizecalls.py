@@ -182,11 +182,13 @@ class TestNormalize(object):
         class Sub2(Base):
             def fn(self):
                 return -2
-        def dummyfn(n):
+        def get_x(n):
             if n == 1:
-                x = Sub1()
+                return Sub1()
             else:
-                x = Sub2()
+                return Sub2()
+        def dummyfn(n):
+            x = get_x(n)
             return x.fn()
 
         translator = self.rtype(dummyfn, [int], int)

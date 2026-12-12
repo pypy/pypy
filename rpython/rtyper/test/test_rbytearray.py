@@ -12,28 +12,28 @@ class TestByteArray(BaseRtypingTest):
                 b = bytearray("def")
             return b
         ll_res = self.interpret(f, [0])
-        assert hlbytearray(ll_res) == "def"
+        assert hlbytearray(ll_res) == b"def"
         ll_res = self.interpret(f, [1])
-        assert hlbytearray(ll_res) == "1"
+        assert hlbytearray(ll_res) == b"1"
 
     def test_addition(self):
         def f(x):
             return bytearray("a") + hlstr(x)
 
         ll_res = self.interpret(f, [llstr("def")])
-        assert hlbytearray(ll_res) == "adef"
+        assert hlbytearray(ll_res) == b"adef"
 
         def f2(x):
             return hlstr(x) + bytearray("a")
 
         ll_res = self.interpret(f2, [llstr("def")])
-        assert hlbytearray(ll_res) == "defa"
+        assert hlbytearray(ll_res) == b"defa"
 
         def f3(x):
             return bytearray(hlstr(x)) + bytearray("a")
 
         ll_res = self.interpret(f3, [llstr("def")])
-        assert hlbytearray(ll_res) == "defa"
+        assert hlbytearray(ll_res) == b"defa"
 
     def test_getitem_setitem(self):
         def f(s, i, c):

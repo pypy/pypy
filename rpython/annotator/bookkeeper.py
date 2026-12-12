@@ -27,6 +27,10 @@ from rpython.annotator.specialize import memo
 from rpython.rlib.objectmodel import r_dict, r_ordereddict, Symbolic
 from rpython.rlib.rarithmetic import is_valid_int
 from rpython.tool.twothree import builtins, int_types, unicode_type
+try:
+    from enum import Enum as _Enum
+except ImportError:
+    _Enum = ()
 from rpython.tool.algo.unionfind import UnionFind
 from rpython.rtyper import extregistry
 
@@ -227,7 +231,7 @@ class Bookkeeper(object):
             return result
         if tp is bool:
             result = SomeBool()
-        elif tp in int_types:
+        elif tp in int_types or (isinstance(x, int) and isinstance(x, _Enum)):
             if not is_valid_int(x):
                 # XXX: better error reporting?
                 raise ValueError("seeing a prebuilt long (value %s)" % hex(x))

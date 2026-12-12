@@ -16,6 +16,10 @@ from rpython.tool import leakfinder
 from rpython.tool.identity_dict import identity_dict
 from rpython.tool import twothree
 from rpython.tool.twothree import int_types, long_type, unicode_type
+try:
+    from enum import Enum as _Enum
+except ImportError:
+    _Enum = ()
 
 class State(_local):
     pass
@@ -817,7 +821,7 @@ def typeOf(val):
             raise UninitializedMemoryAccess("typeOf uninitialized value")
         if tp is NoneType:
             return Void   # maybe
-        if tp in int_types:
+        if tp in int_types or (isinstance(val, int) and isinstance(val, _Enum)):
             if -maxint-1 <= val <= maxint:
                 return Signed
             elif longlongmask(val) == val:
