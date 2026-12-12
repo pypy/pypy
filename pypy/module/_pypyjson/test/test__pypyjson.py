@@ -504,6 +504,8 @@ class AppTest(object):
         assert check(u"abc ") == "abc "
         assert check("\xc0") == "\\u00c0"
         assert check("\xc2\x84") == "\\u00c2\\u0084"
+        assert check(u"\uffff") == "\\uffff"
+        assert check(u"\U00010000") == "\\ud800\\udc00"
         assert check(u"\ud808\udf45") == "\\ud808\\udf45"
         assert check(u"\U00012345") == "\\ud808\\udf45"
         assert check("a\"c") == "a\\\"c"

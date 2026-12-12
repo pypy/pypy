@@ -1,7 +1,7 @@
 import sys
 from rpython.rlib import jit, rutf8
 from rpython.rlib.objectmodel import we_are_translated, not_rpython
-from rpython.rlib.rstring import StringBuilder, UnicodeBuilder
+from rpython.rlib.rstring import StringBuilder
 from rpython.rlib.rutf8 import MAXUNICODE
 from rpython.rlib import runicode
 
