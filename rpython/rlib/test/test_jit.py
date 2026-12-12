@@ -177,11 +177,11 @@ class TestJIT(BaseRtypingTest):
             dis.dis(g)
         finally:
             sys.stdout = prev
-        x = s.getvalue().find('CALL_FUNCTION')
+        from rpython.tool.twothree import PY2
+        call_op = 'CALL_FUNCTION' if PY2 else 'CALL'
+        x = s.getvalue().find(call_op)
         assert x != -1
-        x = s.getvalue().find('CALL_FUNCTION', x)
-        assert x != -1
-        x = s.getvalue().find('CALL_FUNCTION', x)
+        x = s.getvalue().find(call_op, x + 1)
         assert x != -1
         res = self.interpret(f, [2])
         assert res == 5

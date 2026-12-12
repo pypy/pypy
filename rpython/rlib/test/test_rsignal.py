@@ -1,6 +1,6 @@
 import os, py, errno
 from rpython.translator.c.test.test_genc import compile
-from rpython.rlib import rsignal
+from rpython.rlib import rsignal, rposix
 
 def setup_module(mod):
     if not hasattr(os, 'kill') or not hasattr(os, 'getpid'):
@@ -11,7 +11,7 @@ def setup_module(mod):
 
 def check(expected):
     res = rsignal.pypysig_poll()
-    os.write(1, "poll() => %d, expected %d\n" % (res, expected))
+    rposix.write(1, "poll() => %d, expected %d\n" % (res, expected))
     assert res == expected
 
 def test_simple():

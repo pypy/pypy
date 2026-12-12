@@ -4,6 +4,7 @@
 from rpython.rtyper.tool import rffi_platform
 from rpython.rtyper.lltypesystem import rffi, lltype
 from rpython.rlib.objectmodel import we_are_translated, not_rpython
+from rpython.rlib import rposix
 from rpython.rlib.rarithmetic import r_uint
 from rpython.rlib.rutf8 import codepoints_in_utf8
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
@@ -135,7 +136,7 @@ if not _WIN32:
         last_five = "     "
         state = 0
         ldscript = os.open(fullpath, os.O_RDONLY, 0o777)
-        c = os.read(ldscript, 1)
+        c = rposix.read(ldscript, 1)
         while c != "":
             if state == 0:
                 last_five += c
@@ -154,7 +155,7 @@ if not _WIN32:
                     break
                 else:
                     actual += c
-            c = os.read(ldscript, 1)
+            c = rposix.read(ldscript, 1)
         os.close(ldscript)
         if actual != "":
             a = rffi.str2charp(actual)

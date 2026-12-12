@@ -146,8 +146,8 @@ def test_no_collect_detection():
     cbuild.make_entrypoint_wrapper = False
     with py.test.raises(Exception) as f:
         cbuild.build_database()
-    expected = "'no_collect' function can trigger collection: <function g at "
-    assert str(f.value).startswith(expected)
+    expected = "'no_collect' function can trigger collection: %s" % (g,)
+    assert str(f.value) == expected
 
 def test_custom_trace_function_no_collect():
     from rpython.rlib import rgc

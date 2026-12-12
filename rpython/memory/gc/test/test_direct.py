@@ -10,7 +10,23 @@ from __future__ import print_function
 
 import py
 
-from hypothesis import strategies, given, assume, example, settings, HealthCheck
+try:
+    from hypothesis import strategies, given, assume, example, settings, HealthCheck
+except ImportError:
+    class _DummyStrategies(object):
+        def composite(self, f):
+            return lambda *a, **kw: None
+    strategies = _DummyStrategies()
+    class HealthCheck(object):
+        too_slow = None
+    def given(*args, **kwds):
+        return py.test.mark.skip(reason="hypothesis not installed")
+    def settings(*args, **kwds):
+        return lambda f: f
+    def assume(x):
+        pass
+    def example(*args, **kwds):
+        return lambda f: f
 
 from rpython.rtyper.lltypesystem import lltype, llmemory
 from rpython.memory.gctypelayout import TypeLayoutBuilder, FIN_HANDLER_ARRAY
@@ -243,7 +259,7 @@ class DirectGCTest(BaseDirectGCTest):
                 p.x = x
                 index = x % len(self.stackroots)
                 if index > 0:
-                    index2 = (x / len(self.stackroots)) % index
+                    index2 = (x // len(self.stackroots)) % index
                     a = self.stackroots[index]
                     assert len(a) == index
                     self.writearray(a, index2, p)
@@ -272,7 +288,7 @@ class DirectGCTest(BaseDirectGCTest):
                 p.x = x
                 index = x % (i+1)
                 if index > 0:
-                    index2 = (x / (i+1)) % index
+                    index2 = (x // (i+1)) % index
                     a = prebuilt[index].a
                     assert len(a) == index
                     self.writearray(a, index2, p)
@@ -519,7 +535,7 @@ class TestMiniMarkGCSimple(DirectGCTest):
     GC_PARAMS = {'ArenaCollectionClass': SimpleArenaCollection}
 
     def test_card_marker(self):
-        for arraylength in (range(4, 17)
+        for arraylength in (list(range(4, 17))
                             + [69]      # 3 bytes
                             + [300]):   # 10 bytes
             print('array length:', arraylength)
