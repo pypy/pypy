@@ -780,7 +780,7 @@ class Utf8StringBuilder(object):
         self._s.append_slice(utf8, start, end)
         self._lgt += slicelength
         if not we_are_translated():
-            assert len(utf8[start: end].decode("utf-8")) == slicelength
+            assert check_utf8(utf8[start:end], True) == slicelength
 
     @always_inline
     def append_multiple_char(self, utf8, times):
