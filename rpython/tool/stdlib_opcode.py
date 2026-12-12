@@ -35,7 +35,8 @@ class BytecodeSpec(object):
     def __init__(self, name, opmap, HAVE_ARGUMENT):
         """NOT_RPYTHON."""
         class OpcodeDesc(_BaseOpcodeDesc):
-            HAVE_ARGUMENT = HAVE_ARGUMENT
+            pass
+        OpcodeDesc.HAVE_ARGUMENT = HAVE_ARGUMENT
         class opcodedesc(_baseopcodedesc):
             """A namespace mapping OPCODE_NAME to OpcodeDescs."""
         
@@ -73,7 +74,3 @@ class BytecodeSpec(object):
         return "<%s bytecode>" % (self.name,)
     
     __repr__ = __str__
-
-from opcode import opmap, HAVE_ARGUMENT
-
-host_bytecode_spec = BytecodeSpec('host', opmap, HAVE_ARGUMENT)
