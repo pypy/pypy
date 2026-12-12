@@ -192,7 +192,7 @@ class FlowContext(object):
         func = graph.func
         self.code = code
         self.w_globals = Constant(func.__globals__)
-        self.blockstack = []
+        self.frameblock = None
 
         self.init_closure(func.__closure__)
         self.last_offset = 0
@@ -254,14 +254,13 @@ class FlowContext(object):
 
     def getstate(self, next_pos):
         return FrameState(self.locals_w, self.stack[:],
-                self.last_exception, self.blockstack[:], next_pos)
+                self.last_exception, next_pos)
 
     def setstate(self, state):
         """ Reset the context to the given frame state. """
         self.locals_w = state.locals_w[:]
         self.stack = state.stack[:]
         self.last_exception = state.last_exception
-        self.blockstack = state.blocklist[:]
         self._normalize_raise_signals()
 
     def _normalize_raise_signals(self):
@@ -302,8 +301,8 @@ class FlowContext(object):
             self.recorder.guessexception(self, *exceptions)
 
     def has_exc_handler(self):
-        return any(isinstance(block, (ExceptBlock, FinallyBlock))
-                for block in self.blockstack)
+        return innermost_block(self.frameblock,
+                               (ExceptBlock, FinallyBlock)) is not None
 
     def build_flow(self):
         graph = self.graph
@@ -397,18 +396,22 @@ class FlowContext(object):
     def handle_instr(self, pos):
         instr = self.code.instrs[pos]
         self.last_offset = instr.offset
+        self.frameblock = instr.frameblock
         try:
             next_pos = instr.eval(self)
         except FlowSignal as signal:
-            return self.unroll(signal)
+            # not instr.frameblock: ForIter.eval() changes self.frameblock
+            # while it calls next()
+            return self.unroll(signal, self.frameblock)
         return next_pos if next_pos is not None else pos + 1
 
-    def unroll(self, signal):
-        while self.blockstack:
-            block = self.blockstack.pop()
+    def unroll(self, signal, block):
+        """Find the handler for 'signal' in 'block' and its parents."""
+        while block is not None:
             if isinstance(signal, block.handles):
                 return block.handle(self, signal)
             block.cleanupstack(self)
+            block = block.parent
         return signal.nomoreblocks(self)
 
     def appcall(self, func, *args_w):
@@ -717,29 +720,37 @@ class Continue(FlowSignal):
 
 
 class FrameBlock(object):
-    """Abstract base class for frame blocks from the blockstack,
-    used by the SETUP_XXX and POP_BLOCK opcodes."""
+    """Abstract base class for frame blocks: a handler at 'handlerposition'
+    for some signals raised while the value stack is at least 'stackdepth'
+    deep. 'parent' is the enclosing frame block, or None."""
 
-    def __init__(self, ctx, handlerposition):
+    def __init__(self, handlerposition, stackdepth, parent=None):
         self.handlerposition = handlerposition
-        self.stackdepth = ctx.stackdepth
+        self.stackdepth = stackdepth
+        self.parent = parent
 
-    def __eq__(self, other):
-        return (self.__class__ is other.__class__ and
-                self.handlerposition == other.handlerposition and
-                self.stackdepth == other.stackdepth)
-
-    def __ne__(self, other):
-        return not (self == other)
-
-    def __hash__(self):
-        return hash((self.handlerposition, self.stackdepth))
+    def __repr__(self):
+        return '<%s %d depth=%d>' % (type(self).__name__,
+                                     self.handlerposition, self.stackdepth)
 
     def cleanupstack(self, ctx):
         ctx.dropvaluesuntil(self.stackdepth)
 
     def handle(self, ctx, unroller):
         raise NotImplementedError
+
+    def flow_static(self, analysis, stack):
+        """Static counterpart of handle() for a Raise signal: call
+        analysis.flow() for the handler, where 'stack' is the abstract
+        stack of the instruction that raises."""
+        raise NotImplementedError
+
+def innermost_block(block, classes):
+    """The first of 'block' and its parents that is an instance of
+    'classes', or None."""
+    while block is not None and not isinstance(block, classes):
+        block = block.parent
+    return block
 
 class LoopBlock(FrameBlock):
     """A loop block.  Stores the end-of-loop pointer in case of 'break'."""
@@ -748,15 +759,16 @@ class LoopBlock(FrameBlock):
 
     def handle(self, ctx, unroller):
         if isinstance(unroller, Continue):
-            # re-push the loop block without cleaning up the value stack,
-            # and jump to the beginning of the loop, stored in the
-            # exception's argument
-            ctx.blockstack.append(self)
+            # jump to the beginning of the loop, stored in the exception's
+            # argument, without cleaning up the value stack
             return unroller.jump_to
         else:
             # jump to the end of the loop
             self.cleanupstack(ctx)
             return self.handlerposition
+
+    def flow_static(self, analysis, stack):
+        analysis.flow_to_handler(self.parent, stack)
 
 class ExceptBlock(FrameBlock):
     """An try:except: block.  Stores the position of the exception handler."""
@@ -778,6 +790,11 @@ class ExceptBlock(FrameBlock):
         ctx.last_exception = w_exc
         return self.handlerposition   # jump to the handler
 
+    def flow_static(self, analysis, stack):
+        entry = (analysis.SIGNAL, analysis.VALUE, analysis.VALUE)
+        analysis.flow(self.handlerposition, self.parent,
+                      stack[:self.stackdepth] + entry)
+
 class IterBlock(ExceptBlock):
     """A pseudo-block to catch the StopIteration inside FOR_ITER"""
     def handle(self, ctx, unroller):
@@ -786,7 +803,7 @@ class IterBlock(ExceptBlock):
             ctx.popvalue()
             return self.handlerposition
         else:
-            return ctx.unroll(unroller)
+            return ctx.unroll(unroller, self.parent)
 
 class FinallyBlock(FrameBlock):
     """A try:finally: block.  Stores the position of the exception handler."""
@@ -799,6 +816,10 @@ class FinallyBlock(FrameBlock):
         self.cleanupstack(ctx)
         ctx.pushvalue(unroller)
         return self.handlerposition   # jump to the handler
+
+    def flow_static(self, analysis, stack):
+        analysis.flow(self.handlerposition, self.parent,
+                      stack[:self.stackdepth] + (analysis.SIGNAL,))
 
 
 class WithBlock(FinallyBlock):
