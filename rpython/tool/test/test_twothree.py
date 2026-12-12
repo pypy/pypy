@@ -88,3 +88,33 @@ def test_with_metaclass_extendabletype():
             return 'pair'
 
     assert pair(A(), A()).h() == 'pair'
+
+
+def test_get_im_class():
+    class C(object):
+        def m(self):
+            pass
+
+        @staticmethod
+        def sm():
+            pass
+
+    def plain():
+        pass
+
+    assert twothree.get_im_class(C.m) is C
+    assert twothree.get_im_class(C().m) is C
+    assert twothree.get_im_class(C.sm) is None
+    assert twothree.get_im_class(plain) is None
+    assert twothree.get_im_class(len) is None
+    assert twothree.get_im_class(str.join) is None
+
+    def make_m():
+        def m(self):
+            pass
+        return m
+
+    class D(object):
+        m = make_m()
+
+    assert twothree.get_im_class(D.m) is D

@@ -89,6 +89,49 @@ def getargspec(func):
     return spec.args, spec.varargs, spec.varkw, spec.defaults
 
 
+def get_im_class(meth):
+    """Return the class that Python 2 calls 'meth.im_class', or None.
+
+    For a bound method that is the class of its '__self__'.  Python 3 has
+    no unbound methods: 'Class.meth' is the plain function, so the class is
+    recovered as the class whose namespace holds that function object.  On
+    Python 3 that is the class that defines it, not a subclass it may have
+    been looked up through.  None for anything that is not stored as a
+    method in a class (module-level functions, staticmethods, functions
+    whose class does not exist yet because its body is still executing).
+    """
+    if PY2:
+        return getattr(meth, 'im_class', None)
+    if inspect.ismethod(meth):
+        return type(meth.__self__)
+    if not inspect.isfunction(meth):
+        return None
+    path = meth.__qualname__.split('.')[:-1]
+    if not path:
+        return None
+    if '<locals>' not in path:
+        # fast path: follow the qualified name from the defining module
+        cls = sys.modules[meth.__module__]
+        for name in path:
+            cls = getattr(cls, name, None)
+        if (isinstance(cls, type) and
+                any(value is meth for value in vars(cls).values())):
+            return cls
+    # local classes, and functions built elsewhere and stored in a class
+    import gc
+    found = []
+    for namespace in gc.get_referrers(meth):
+        if not isinstance(namespace, dict):
+            continue
+        for cls in gc.get_referrers(namespace):
+            if (isinstance(cls, type) and cls not in found and
+                    any(value is meth for value in vars(cls).values())):
+                found.append(cls)
+    if len(found) == 1:
+        return found[0]
+    return None
+
+
 def with_metaclass(meta, *bases):
     """Create a base class with metaclass 'meta', for use as
 
