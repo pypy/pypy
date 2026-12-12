@@ -8,6 +8,7 @@ from rpython.rlib.buffer import (
 from rpython.annotator.annrpython import RPythonAnnotator
 from rpython.annotator.model import SomeInteger
 from rpython.jit.metainterp.test.support import LLJitMixin
+from rpython.tool.twothree import bytes2str
 
 
 class MyRawBuffer(RawBuffer):
@@ -86,13 +87,13 @@ def test_setzeros():
 class BaseTypedReadTest:
 
     def test_signed(self):
-        buf = struct.pack('@%s%s' % (long_typecode, long_typecode), 42, 43)
+        buf = bytes2str(struct.pack('@%s%s' % (long_typecode, long_typecode), 42, 43))
         size = struct.calcsize('@%s' % long_typecode)
         assert self.read(lltype.Signed, buf, 0) == 42
         assert self.read(lltype.Signed, buf, size) == 43
 
     def test_short(self):
-        buf = struct.pack('@hh', 42, 43)
+        buf = bytes2str(struct.pack('@hh', 42, 43))
         size = struct.calcsize('@h')
         x = self.read(rffi.SHORT, buf, 0)
         assert int(x) == 42
@@ -100,13 +101,13 @@ class BaseTypedReadTest:
         assert int(x) == 43
 
     def test_float(self):
-        buf = struct.pack('@dd', 12.3, 45.6)
+        buf = bytes2str(struct.pack('@dd', 12.3, 45.6))
         size = struct.calcsize('@d')
         assert self.read(lltype.Float, buf, 0) == 12.3
         assert self.read(lltype.Float, buf, size) == 45.6
 
     def test_singlefloat(self):
-        buf = struct.pack('@ff', 12.3, 45.6)
+        buf = bytes2str(struct.pack('@ff', 12.3, 45.6))
         size = struct.calcsize('@f')
         x = self.read(lltype.SingleFloat, buf, 0)
         assert x == r_singlefloat(12.3)
@@ -138,7 +139,7 @@ class TestRawBufferTypedReadDirect(BaseTypedReadTest):
 class TestRawBufferTypedWrite(object):
 
     def test_typed_write(self):
-        expected = struct.pack('=H', 0xABCD) + '\xff' * 6
+        expected = bytes2str(struct.pack('=H', 0xABCD)) + '\xff' * 6
         buf = MyRawBuffer('\xff' * 8, readonly=False)
         buf.typed_write(rffi.USHORT, 0, 0xABCD)
         assert buf.as_str() == expected
@@ -196,11 +197,11 @@ def test_typed_write(make_buffer):
     buf = make_buffer(4)
     buf.typed_write(rffi.USHORT, 0, 0x1234)
     buf.typed_write(rffi.USHORT, 2, 0x5678)
-    expected = struct.pack('HH', 0x1234, 0x5678)
+    expected = bytes2str(struct.pack('HH', 0x1234, 0x5678))
     assert buf.as_str() == expected
 
 def test_typed_read(make_buffer):
-    data = struct.pack('HH', 0x1234, 0x5678)
+    data = bytes2str(struct.pack('HH', 0x1234, 0x5678))
     buf = make_buffer(4)
     buf.setslice(0, data)
     assert buf.typed_read(rffi.USHORT, 0) == 0x1234
@@ -243,7 +244,7 @@ class TestJIT(LLJitMixin):
 
     def test_GCBuffer_typed_read(self):
         from rpython.rlib import jit
-        DATA = struct.pack('i', 0x12345678)
+        DATA = bytes2str(struct.pack('i', 0x12345678))
 
         @jit.dont_look_inside
         def make_buffer(flag):

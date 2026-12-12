@@ -17,6 +17,8 @@ class TestTime(BaseRtypingTest):
         assert t0 <= res0 <= t1 <= res1
 
     def test_time_clock(self):
+        if not hasattr(time, 'clock'):
+            py.test.skip("time.clock removed in Python 3.8")
         def sleep(t):
             # a version of time.sleep() that consumes actual CPU time
             start = time.clock()

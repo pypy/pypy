@@ -451,7 +451,7 @@ def test_enforceargs_decorator():
     assert f.foo == 'foo'
     assert f(1, 'hello', 42) == (1, 'hello', 42)
     exc = pytest.raises(TypeError, "f(1, 2, 3)")
-    assert str(exc.value) == "f argument 'b' must be of type <type 'str'>"
+    assert str(exc.value) == "f argument 'b' must be of type %r" % (str,)
     pytest.raises(TypeError, "f('hello', 'world', 3)")
 
 def test_always_inline():
@@ -820,9 +820,9 @@ def test_rordereddict_move_to_end():
     d['key2'] = 'val2'
     d['key3'] = 'val3'
     move_to_end(d, 'key1')
-    assert d.items() == [('key2', 'val2'), ('key3', 'val3'), ('key1', 'val1')]
+    assert list(d.items()) == [('key2', 'val2'), ('key3', 'val3'), ('key1', 'val1')]
     move_to_end(d, 'key1', last=False)
-    assert d.items() == [('key1', 'val1'), ('key2', 'val2'), ('key3', 'val3')]
+    assert list(d.items()) == [('key1', 'val1'), ('key2', 'val2'), ('key3', 'val3')]
 
 def test_r_dict_move_to_end():
     d = r_dict(strange_key_eq, strange_key_hash)

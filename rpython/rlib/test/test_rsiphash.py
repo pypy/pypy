@@ -1,4 +1,5 @@
-import os
+import os, pytest
+from rpython.tool.twothree import PY3
 from rpython.rlib.rsiphash import siphash24, _siphash24, choosen_seed
 from rpython.rlib.rsiphash import initialize_from_env, enable_siphash24
 from rpython.rlib.rsiphash import ll_hash_string_siphash24
@@ -61,10 +62,12 @@ def check_latin1(s, expected, test_prebuilt=False):
         z = ll_hash_string_siphash24(llunicode(s))
     assert z == intmask(expected)
 
+@pytest.mark.skipif(PY3, reason="legacy RPython unicode")
 def test_siphash24_latin1_unicode():
     for expected, string in CASES:
         check_latin1(string.decode('latin1'), expected)
 
+@pytest.mark.skipif(PY3, reason="legacy RPython unicode")
 def test_siphash24_latin1_unicode_prebuilt():
     for expected, string in CASES:
         check_latin1(string.decode('latin1'), expected, test_prebuilt=True)
@@ -95,6 +98,7 @@ def test_fix_seed():
         else:
             os.environ['PYTHONHASHSEED'] = old_val
 
+@pytest.mark.skipif(PY3, reason="legacy RPython unicode")
 def test_translated():
     d1 = {"foo": 123}
     d2 = {u"foo": 456, u"\u1234\u5678": 789}

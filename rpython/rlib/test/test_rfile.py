@@ -4,6 +4,7 @@ import os, sys, py, errno, gc
 from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.tool.udir import udir
 from rpython.rlib import rfile
+from rpython.tool.twothree import PY2, str2bytes
 
 __pypy__ = "__pypy__" in sys.builtin_module_names
 
@@ -109,8 +110,9 @@ class TestFile(BaseRtypingTest):
             assert f2.read() == 'dupb'
             f2.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     @py.test.mark.skipif("sys.platform == 'win32' or sys.platform == 'darwin'")
@@ -129,8 +131,9 @@ class TestFile(BaseRtypingTest):
             assert f2.read() == 'dupb'
             f2.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     @py.test.mark.skipif('sys.platform == "darwin"')
@@ -155,8 +158,9 @@ class TestFile(BaseRtypingTest):
                     # Closing the file should flush the unread bytes
                     assert f_reader.read() != ''
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     @py.test.mark.skipif('sys.platform == "darwin"')
@@ -183,8 +187,9 @@ class TestFile(BaseRtypingTest):
                         # Closing the file should flush the unread bytes
                         assert f_reader.read() != ''
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     def test_read_write(self):
@@ -206,7 +211,8 @@ class TestFile(BaseRtypingTest):
                 assert False
             f.write("dupa\x00dupb")
             f.close()
-            for mode in ['r', 'U']:
+            modes = ['r', 'U']
+            for mode in modes:
                 f2 = open(fname, mode)
                 try:
                     f2.write('z')
@@ -230,8 +236,9 @@ class TestFile(BaseRtypingTest):
                 assert dupa == "dupa\x00dupb"
                 f2.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     def test_read_sequentially(self):
@@ -253,13 +260,14 @@ class TestFile(BaseRtypingTest):
             assert d == "a"
             assert e == ""
 
-        f()
+        if PY2:
+            f()
         self.interpret(f, [])
 
     def test_read_universal(self):
         fname = str(self.tmpdir.join('read_univ'))
         with open(fname, 'wb') as f:
-            f.write("dupa\ndupb\r\ndupc\rdupd")
+            f.write(b"dupa\ndupb\r\ndupc\rdupd")
 
         def f():
             f = open(fname, 'U')
@@ -286,7 +294,8 @@ class TestFile(BaseRtypingTest):
             assert f.read(1) == "\n"
             f.close()
 
-        f()
+        if PY2:
+            f()
         self.interpret(f, [])
 
     def test_seek(self):
@@ -315,11 +324,14 @@ class TestFile(BaseRtypingTest):
             #    assert False
             f.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     def test_tempfile(self):
+        if not hasattr(os, 'tmpfile'):
+            py.test.skip("os.tmpfile removed in Python 3")
         def f():
             f = os.tmpfile()
             f.write("xxx")
@@ -327,7 +339,8 @@ class TestFile(BaseRtypingTest):
             assert f.read() == "xxx"
             f.close()
 
-        f()
+        if PY2:
+            f()
         self.interpret(f, [])
 
     def test_fdopen(self):
@@ -401,8 +414,9 @@ class TestFile(BaseRtypingTest):
             f2.close()
             f.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     def test_truncate(self):
@@ -426,8 +440,9 @@ class TestFile(BaseRtypingTest):
                 assert False
             f.close()
 
-        f()
-        os.unlink(fname)
+        if PY2:
+            f()
+            os.unlink(fname)
         self.interpret(f, [])
 
     def test_with_statement(self):

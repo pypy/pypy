@@ -1351,6 +1351,8 @@ class _ResizableListSupportingRawPtr(list):
         return [self._ll_list.items[i] for i in range(length)]
 
     def __getitem__(self, index):
+        if isinstance(index, slice):
+            return self.__class__(list.__getitem__(self.__as_list(), index))
         if self._ll_list is None:
             return list.__getitem__(self, index)
         if index < 0:
@@ -1360,6 +1362,11 @@ class _ResizableListSupportingRawPtr(list):
         return self._ll_list.items[index]
 
     def __setitem__(self, index, new):
+        if isinstance(index, slice):
+            lst = self.__as_list()
+            list.__setitem__(lst, index, new)
+            self.__from_list(lst)
+            return
         if self._ll_list is None:
             return list.__setitem__(self, index, new)
         if index < 0:

@@ -36,7 +36,7 @@ class SemiSpaceGCTestDefines:
             components = list(graphlib.strong_components(edges, edges))
             head = {}
             for component in components:
-                c = component.keys()[0]
+                c = next(iter(component))
                 for d in component:
                     assert d not in head
                     head[d] = c

@@ -14,7 +14,7 @@ class StackOverflow(RuntimeError):
 _StackOverflow = StackOverflow
 
 # replace StackOverflow with this, which works in untranslated code too
-StackOverflow = ((RuntimeError, RuntimeError),)
+StackOverflow = (RuntimeError, RuntimeError)
 
 
 def check_stack_overflow():
@@ -23,5 +23,5 @@ def check_stack_overflow():
     # before translation, an "except StackOverflow" includes all RuntimeErrors,
     # including NotImplementedError.  Special-case them.
     e, v, _ = sys.exc_info()
-    if e is not RuntimeError or 'recursion' not in str(v):
+    if not issubclass(e, RuntimeError) or 'recursion' not in str(v):
         raise

@@ -1074,7 +1074,7 @@ def _untranslated_move_to_end(d, key, last):
     if last:
         d[key] = value
     else:
-        items = d.items()
+        items = list(d.items())
         d.clear()
         d[key] = value
         # r_dict.update does not support list of tuples, do it manually

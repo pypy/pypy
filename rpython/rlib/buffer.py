@@ -72,6 +72,10 @@ class Buffer(object):
         raise NotImplementedError   # Must be overriden.  No bounds checks.
 
     def __getitem__(self, i):
+        if not we_are_translated() and isinstance(i, slice):
+            start, stop, step = i.indices(self.getlength())
+            assert step == 1
+            return self.__getslice__(start, stop)
         return self.getitem(i)
 
     def getslice(self, start, step, size):
