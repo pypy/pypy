@@ -129,14 +129,6 @@ class W_Root(object):
     def delslotvalue(self, index):
         raise NotImplementedError
 
-    def descr_call_mismatch(self, space, opname, RequiredClass, args):
-        if RequiredClass is None:
-            classname = '?'
-        else:
-            classname = wrappable_class_name(RequiredClass)
-        raise oefmt(space.w_TypeError,
-                    "'%s' object expected, got '%T' instead", classname, self)
-
     # used by _weakref implemenation
 
     def getweakref(self):
@@ -415,9 +407,6 @@ class SpaceCache(Cache):
 
     def ready(self, result):
         pass
-
-class DescrMismatch(Exception):
-    pass
 
 @specialize.memo()
 def wrappable_class_name(Class):
@@ -925,12 +914,6 @@ class ObjSpace(object):
         if not we_are_translated():
             assert type(s) is str
         return self.interned_strings.get(s) is not None
-
-    @specialize.arg(1)
-    def descr_self_interp_w(self, RequiredClass, w_obj):
-        if not isinstance(w_obj, RequiredClass):
-            raise DescrMismatch()
-        return w_obj
 
     @specialize.arg(1)
     def interp_w(self, RequiredClass, w_obj, can_be_None=False):

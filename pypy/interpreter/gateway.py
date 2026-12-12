@@ -19,9 +19,8 @@ import py
 from pypy.interpreter.eval import Code
 from pypy.interpreter.argument import Arguments
 from pypy.interpreter.signature import Signature
-from pypy.interpreter.baseobjspace import (W_Root, ObjSpace, SpaceCache,
-    DescrMismatch)
-from pypy.interpreter.error import OperationError, oefmt
+from pypy.interpreter.baseobjspace import W_Root, ObjSpace, SpaceCache
+from pypy.interpreter.error import OperationError
 from pypy.interpreter.function import ClassMethod, FunctionWithFixedCode
 from rpython.rlib.objectmodel import we_are_translated, not_rpython
 from rpython.rlib.rarithmetic import r_longlong, r_int, r_ulonglong, r_uint
@@ -78,10 +77,7 @@ class UnwrapSpecRecipe(object):
         if isinstance(el, str):
             getattr(self, "visit_%s" % (el,))(el, *args)
         elif isinstance(el, tuple):
-            if el[0] == 'INTERNAL:self':
-                self.visit_self(el[1], *args)
-            else:
-                assert False, "not supported any more, use WrappedDefault"
+            assert False, "not supported any more, use WrappedDefault"
         elif isinstance(el, WrappedDefault):
             self.visit__W_Root(W_Root, *args)
         elif isinstance(el, type):
@@ -128,9 +124,6 @@ class UnwrapSpec_Check(UnwrapSpecRecipe):
     def __init__(self, func, argnames):
         self.func = func
         self.orig_arg = iter(argnames).next
-
-    def visit_self(self, cls, app_sig):
-        self.visit__W_Root(cls, app_sig)
 
     def checked_space_method(self, typname, app_sig):
         argname = self.orig_arg()
@@ -250,10 +243,6 @@ class UnwrapSpec_EmitRun(UnwrapSpecEmit):
 
     def scopenext(self):
         return "scope_w[%d]" % self.succ()
-
-    def visit_self(self, typ):
-        self.run_args.append("space.descr_self_interp_w(%s, %s)" %
-                             (self.use(typ), self.scopenext()))
 
     def visit__Unwrapper(self, typ):
         self.run_args.append("%s().unwrap(space, %s)" %
@@ -450,10 +439,6 @@ class UnwrapSpec_FastFunc_Unwrap(UnwrapSpecEmit):
         arg = "w%d" % self.succ()
         self.args.append(arg)
         return arg
-
-    def visit_self(self, typ):
-        self.unwrap.append("space.descr_self_interp_w(%s, %s)" %
-                           (self.use(typ), self.nextarg()))
 
     def visit__Unwrapper(self, typ):
         self.unwrap.append("%s().unwrap(space, %s)" %
@@ -656,15 +641,12 @@ class BuiltinCode(Code):
     "The code object implementing a built-in (interpreter-level) hook."
     _immutable_ = True
     hidden_applevel = True
-    descrmismatch_op = None
-    descr_reqcls = None
 
     # When a BuiltinCode is stored in a Function object,
     # you get the functionality of CPython's built-in function type.
 
     @not_rpython
-    def __init__(self, func, unwrap_spec=None, self_type=None,
-                 descrmismatch=None, doc=None):
+    def __init__(self, func, unwrap_spec=None, self_type=None, doc=None):
         from rpython.rlib import rutf8
         from rpython.flowspace.bytecode import cpython_code_signature
         # 'implfunc' is the interpreter-level function.
@@ -702,16 +684,7 @@ class BuiltinCode(Code):
         if self_type:
             assert unwrap_spec[0] == 'self', "self_type without 'self' spec element"
             unwrap_spec = list(unwrap_spec)
-            if descrmismatch is not None:
-                assert issubclass(self_type, W_Root)
-                unwrap_spec[0] = ('INTERNAL:self', self_type)
-                self.descrmismatch_op = descrmismatch
-                self.descr_reqcls = self_type
-            else:
-                unwrap_spec[0] = self_type
-        else:
-            assert descrmismatch is None, (
-                "descrmismatch without a self-type specified")
+            unwrap_spec[0] = self_type
 
         app_sig = SignatureBuilder(func)
 
@@ -744,12 +717,11 @@ class BuiltinCode(Code):
                     self.func__args__ = func
                 elif unwrap_spec == [self_type, ObjSpace, Arguments]:
                     self.__class__ = BuiltinCodePassThroughArguments1
-                    self.descr_reqcls = self_type
                     miniglobals = {'func': func, 'self_type': self_type}
                     d = {}
                     source = """if 1:
                         def _call(space, w_obj, args):
-                            self = space.descr_self_interp_w(self_type, w_obj)
+                            self = space.interp_w(self_type, w_obj)
                             return func(self, space, args)
                         \n"""
                     exec compile2(source) in miniglobals, d
@@ -787,25 +759,12 @@ class BuiltinCode(Code):
                                  func.defs_w, self.minargs)
         try:
             w_result = activation._run(space, scope_w)
-        except DescrMismatch:
-            if w_obj is not None:
-                args = args.prepend(w_obj)
-            return self._type_unwrap_mismatch(space, args)
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
         if w_result is None:
             w_result = space.w_None
         return w_result
-
-    def _type_unwrap_mismatch(self, space, args):
-        w_obj = args.firstarg()
-        if w_obj is None:
-            raise oefmt(space.w_SystemError, "unexpected DescrMismatch error")
-        return w_obj.descr_call_mismatch(space,
-                                         self.descrmismatch_op,
-                                         self.descr_reqcls,
-                                         args)
 
     def handle_exception(self, space, e):
         try:
@@ -828,8 +787,6 @@ class BuiltinCodePassThroughArguments0(BuiltinCode):
         space = func.space
         try:
             w_result = self.func__args__(space, args)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space, args)
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -846,8 +803,6 @@ class BuiltinCodePassThroughArguments1(BuiltinCode):
         space = func.space
         try:
             w_result = self.func__args__(space, w_obj, args)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space, args.prepend(w_obj))
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -863,8 +818,6 @@ class BuiltinCode0(BuiltinCode):
     def fastcall_0(self, space, w_func):
         try:
             w_result = self.fastfunc_0(space)
-        except DescrMismatch:
-            raise oefmt(space.w_SystemError, "unexpected DescrMismatch error")
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -886,9 +839,6 @@ class BuiltinCode1(BuiltinCode):
     def fastcall_1(self, space, w_func, w1):
         try:
             w_result = self.fastfunc_1(space, w1)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space,
-                                          Arguments(space, [w1]))
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -910,9 +860,6 @@ class BuiltinCode2(BuiltinCode):
     def fastcall_2(self, space, w_func, w1, w2):
         try:
             w_result = self.fastfunc_2(space, w1, w2)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space,
-                                          Arguments(space, [w1, w2]))
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -935,9 +882,6 @@ class BuiltinCode3(BuiltinCode):
     def fastcall_3(self, space, func, w1, w2, w3):
         try:
             w_result = self.fastfunc_3(space, w1, w2, w3)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space,
-                                          Arguments(space, [w1, w2, w3]))
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -961,10 +905,6 @@ class BuiltinCode4(BuiltinCode):
         from rpython.rlib.debug import check_annotation
         try:
             w_result = self.fastfunc_4(space, w1, w2, w3, w4)
-        except DescrMismatch:
-            return self._type_unwrap_mismatch(space,
-                                          Arguments(space,
-                                                    [w1, w2, w3, w4]))
         except Exception as e:
             self.handle_exception(space, e)
             w_result = None
@@ -1008,7 +948,7 @@ class interp2app(W_Root):
     instancecache = {}
 
     @not_rpython
-    def __new__(cls, f, app_name=None, unwrap_spec=None, descrmismatch=None,
+    def __new__(cls, f, app_name=None, unwrap_spec=None,
                 as_classmethod=False, doc=None, self_type=None):
 
         # f must be a function whose name does NOT start with 'app_'
@@ -1028,7 +968,7 @@ class interp2app(W_Root):
             unwrap_spec_key = tuple(unwrap_spec)
         else:
             unwrap_spec_key = None
-        key = (f, self_type, unwrap_spec_key, descrmismatch, as_classmethod)
+        key = (f, self_type, unwrap_spec_key, as_classmethod)
         if key in cls.instancecache:
             result = cls.instancecache[key]
             assert result.__class__ is cls
@@ -1037,7 +977,6 @@ class interp2app(W_Root):
         cls.instancecache[key] = self
         self._code = BuiltinCode(f, unwrap_spec=unwrap_spec,
                                  self_type=self_type,
-                                 descrmismatch=descrmismatch,
                                  doc=doc)
         self.__name__ = f.func_name
         self.name = app_name
