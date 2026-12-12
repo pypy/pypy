@@ -579,7 +579,7 @@ class BaseTestRffi:
         def f():
             with scoped_alloc_unicodebuffer(len(d)) as s:
                 for i in range(len(d)):
-                    s.raw[i] = d[i]
+                    s.raw[i] = cast(lltype.UniChar, ord(d[i]))
                 return wcharpsize2utf8(s.raw, len(d)-1)
         assert f() == d[:-1]
         fn = self.compile(f, [], gcpolicy='ref')
