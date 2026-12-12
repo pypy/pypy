@@ -30,7 +30,7 @@ def test_TotalOrderSymbolic_with_subclasses():
     t4 = TotalOrderSymbolic([3, 4, MAX], lst)
     assert t1.number_with_subclasses()
     assert not t2.number_with_subclasses()
-    assert [t.compute_fn() for t in [t1, t2, t3, t4]] == range(4)
+    assert [t.compute_fn() for t in [t1, t2, t3, t4]] == list(range(4))
     #
     lst = []
     t1 = TotalOrderSymbolic([3, 4], lst)
@@ -39,7 +39,7 @@ def test_TotalOrderSymbolic_with_subclasses():
     t2 = TotalOrderSymbolic([3, 4, 2], lst)
     assert not t2.number_with_subclasses()
     assert t1.number_with_subclasses()
-    assert [t.compute_fn() for t in [t1, t2, t3, t4]] == range(4)
+    assert [t.compute_fn() for t in [t1, t2, t3, t4]] == list(range(4))
     #
     lst = []
     t1 = TotalOrderSymbolic([3, 4], lst)
@@ -55,7 +55,7 @@ def test_TotalOrderSymbolic_with_subclasses():
     assert not t1.number_with_subclasses()
     t2 = TotalOrderSymbolic([1], lst)
     t3 = TotalOrderSymbolic([1, MAX], lst)
-    assert [t.compute_fn() for t in [t2, t3, t1, t4]] == range(4)
+    assert [t.compute_fn() for t in [t2, t3, t1, t4]] == list(range(4))
     #
     lst = []
     t1 = TotalOrderSymbolic([3, 4], lst)
@@ -63,7 +63,7 @@ def test_TotalOrderSymbolic_with_subclasses():
     assert not t1.number_with_subclasses()
     t2 = TotalOrderSymbolic([6], lst)
     t3 = TotalOrderSymbolic([6, MAX], lst)
-    assert [t.compute_fn() for t in [t1, t4, t2, t3]] == range(4)
+    assert [t.compute_fn() for t in [t1, t4, t2, t3]] == list(range(4))
 
 # ____________________________________________________________
 
@@ -190,9 +190,9 @@ class TestNormalize(object):
             return x.fn()
 
         translator = self.rtype(dummyfn, [int], int)
-        base_graph = graphof(translator, Base.fn.im_func)
-        sub1_graph = graphof(translator, Sub1.fn.im_func)
-        sub2_graph = graphof(translator, Sub2.fn.im_func)
+        base_graph = graphof(translator, getattr(Base.fn, '__func__', Base.fn))
+        sub1_graph = graphof(translator, getattr(Sub1.fn, '__func__', Sub1.fn))
+        sub2_graph = graphof(translator, getattr(Sub2.fn, '__func__', Sub2.fn))
         assert base_graph.getreturnvar().concretetype == lltype.Signed
         assert sub1_graph.getreturnvar().concretetype == lltype.Signed
         assert sub2_graph.getreturnvar().concretetype == lltype.Signed
@@ -332,10 +332,10 @@ class TestNormalizeAfterTheFact(TestNormalize):
             assert not ll_issubclass(base_vtable, sub3_vtable)
 
         translator = self.rtype(dummyfn, [int], int, checkfunction)
-        base_graph    = graphof(translator, PBase.fn.im_func)
-        sub1_graph    = graphof(translator, PSub1.fn.im_func)
-        sub2_graph    = graphof(translator, PSub2.fn.im_func)
-        sub3_graph    = graphof(translator, Sub3.fn.im_func)
+        base_graph    = graphof(translator, getattr(PBase.fn, '__func__', PBase.fn))
+        sub1_graph    = graphof(translator, getattr(PSub1.fn, '__func__', PSub1.fn))
+        sub2_graph    = graphof(translator, getattr(PSub2.fn, '__func__', PSub2.fn))
+        sub3_graph    = graphof(translator, getattr(Sub3.fn, '__func__', Sub3.fn))
         dummyfn_graph = graphof(translator, dummyfn)
         assert base_graph.getreturnvar().concretetype == lltype.Signed
         assert sub1_graph.getreturnvar().concretetype == lltype.Signed

@@ -1,5 +1,6 @@
 from __future__ import with_statement
 
+from rpython.tool import twothree
 from rpython.tool.twothree import unicode_type
 import py
 
@@ -158,6 +159,7 @@ class TestStringBuilder(BaseRtypingTest):
         res = self.ll_to_string(self.interpret(func, []))
         assert res == "abcd" * 5 + "defg" * 5 + "rty"
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode(self):
         def func():
             s = UnicodeBuilder(32)
@@ -180,6 +182,7 @@ class TestStringBuilder(BaseRtypingTest):
         res = self.interpret(func, [])
         assert res == 4
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_getlength(self):
         def func():
             s = UnicodeBuilder()
@@ -215,6 +218,7 @@ class TestStringBuilder(BaseRtypingTest):
         res = self.interpret(func, [1])
         assert res
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode_builder_or_none(self):
         def g(s):
             if s:
@@ -242,6 +246,7 @@ class TestStringBuilder(BaseRtypingTest):
         res = self.interpret(f, [])
         assert res == 3
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_prebuilt_unicode_builder(self):
         s = UnicodeBuilder(100)
         s.append(u"abc")

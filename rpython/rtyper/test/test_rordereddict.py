@@ -482,14 +482,14 @@ class TestOrderedRDict(BaseTestRDict):
             d1['key2'] = 'value2'
             for i in range(20):
                 objectmodel.move_to_end(d1, 'key1')
-                assert d1.keys() == ['key2', 'key1']
+                assert list(d1.keys()) == ['key2', 'key1']
                 objectmodel.move_to_end(d1, 'key2')
-                assert d1.keys() == ['key1', 'key2']
+                assert list(d1.keys()) == ['key1', 'key2']
             for i in range(20):
                 objectmodel.move_to_end(d1, 'key2', last=False)
-                assert d1.keys() == ['key2', 'key1']
+                assert list(d1.keys()) == ['key2', 'key1']
                 objectmodel.move_to_end(d1, 'key1', last=False)
-                assert d1.keys() == ['key1', 'key2']
+                assert list(d1.keys()) == ['key1', 'key2']
         func()
         self.interpret(func, [])
 

@@ -11,20 +11,20 @@ def debug_assert(boolresult, msg):
         assert boolresult
 
 def use_str():
-    mystr = b'abc'
+    mystr = 'abc'
     #debug_assert(rgc.can_move(mystr), "short string cannot move... why?")
     ptr = rffi.get_raw_address_of_string(mystr)
     ptr2 = rffi.get_raw_address_of_string(mystr)
     debug_assert(ptr == ptr2, "ptr != ptr2")
-    debug_assert(ptr[0] == b'a', "notnurseryadr[0] == b'a' is is %s" % ptr[0])
-    ptr[0] = b'x' # oh no no, in real programs nobody is allowed to modify that
-    debug_assert(mystr[0] == b'a', "mystr[0] != b'a'")
-    debug_assert(ptr[0] == b'x', "notnurseryadr[0] == b'x'")
+    debug_assert(ptr[0] == 'a', "notnurseryadr[0] == 'a' is is %s" % ptr[0])
+    ptr[0] = 'x' # oh no no, in real programs nobody is allowed to modify that
+    debug_assert(mystr[0] == 'a', "mystr[0] != 'a'")
+    debug_assert(ptr[0] == 'x', "notnurseryadr[0] == 'x'")
     gc.collect()
     nptr = rffi.get_raw_address_of_string(mystr)
     debug_assert(nptr == ptr, "second call to mystr must return the same ptr")
-    debug_assert(ptr[0] == b'x', "failure a")
-    debug_assert(nptr[0] == b'x', "failure b")
+    debug_assert(ptr[0] == 'x', "failure a")
+    debug_assert(nptr[0] == 'x', "failure b")
     mystr = None
 
 def long_str(lstr):
@@ -42,7 +42,7 @@ def main(argv=[]):
     except ValueError:
         return 42
     gc.collect()
-    mystr = b"12341234aa"*4096*10
+    mystr = "12341234aa"*4096*10
     #debug_assert(not rgc.can_move(mystr), "long string can move... why?")
     p1 = long_str(mystr)
     gc.collect()

@@ -81,5 +81,5 @@ bytearray_repr = ByteArrayRepr()
 def hlbytearray(ll_b):
     b = bytearray()
     for i in range(ll_b.length()):
-        b.append(ll_b.chars[i])
+        b.append(ord(ll_b.chars[i]))
     return b

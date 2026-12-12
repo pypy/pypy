@@ -119,6 +119,8 @@ class __extend__(pairtype(SomePtr, SomeInteger)):
             v = example[0]
         except IndexError:
             return None       # impossible value, e.g. FixedSizeArray(0)
+        if p.ll_ptrtype.TO.OF is lltype.UniChar:
+            return lltype_to_annotation(lltype.UniChar)
         return ll_to_annotation(v)
     getitem.can_only_throw = []
 
@@ -127,6 +129,9 @@ class __extend__(pairtype(SomePtr, SomeInteger)):
         example = p.ll_ptrtype._example()
         if example[0] is not None:  # ignore Void s_value
             v_lltype = annotation_to_lltype(s_value)
+            if p.ll_ptrtype.TO.OF is lltype.UniChar and v_lltype is not lltype.UniChar:
+                raise TypeError("%r items:\nexpect %r\n   got %r" % (
+                    p.ll_ptrtype.TO, lltype.UniChar, v_lltype))
             example[0] = v_lltype._defl()
     setitem.can_only_throw = []
 

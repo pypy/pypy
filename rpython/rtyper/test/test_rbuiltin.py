@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 from rpython.tool.twothree import unicode_type
 import math
 import os
@@ -219,7 +220,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert hello == "hello world"
         fd = os.open(tmpdir, os.O_WRONLY|os.O_CREAT, 777)
         os.close(fd)
-        py.test.raises(OSError, os.write, fd, "hello world")
+        py.test.raises(OSError, os.write, fd, twothree.str2bytes("hello world"))
 
     def test_os_write_single_char(self):
         skip_if_m1()
@@ -237,7 +238,7 @@ class TestRbuiltin(BaseRtypingTest):
 
     def test_os_read(self):
         tmpfile = str(udir.udir.join("os_read_test"))
-        f = file(tmpfile, 'w')
+        f = open(tmpfile, 'w')
         f.write('hello world')
         f.close()
         def fn():
@@ -249,7 +250,7 @@ class TestRbuiltin(BaseRtypingTest):
     def test_os_lseek(self):
         self._skip_llinterpreter("os.lseek")
         tmpfile = str(udir.udir.join("os_lseek_test"))
-        f = file(tmpfile, 'w')
+        f = open(tmpfile, 'w')
         f.write('0123456789')
         f.close()
         SEEK_SET = 0
@@ -407,6 +408,7 @@ class TestRbuiltin(BaseRtypingTest):
         res = self.interpret(f, [1])
         assert res is False
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_isinstance_unicode(self):
         def g():
             pass

@@ -592,7 +592,7 @@ class TestLL2Ctypes(object):
                 assert p.contents[i] == 0xDD
 
         def checkval(v, fmt):
-            res = struct.pack(fmt, v)
+            res = twothree.bytes2str(struct.pack(fmt, v))
             assert res == "\xDD" * len(res)
 
         checkval(uninitialized2ctypes(rffi.CHAR), 'B')
@@ -1074,7 +1074,7 @@ class TestLL2Ctypes(object):
         graph = a.translator.graphs[0]
         op = graph.startblock.operations[-1]
         assert op.opname == 'direct_call'
-        assert op.args[0].value._obj._callable == LLHelpers.ll_stritem.im_func
+        assert op.args[0].value._obj._callable == getattr(LLHelpers.ll_stritem, '__func__', LLHelpers.ll_stritem)
         assert op.args[1].value == LLHelpers
         assert op.args[3].value == -2
 

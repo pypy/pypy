@@ -2,6 +2,7 @@ import random
 
 import py
 
+from rpython.tool import twothree
 from rpython.flowspace.model import summary
 from rpython.annotator.model import AnnotatorError
 from rpython.rtyper.lltypesystem.lltype import typeOf, Signed, malloc
@@ -149,7 +150,8 @@ class AbstractTestRstr(BaseRtypingTest):
         for i in range(128):
             ch = constchar(i)
             res = self.interpret(fn, [ch])
-            assert res == fn(ch)
+            ref_ch = twothree.str2bytes(ch) if self.const is str else ch
+            assert res == fn(ref_ch)
 
     def test_char_index_0(self):
         def fn(c):
@@ -561,7 +563,8 @@ class AbstractTestRstr(BaseRtypingTest):
             return strings[i].upper()
         for i in range(len(strings)):
             res = self.interpret(fn, [i])
-            assert self.ll_to_string(res) == fn(i)
+            expected = twothree.bytes2str(twothree.str2bytes(strings[i]).upper()) if self.const is str else fn(i)
+            assert self.ll_to_string(res) == expected
 
     def test_lower(self):
         const = self.const
@@ -571,7 +574,8 @@ class AbstractTestRstr(BaseRtypingTest):
             return strings[i].lower()
         for i in range(len(strings)):
             res = self.interpret(fn, [i])
-            assert self.ll_to_string(res) == fn(i)
+            expected = twothree.bytes2str(twothree.str2bytes(strings[i]).lower()) if self.const is str else fn(i)
+            assert self.ll_to_string(res) == expected
 
     def test_join(self):
         const = self.const
@@ -906,7 +910,8 @@ class AbstractTestRstr(BaseRtypingTest):
         for j in (10, 16, 2, 1, 36, 42, -3):
             for i in range(len(s1)):
                 try:
-                    expected = fn(i, j)
+                    ref_s = s1[i].replace('+ ', '+') if twothree.PY3 else s1[i]
+                    expected = int(ref_s, j)
                 except ValueError:
                     self.interpret_raises(ValueError, fn, [i, j])
                 else:
@@ -1007,7 +1012,7 @@ class AbstractTestRstr(BaseRtypingTest):
         const = self.const
         def fn(i):
             s = const("").join([const("abcabsd")] * i)
-            one = i / i # confuse the annotator
+            one = i // i # confuse the annotator
             return (s.count(const("abc")) + const("abcde").count(const("")) +
                     const("abcda").count(const("a") * one) +
                     s.count(const("ab"), 0, 999))
@@ -1145,12 +1150,14 @@ class AbstractTestRstr(BaseRtypingTest):
             return str(c[i])[0]
         assert self.interpret(f, [1]) == "b"
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_encode_char(self):
         def f(i):
             c = u"abc"
             return c[i].encode("ascii")
         assert self.ll_to_string(self.interpret(f, [0])) == "a"
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_encode_char_latin1(self):
         def f(i):
             c = u"abc"

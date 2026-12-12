@@ -872,7 +872,7 @@ def lltype2ctypes(llobj, normalize=True):
                     return ctypes_return_value(llres)
 
                 def ctypes_return_value(llres):
-                    assert lltype.typeOf(llres) == T.TO.RESULT
+                    assert lltype._same_type_for_val(T.TO.RESULT, lltype.typeOf(llres))
                     if T.TO.RESULT is lltype.Void:
                         return None
                     res = lltype2ctypes(llres)
@@ -898,7 +898,7 @@ def lltype2ctypes(llobj, normalize=True):
                         if hasattr(_callable, '_llhelper_error_value_'):
                             # see rlib.objectmodel.llhelper_error_value
                             llres = _callable._llhelper_error_value_
-                            assert lltype.typeOf(llres) == T.TO.RESULT
+                            assert lltype._same_type_for_val(T.TO.RESULT, lltype.typeOf(llres))
                             return ctypes_return_value(llres)
                         else:
                             raise
@@ -1119,7 +1119,7 @@ def ctypes2lltype(T, cobj, force_real_ctypes_function=False):
             else:
                 llobj = inttype(cobj)
 
-        assert lltype.typeOf(llobj) == T
+        assert lltype._same_type_for_val(T, lltype.typeOf(llobj))
         return llobj
 
 def uninitialized2ctypes(T):

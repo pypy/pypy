@@ -100,7 +100,7 @@ class TestRint(BaseRtypingTest):
 
         res = self.interpret(dummy, [-sys.maxsize-1])
         res = self.ll_to_string(res)
-        assert res == '-' + oct(sys.maxsize+1).replace('L', '').replace('l', '')
+        assert res == '-' + oct(sys.maxsize+1).replace('L', '').replace('l', '').replace('o', '')
 
     def test_bin_of_int(self):
         from rpython.rtyper.lltypesystem.ll_str import ll_int2bin

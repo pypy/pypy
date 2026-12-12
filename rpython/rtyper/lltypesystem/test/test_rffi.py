@@ -1,4 +1,5 @@
 
+from rpython.tool import twothree
 from rpython.tool.twothree import unicode_type
 import py
 import sys
@@ -92,6 +93,7 @@ class BaseTestRffi:
         xf = self.compile(f, [], backendopt=False)
         assert xf() == 3
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_unicode(self):
         eci = ExternalCompilationInfo(includes=['string.h', 'wchar.h'])
         z = llexternal('wcslen', [CWCHARP], Signed, compilation_info=eci)
@@ -646,7 +648,7 @@ class BaseTestRffi:
         wchar[0] = u'\u1234'
         wchar[1] = u'\x80'
         wchar[2] = u'a'
-        assert wcharpsize2utf8(wchar, 3).decode("utf8") == u'\u1234\x80a'
+        assert twothree.str2bytes(wcharpsize2utf8(wchar, 3)).decode("utf8") == u'\u1234\x80a'
         lltype.free(wchar, flavor='raw')
 
 class TestRffiInternals:
@@ -941,7 +943,7 @@ def test_enforced_args():
     mixann.getgraph(f2, [], s_None)
     mixann.finish()
 
-@py.test.mark.skipif(PYPY_HOST, reason="ll2ctypes cannot do this cast on PyPy2")
+@py.test.mark.skipif(PYPY_HOST or twothree.PY3, reason="ll2ctypes cannot do this cast on PyPy2 or Python 3")
 def test_force_cast_unichar():
     x = cast(lltype.UniChar, -1)
     assert isinstance(x, unicode_type)

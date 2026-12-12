@@ -132,7 +132,7 @@ class LowLevelType(object):
         object.__setattr__(self, attr, nvalue)
 
     def _enforce(self, value):
-        if typeOf(value) != self:
+        if not _same_type_for_val(self, typeOf(value)):
             raise TypeError
         return value
 
@@ -247,8 +247,7 @@ class Typedef(LowLevelType):
     def __eq__(self, other):
         return other == self.OF
 
-    def __hash__(self):
-        return hash(self.OF)
+    __hash__ = LowLevelType.__hash__
 
     def __getattr__(self, name):
         return self.OF.get(name)
@@ -892,10 +891,10 @@ def cast_primitive(TGT, value):
 @analyzer_for(cast_primitive)
 def ann_cast_primitive(T, s_v):
     from rpython.rtyper.llannotation import (
-        annotation_to_lltype, ll_to_annotation)
+        annotation_to_lltype, lltype_to_annotation)
     assert T.is_constant()
-    return ll_to_annotation(cast_primitive(T.const,
-                                           annotation_to_lltype(s_v)._defl()))
+    cast_primitive(T.const, annotation_to_lltype(s_v)._defl())
+    return lltype_to_annotation(T.const)
 
 
 def _cast_whatever(TGT, value):
@@ -1278,7 +1277,7 @@ class _abstract_ptr(object):
             if field_name in self._T._flds:
                 T1 = self._T._flds[field_name]
                 T2 = typeOf(val)
-                if T1 == T2:
+                if _same_type_for_val(T1, T2):
                     setattr(self._obj, field_name, val)
                 else:
                     raise TypeError(
@@ -1306,7 +1305,7 @@ class _abstract_ptr(object):
                 raise TypeError("cannot directly assign to container array "
                                 "items")
             T2 = typeOf(val)
-            if T2 != T1:
+            if not _same_type_for_val(T1, T2):
                 from rpython.rtyper.lltypesystem import rffi
                 if T1 is rffi.VOIDP and isinstance(T2, Ptr):
                     # Any pointer is convertible to void*
@@ -1357,7 +1356,7 @@ class _abstract_ptr(object):
                 raise TypeError("calling %r with wrong argument number: %r" %
                                 (self._T, args))
             for i, a, ARG in zip(range(len(self._T.ARGS)), args, self._T.ARGS):
-                if typeOf(a) != ARG:
+                if not _same_type_for_val(ARG, typeOf(a)):
                     # ARG could be Void
                     if ARG == Void:
                         try:
@@ -1542,6 +1541,10 @@ class SomePtr(SomeObject):
             v = example._lookup_adtmeth(s_attr.const)
         except AttributeError:
             v = getattr(example, s_attr.const)
+            if (isinstance(self.ll_ptrtype.TO, Struct) and
+                    self.ll_ptrtype.TO._flds.get(s_attr.const) is UniChar):
+                from rpython.rtyper.llannotation import lltype_to_annotation
+                return lltype_to_annotation(UniChar)
             return ll_to_annotation(v)
         else:
             if isinstance(v, MethodType):
@@ -1578,6 +1581,9 @@ class SomePtr(SomeObject):
         llargs = [annotation_to_lltype(s_arg, info)._defl()
                   for s_arg in args_s]
         v = self.ll_ptrtype._example()(*llargs)
+        if self.ll_ptrtype.TO.RESULT is UniChar:
+            from rpython.rtyper.llannotation import lltype_to_annotation
+            return lltype_to_annotation(UniChar)
         return ll_to_annotation(v)
 
     def bool(self):
@@ -1944,7 +1950,7 @@ class _array(_parentable):
         return v
 
     def setitem(self, index, value):
-        assert typeOf(value) == self._TYPE.OF
+        assert _same_type_for_val(self._TYPE.OF, typeOf(value))
         try:
             self.items[index] = value
         except IndexError:
@@ -2445,6 +2451,10 @@ def ann_identityhash(s_obj):
     assert isinstance(s_obj, SomePtr)
     return SomeInteger()
 
+
+def _same_type_for_val(T_expected, T_actual):
+    return (T_expected == T_actual or
+            (twothree.PY3 and T_expected == UniChar and T_actual is Char))
 
 def isCompatibleType(TYPE1, TYPE2):
     return TYPE1._is_compatible(TYPE2)

@@ -1,3 +1,4 @@
+from rpython.tool import twothree
 from rpython.tool.twothree import unicode_type
 import sys
 import re
@@ -493,6 +494,7 @@ class TestRlist(BaseRtypingTest):
         res = self.interpret(dummyfn, [71234])
         assert res == ord('7')
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_bltn_list_from_unicode(self):
         def dummyfn(n):
             l1 = list(unicode_type(str(n)))
@@ -508,6 +510,7 @@ class TestRlist(BaseRtypingTest):
         res = self.interpret(dummyfn, [71234])
         assert res == ord('7')
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_bltn_list_from_unicode_resize(self):
         def dummyfn(n):
             l1 = list(unicode_type(str(n)))

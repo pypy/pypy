@@ -8,6 +8,9 @@ from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.rtyper.test.test_rstr import AbstractTestRstr
 import py
 
+pytestmark = py.test.mark.skipif(
+    twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
+
 # ====> test_rstr.py
 
 class TestRUnicode(AbstractTestRstr, BaseRtypingTest):

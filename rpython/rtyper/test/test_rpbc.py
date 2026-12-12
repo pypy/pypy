@@ -575,13 +575,15 @@ class TestRPBC(BaseRtypingTest):
     def test_call_classes_or_None(self):
         class A: pass
         class B(A): pass
-        def f(i):
+        def get_cls(i):
             if i == -1:
-                cls = None
+                return None
             elif i == 1:
-                cls = B
+                return B
             else:
-                cls = A
+                return A
+        def f(i):
+            cls = get_cls(i)
             return cls()
         res = self.interpret(f, [0])
         assert self.class_name(res) == 'A'
@@ -2005,7 +2007,7 @@ def test_hlinvoke_method_hltype():
 
     Impl_def = a.bookkeeper.getdesc(Impl).getuniqueclassdef()
     Impl_f_desc = a.bookkeeper.getmethoddesc(
-        a.bookkeeper.getdesc(Impl.f.im_func),
+        a.bookkeeper.getdesc(getattr(Impl.f, '__func__', Impl.f)),
         Impl_def,
         Impl_def,
         'f')
@@ -2120,7 +2122,7 @@ class TestSmallFuncSets(TestRPBC):
         assert self.interpret(f, [1]) == 42
         assert self.interpret(f, [2]) == 63
         e = py.test.raises(ValueError, self.interpret, f, [3])
-        assert str(e.value).startswith(r"exit case '\xff' not found")
+        assert str(e.value).startswith("exit case %r not found" % '\xff')
 
     @py.test.mark.parametrize('limit', [3, 5])
     def test_conversion_table(self, limit):

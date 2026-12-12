@@ -1,4 +1,5 @@
 import struct
+from rpython.tool import twothree
 from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.rtyper.lltypesystem import lltype, llmemory, rffi
 from rpython.rtyper.lltypesystem.lloperation import llop
@@ -36,7 +37,7 @@ def newlist_and_gc_store(TYPE, value):
 class BaseLLOpTest(object):
     
     def test_gc_load_indexed(self):
-        buf = struct.pack('dfi', 123.456, 123.456, 0x12345678)
+        buf = twothree.bytes2str(struct.pack('dfi', 123.456, 123.456, 0x12345678))
         val = self.gc_load_from_string(rffi.DOUBLE, buf, 0)
         assert val == 123.456
         #
@@ -47,15 +48,15 @@ class BaseLLOpTest(object):
         assert val == 0x12345678
 
     def test_gc_store_indexed_int(self):
-        expected = struct.pack('i', 0x12345678)
+        expected = twothree.bytes2str(struct.pack('i', 0x12345678))
         self.newlist_and_gc_store(rffi.INT, 0x12345678, expected)
 
     def test_gc_store_indexed_double(self):
-        expected = struct.pack('d', 123.456)
+        expected = twothree.bytes2str(struct.pack('d', 123.456))
         self.newlist_and_gc_store(rffi.DOUBLE, 123.456, expected)
 
     def test_gc_store_indexed_float(self):
-        expected = struct.pack('f', 123.456)
+        expected = twothree.bytes2str(struct.pack('f', 123.456))
         self.newlist_and_gc_store(rffi.FLOAT, 123.456, expected)
 
 

@@ -8,7 +8,7 @@ class TestRrange(BaseRtypingTest):
 
     def test_rlist_range(self):
         def test1(start, stop, step, varstep):
-            expected = range(start, stop, step)
+            expected = list(range(start, stop, step))
             length = len(expected)
             if varstep:
                 l = rrange.ll_newrangest(start, stop, step)
@@ -108,7 +108,7 @@ class TestRrange(BaseRtypingTest):
             return r[0]
         start, stop = 10, 17
         res = self.interpret(dummyfn, [start, stop])
-        assert res == dummyfn(start, stop)
+        assert res == stop - 1
 
     def check_failed(self, func, *args):
         try:

@@ -59,7 +59,7 @@ class TestByteArray(BaseRtypingTest):
             return str(b)
 
         ll_res = self.interpret(f, [12345])
-        assert hlstr(ll_res) == f(12345) == "73"
+        assert hlstr(ll_res) == "73"
 
     def test_bytearray_not_constant(self):
         for constant in ['f', 'foo']:
@@ -73,4 +73,4 @@ class TestByteArray(BaseRtypingTest):
                     i += 1
                 return total
             ll_res = self.interpret(f, [5])
-            assert ll_res == f(5)
+            assert ll_res == (ord(constant[0]) + 1) * 5

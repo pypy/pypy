@@ -215,10 +215,12 @@ class TupleRepr(Repr):
         if variant is not None:
             raise TyperError("unsupported %r iterator over a tuple" %
                              (variant,))
+        if len(self.items_r) == 0:
+            return EmptyTupleIteratorRepr(self)
         if len(self.items_r) == 1:
             # subclasses are supposed to set the IteratorRepr attribute
             return self.IteratorRepr(self)
-        raise TyperError("can only iterate over tuples of length 1 for now")
+        return FixedLengthTupleIteratorRepr(self)
 
     def instantiate(self):
         if len(self.items_r) == 0:
@@ -294,11 +296,30 @@ class __extend__(pairtype(TupleRepr, Repr)):
     def rtype_contains(args, hop):
         r_tup, r_item = args
         s_tup = hop.args_s[0]
-        if not s_tup.is_constant():
-            raise TyperError("contains() on non-const tuple")
-        t = s_tup.const
         s_item = hop.args_s[1]
         r_item = hop.args_r[1]
+        if not s_tup.is_constant():
+            v_tup, v_arg = hop.inputargs(r_tup, r_item)
+            v_result = None
+            for i, (s_elem, r_elem) in enumerate(zip(s_tup.items, r_tup.items_r)):
+                try:
+                    s_common = annmodel.unionof(s_elem, s_item)
+                except annmodel.UnionError:
+                    continue
+                r_common = hop.rtyper.getrepr(s_common)
+                v_elem = r_tup.getitem(hop.llops, v_tup, i)
+                v_e = hop.llops.convertvar(v_elem, r_elem, r_common)
+                v_a = hop.llops.convertvar(v_arg, r_item, r_common)
+                ll_eq = r_common.get_ll_eq_function() or _ll_equal
+                v_equal = hop.gendirectcall(ll_eq, v_e, v_a)
+                if v_result is None:
+                    v_result = v_equal
+                else:
+                    v_result = hop.genop("int_or", [v_result, v_equal],
+                                         resulttype=Bool)
+            hop.exception_cannot_occur()
+            return v_result or hop.inputconst(Bool, False)
+        t = s_tup.const
         v_arg = hop.inputarg(r_item, arg=1)
         ll_eq = r_item.get_ll_eq_function() or _ll_equal
         v_result = None
@@ -401,7 +422,66 @@ class Length1TupleIteratorRepr(AbstractTupleIteratorRepr):
         self.ll_tupleiter = ll_tupleiter
         self.ll_tuplenext = ll_tuplenext
 
+class EmptyTupleIteratorRepr(IteratorRepr):
+    lowleveltype = Void
+
+    def __init__(self, r_tuple):
+        self.r_tuple = r_tuple
+
+    def newiter(self, hop):
+        hop.inputargs(self.r_tuple)
+        return hop.inputconst(Void, None)
+
+    def rtype_next(self, hop):
+        hop.inputargs(self)
+        hop.has_implicit_exception(StopIteration)
+        hop.exception_is_here()
+        hop.gendirectcall(ll_emptytuplenext)
+        return hop.inputconst(hop.r_result, hop.r_result.lowleveltype._defl())
+
+class FixedLengthTupleIteratorRepr(IteratorRepr):
+
+    def __init__(self, r_tuple):
+        self.r_tuple = r_tuple
+        self.lowleveltype = Ptr(GcStruct('tupleNiter',
+                                         ('tuple', r_tuple.lowleveltype),
+                                         ('index', Signed)))
+
+    def newiter(self, hop):
+        v_tuple, = hop.inputargs(self.r_tuple)
+        citerptr = hop.inputconst(Void, self.lowleveltype)
+        return hop.gendirectcall(ll_tupleNiter, citerptr, v_tuple)
+
+    def rtype_next(self, hop):
+        from rpython.rlib.unroll import unrolling_iterable
+        v_iter, = hop.inputargs(self)
+        hop.has_implicit_exception(StopIteration)
+        hop.exception_is_here()
+        fieldnames = self.r_tuple.fieldnames
+        r_res = hop.r_result
+        if all(r.lowleveltype == r_res.lowleveltype for r in self.r_tuple.items_r):
+            unrolling_fields = unrolling_iterable(enumerate(fieldnames))
+            def ll_tupleNnext(iter):
+                i = iter.index
+                iter.index = i + 1
+                t = iter.tuple
+                for idx, name in unrolling_fields:
+                    if i == idx:
+                        return getattr(t, name)
+                raise StopIteration
+            return hop.gendirectcall(ll_tupleNnext, v_iter)
+        raise TyperError("cannot iterate over heterogeneous tuple %r" % (self.r_tuple,))
+
 TupleRepr.IteratorRepr = Length1TupleIteratorRepr
+
+def ll_emptytuplenext():
+    raise StopIteration
+
+def ll_tupleNiter(ITERPTR, tuple):
+    iter = malloc(ITERPTR.TO)
+    iter.tuple = tuple
+    iter.index = 0
+    return iter
 
 def ll_tupleiter(ITERPTR, tuple):
     iter = malloc(ITERPTR.TO)

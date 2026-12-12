@@ -236,9 +236,8 @@ class TestVirtualizable(BaseRtypingTest):
 
         t, typer, graph = self.gengraph(f, [int])
         desc = typer.annotator.bookkeeper.getdesc(g)
-        g_graphs = desc._cache.items()
+        g_graphs = sorted(desc._cache.items(), key=lambda kv: (kv[0] is not None, kv[0]))
         assert len(g_graphs) == 2
-        g_graphs.sort()
         assert g_graphs[0][0] is None
 
         assert get_force_virtualizable_flags(g_graphs[0][1]) == [{}]
@@ -273,9 +272,8 @@ class TestVirtualizable(BaseRtypingTest):
 
         t, typer, graph = self.gengraph(f, [int])
         desc = typer.annotator.bookkeeper.getdesc(g)
-        g_graphs = desc._cache.items()
+        g_graphs = sorted(desc._cache.items(), key=lambda kv: (kv[0] is not None, kv[0]))
         assert len(g_graphs) == 2
-        g_graphs.sort()
         assert g_graphs[0][0] is None
         assert summary(g_graphs[0][1]) == {self.SETFIELD: 1}
         assert summary(g_graphs[1][1]) == {self.SETFIELD: 1}
@@ -307,7 +305,7 @@ class TestVirtualizable(BaseRtypingTest):
             return a.meth1(100)
 
         t, typer, graph = self.gengraph(f, [int])
-        g_graph = t._graphof(A.g.im_func)
+        g_graph = t._graphof(getattr(A.g, '__func__', A.g))
 
         self.replace_force_virtualizable(typer, [g_graph])
 
@@ -339,9 +337,8 @@ class TestVirtualizable(BaseRtypingTest):
         t, typer, graph = self.gengraph(f, [])
 
         desc = typer.annotator.bookkeeper.getdesc(g)
-        g_graphs = desc._cache.items()
+        g_graphs = sorted(desc._cache.items(), key=lambda kv: (kv[0] is not None, kv[0]))
         assert len(g_graphs) == 2
-        g_graphs.sort()
 
         assert g_graphs[0][0] is None # default
         g_graph = g_graphs[0][1]
