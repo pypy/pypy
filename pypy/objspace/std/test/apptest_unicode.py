@@ -1352,3 +1352,46 @@ def test_str_of_subclass_does_not_call_len():
     s = str(S('abcdef'))
     assert type(s) is str
     assert s == 'abcdef'
+
+def test_join_list_non_ascii():
+    # joining a list (not a tuple or iterator) of non-ascii strings
+    lst = ["\u4e2d\u6587", "abc", "\U0001f600", ""]
+    assert ",".join(lst) == "\u4e2d\u6587,abc,\U0001f600,"
+    assert "".join(lst) == "\u4e2d\u6587abc\U0001f600"
+    assert "\u1234".join(lst) == "\u4e2d\u6587\u1234abc\u1234\U0001f600\u1234"
+    assert ",".join(lst) == ",".join(tuple(lst)) == ",".join(iter(lst))
+    assert len("\u1234".join(lst)) == 9
+    assert "\u1234".join(["\u4e2d"]) == "\u4e2d"
+    assert "\u1234".join([]) == ""
+    with raises(TypeError) as e:
+        "\u1234".join(["\u4e2d", 2])
+    assert "sequence item 1" in str(e.value)
+    with raises(TypeError):
+        "\u1234".join(["\u4e2d", b"x"])
+
+    class L(list):
+        def __iter__(self):
+            return iter(["x", "\u4e2d"])
+    assert "-".join(L(["\u6587", "y"])) == "x-\u4e2d"
+
+def test_join_list_joins_only_once():
+    # the list path used to drop its result and join again through the
+    # generic iterable path.  The second join is only visible through the
+    # length hint it asks the list for (CPython never calls __len__ here).
+    calls = []
+    class L(list):
+        def __len__(self):
+            calls.append(self)
+            return list.__len__(self)
+    class S(str):
+        pass
+    mixed = L(["a", "b", None])     # ascii strings, but not an ascii-only list
+    list.pop(mixed)
+    for lst, expected in [
+            (L(["\u4e2d", "y"]), "\u4e2d-y"),
+            (L(["\u4e2d"]), "\u4e2d"),
+            (L([S("a"), "y"]), "a-y"),
+            (mixed, "a-b"),
+        ]:
+        assert "-".join(lst) == expected
+        assert calls == []
