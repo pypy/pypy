@@ -1085,13 +1085,16 @@ def ctypes2lltype(T, cobj, force_real_ctypes_function=False):
             try:
                 llobj = twothree.unichr(cobj)
             except (ValueError, OverflowError):
+                utype = 'w' if twothree.PY3 and sys.version_info >= (3, 13) else 'u'
                 for tc in 'HIL':
-                    if array(tc).itemsize == array('u').itemsize:
+                    if array(tc).itemsize == array(utype).itemsize:
                         import struct
                         cobj &= 256 ** struct.calcsize(tc) - 1
                         # CPython2 allows this
                         # PyPy2 will create the array but not allow indexing it
-                        llobj = array('u', array(tc, (cobj,)).tostring())[0]
+                        raw = array(tc, (cobj,))
+                        raw_bytes = raw.tobytes() if twothree.PY3 else raw.tostring()
+                        llobj = array(utype, raw_bytes)[0]
                         break
                 else:
                     raise

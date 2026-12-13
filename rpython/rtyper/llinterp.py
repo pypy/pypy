@@ -5,6 +5,7 @@ import os
 import sys
 import traceback
 
+from rpython.tool import twothree
 from rpython.tool.twothree import reraise, int_types, builtins
 
 import py
@@ -1115,6 +1116,14 @@ class LLFrame(object):
         checkadr(addr)
         ARGTYPE = lltype.typeOf(value)
         if isinstance(offset, int):
+            if twothree.PY3 and ARGTYPE is lltype.Char:
+                if self.curr_block is not None:
+                    op = self.curr_block.operations[self.curr_operation_index]
+                    if (op.opname in ('raw_store', 'bare_raw_store') and
+                            op.args[2].concretetype is lltype.UniChar):
+                        ARGTYPE = lltype.UniChar
+                elif ord(value) > 0xff:
+                    ARGTYPE = lltype.UniChar
             from rpython.rtyper.lltypesystem import rffi
             ll_p = rffi.cast(rffi.CCHARP, addr)
             ll_p = rffi.cast(rffi.CArrayPtr(ARGTYPE),

@@ -608,3 +608,26 @@ def test_userdefined_exception():
 
     e = py.test.raises(UnknownException, interpret, f, [])
     assert e.value.args[0] is FooError
+
+def test_raw_storage_unichar():
+    from rpython.rlib.rawstorage import (
+        alloc_raw_storage, free_raw_storage,
+        raw_storage_setitem, raw_storage_getitem,
+    )
+    from rpython.rtyper.lltypesystem import rffi
+    from rpython.tool import twothree
+
+    def f(code):
+        size = rffi.sizeof(lltype.UniChar)
+        buf = alloc_raw_storage(2 * size)
+        raw_storage_setitem(buf, 0, lltype.cast_primitive(lltype.UniChar, code))
+        res = raw_storage_getitem(lltype.UniChar, buf, 0)
+        raw_storage_setitem(buf, size, lltype.cast_primitive(lltype.UniChar, 0x1234))
+        raw_storage_setitem(buf, size, lltype.cast_primitive(lltype.UniChar, code))
+        overwritten = raw_storage_getitem(lltype.UniChar, buf, size)
+        free_raw_storage(buf)
+        assert overwritten == res
+        return res
+
+    assert interpret(f, [65]) == twothree.unichr(65)
+    assert interpret(f, [0x1234]) == twothree.unichr(0x1234)
