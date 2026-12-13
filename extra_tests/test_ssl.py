@@ -1,6 +1,7 @@
 import pytest
 import _ssl
 import ssl
+import socket
 import os
 import hashlib
 
@@ -95,3 +96,40 @@ def test_hashlib_update_bytearray_then_resize(name):
     h = hashlib.new(name, data)
     del data[3:]
     assert h.hexdigest() == expected
+
+
+def _socket_pair():
+    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.load_cert_chain(os.path.join(CERTDIR, 'keycert.pem'))
+    client_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    client_ctx.check_hostname = False
+    client_ctx.verify_mode = ssl.CERT_NONE
+    c, s = socket.socketpair()
+    c.setblocking(False)
+    s.setblocking(False)
+    client = client_ctx.wrap_socket(c, do_handshake_on_connect=False)
+    server = server_ctx.wrap_socket(s, server_side=True,
+                                    do_handshake_on_connect=False)
+    for _ in range(10):
+        for obj in (client, server):
+            try:
+                obj.do_handshake()
+            except ssl.SSLWantReadError:
+                pass
+    return client, server
+
+
+def test_eof_on_one_socket_does_not_affect_another():
+    # gh-5131: after an unexpected EOF on one connection, a non-blocking
+    # read on another connection in the same thread also reported EOF
+    client1, server1 = _socket_pair()
+    client2, server2 = _socket_pair()
+    with client1, client2, server2:
+        server2.send(b"first")
+        assert client2.recv(10) == b"first"
+        server1.close()     # no close_notify
+        assert client1.recv(10) == b""
+        with pytest.raises(ssl.SSLWantReadError):
+            client2.recv(10)
+        server2.send(b"hello")
+        assert client2.recv(10) == b"hello"

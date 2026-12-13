@@ -85,6 +85,14 @@ for mnemo, number in _lib_codes:
 
 # the PySSL_SetError equivalent
 def pyssl_error(obj, ret):
+    try:
+        return _pyssl_error(obj, ret)
+    finally:
+        # the error queue is per thread: what is left in it is taken as the
+        # error of the next failing call, on any connection
+        lib.ERR_clear_error()
+
+def _pyssl_error(obj, ret):
     errstr = ""
     errval = 0
     errtype = SSLError
