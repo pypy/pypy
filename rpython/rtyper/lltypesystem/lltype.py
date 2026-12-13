@@ -95,11 +95,22 @@ def safe_equal(x, y, TLS=TLS):
         del seeing[seeingkey]
 
 
+def _hash_value(v):
+    # CPython 3.14 caches ob_hash on tuple objects.  When hashing inside
+    # LowLevelType.__hash__ with nested_hash_level > 0, calling hash(t) on a
+    # stored tuple (such as FuncType.ARGS) would permanently poison t's cached
+    # hash with truncated (0) element hashes.  Re-hash tuple elements into a
+    # fresh tuple of ints so the stored tuple's cached hash is never touched.
+    if type(v) is tuple:
+        return hash(tuple(_hash_value(x) for x in v))
+    return hash(v)
+
+
 class frozendict(dict):
 
     def __hash__(self):
-        items = sorted(self.items())
-        return hash(tuple(items))
+        return hash(tuple((_hash_value(k), _hash_value(v))
+                          for k, v in sorted(self.items())))
 
 
 class LowLevelType(object):
@@ -157,7 +168,8 @@ class LowLevelType(object):
         items = sorted(self.__dict__.items())
         TLS.nested_hash_level = hash_level + 1
         try:
-            result = hash((self.__class__,) + tuple(items))
+            result = hash((self.__class__,) +
+                          tuple((k, _hash_value(v)) for k, v in items))
         finally:
             TLS.nested_hash_level = hash_level
         if hash_level == 0:

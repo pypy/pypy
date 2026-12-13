@@ -386,7 +386,7 @@ class AbstractStringRepr(Repr):
         return hop.gendirectcall(self.ll.ll_int, v_str, v_base)
 
     def rtype_unicode(self, hop):
-        if hop.args_s[0].is_constant():
+        if hop.args_s[0].is_constant() and hop.s_result.is_constant():
             # convertion errors occur during annotation, so cannot any more:
             hop.exception_cannot_occur()
             return hop.inputconst(hop.r_result, hop.s_result.const)

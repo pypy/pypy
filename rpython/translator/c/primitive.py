@@ -13,7 +13,7 @@ from rpython.rtyper.lltypesystem.lltype import (Signed, SignedLongLong, Unsigned
 from rpython.rtyper.lltypesystem.llarena import RoundedUpForAllocation
 from rpython.rtyper.tool.rffi_platform import memory_alignment
 from rpython.translator.c.support import cdecl, barebonearray
-from rpython.tool.twothree import unicode_type
+from rpython.tool.twothree import PY2, unicode_type
 
 
 SUPPORT_INT128 = hasattr(rffi, '__INT128_T')
@@ -163,7 +163,7 @@ def name_void(value, db):
     return '/* nothing */'
 
 def name_unichar(value, db):
-    assert type(value) is unicode_type and len(value) == 1
+    assert type(value) is (unicode_type if PY2 else str) and len(value) == 1
     return '((wchar_t)%d)' % ord(value)
 
 def name_address(value, db):

@@ -631,6 +631,15 @@ class GetAttr(SingleDispatchMixin, HLOperation):
     def constfold(self):
         from rpython.flowspace.flowcontext import FlowingError
         if len(self.args) == 3:
+            w_obj, w_name, w_default = self.args
+            if (w_obj.foldable() and w_name.foldable() and w_default.foldable()
+                    and not (w_obj in NOT_REALLY_CONST and
+                             w_name not in NOT_REALLY_CONST[w_obj])):
+                result = getattr(w_obj.value, w_name.value, w_default.value)
+                try:
+                    return const(result)
+                except WrapException:
+                    pass
             raise FlowingError(
                 "getattr() with three arguments not supported: %s" % (self,))
         w_obj, w_name = self.args

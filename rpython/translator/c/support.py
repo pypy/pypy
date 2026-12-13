@@ -67,7 +67,9 @@ def llvalue_from_constant(c):
         # check.  Something else will blow up instead, probably
         # very confusingly.
         if not is_pointer_to_forward_ref(ACTUAL_TYPE):
-            assert ACTUAL_TYPE == T
+            assert lltype._same_type_for_val(T, ACTUAL_TYPE), (
+                "constant %r has concretetype %r, actual type %r" % (
+                    c, T, ACTUAL_TYPE))
         return c.value
 
 

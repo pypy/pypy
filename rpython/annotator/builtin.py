@@ -125,7 +125,10 @@ def builtin_chr(s_int):
 def builtin_unichr(s_int):
     return constpropagate(twothree.unichr, [s_int], SomeUnicodeCodePoint())
 
+@analyzer_for(unicode_type)
 def builtin_unicode(s_unicode):
+    if not twothree.PY2:
+        return SomeUnicodeString()
     return constpropagate(unicode_type, [s_unicode], SomeUnicodeString())
 
 def builtin_bytearray(s_str):

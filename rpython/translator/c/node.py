@@ -1,14 +1,14 @@
 import math
 from rpython.rtyper.lltypesystem.lltype import (Struct, Array, FixedSizeArray,
     FuncType, typeOf, GcStruct, GcArray, RttiStruct, ContainerType, parentlink,
-    Void, OpaqueType, Float, RuntimeTypeInfo, getRuntimeTypeInfo, Char,
+    Void, OpaqueType, Float, RuntimeTypeInfo, getRuntimeTypeInfo, Char, UniChar,
     _subarray)
 from rpython.rtyper.lltypesystem import llmemory, llgroup
 from rpython.translator.c.funcgen import make_funcgen
 from rpython.translator.c.support import USESLOTS # set to False if necessary while refactoring
 from rpython.translator.c.support import cdecl, forward_cdecl, somelettersfrom
 from rpython.translator.c.support import c_char_array_constant, barebonearray
-from rpython.translator.c.primitive import PrimitiveType, name_signed
+from rpython.translator.c.primitive import PrimitiveType, name_signed, name_unichar
 from rpython.rlib import exports, objectmodel
 from rpython.rlib.rfloat import isfinite
 
@@ -631,8 +631,9 @@ class StructNode(ContainerNode):
             if name in padding_drop:
                 continue
             c_expr = defnode.access_expr(self.name, name)
-            lines = generic_initializationexpr(self.db, value, c_expr,
-                                               decoration + name)
+            lines = generic_initializationexpr(
+                self.db, value, c_expr, decoration + name,
+                expected_type=T._flds.get(name))
             for line in lines:
                 yield '\t' + line
             if not lines[0].startswith('/*'):
@@ -709,7 +710,8 @@ class ArrayNode(ContainerNode):
                     basename = basename[:-2] + '.a'
                 lines = generic_initializationexpr(self.db, value,
                                                 '%s.items[%d]' % (basename, j),
-                                                '%s%d' % (decoration, j))
+                                                '%s%d' % (decoration, j),
+                                                expected_type=T.OF)
                 for line in lines:
                     yield '\t' + line
             if not barebone:
@@ -749,12 +751,14 @@ class FixedSizeArrayNode(ContainerNode):
             value = getattr(self.obj, name)
             lines = generic_initializationexpr(self.db, value,
                                                '%s[%d]' % (self.name, j),
-                                               '%s%d' % (decoration, j))
+                                               '%s%d' % (decoration, j),
+                                               expected_type=T.OF)
             for line in lines:
                 yield '\t' + line
         yield '}'
 
-def generic_initializationexpr(db, value, access_expr, decoration):
+def generic_initializationexpr(db, value, access_expr, decoration,
+                               expected_type=None):
     if isinstance(typeOf(value), ContainerType):
         node = db.getcontainernode(value)
         lines = list(node.initializationexpr(decoration+'.'))
@@ -769,6 +773,8 @@ def generic_initializationexpr(db, value, access_expr, decoration):
             else:
                 name = 'NaN'
             expr = '0.0 /* patched later with %s */' % (name,)
+        elif expected_type is UniChar:
+            expr = name_unichar(value, db)
         else:
             expr = db.get(value)
             if typeOf(value) is Void:

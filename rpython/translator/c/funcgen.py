@@ -3,6 +3,7 @@ from rpython.translator.c.support import cdecl
 from rpython.translator.c.support import llvalue_from_constant, gen_assignments
 from rpython.translator.c.support import c_string_constant, barebonearray
 from rpython.translator.c.support import log
+from rpython.translator.c.primitive import name_unichar
 from rpython.flowspace.model import Variable, Constant, mkentrymap
 from rpython.rtyper.lltypesystem.lltype import (Ptr, Void, Bool, Signed, Unsigned,
     SignedLongLong, Float, UnsignedLongLong, Char, UniChar, ContainerType,
@@ -205,6 +206,8 @@ class FunctionCodeGenerator(object):
             value = llvalue_from_constant(v)
             if value is None and not special_case_void:
                 return 'nothing'
+            elif v.concretetype is UniChar:
+                return name_unichar(value, self.db)
             else:
                 return self.db.get(value)
         else:
@@ -399,17 +402,22 @@ class FunctionCodeGenerator(object):
                             yield line
                     else:
                         for line in self.gen_switch(
-                                expr, non_default, defaultlink):
+                                expr, non_default, defaultlink,
+                                is_unichar=(TYPE is UniChar)):
                             yield line
                 else:
                     raise TypeError("exitswitch type not supported"
                                     "  Got %r" % (TYPE,))
 
-    def gen_switch(self, expr, non_default, defaultlink):
+    def gen_switch(self, expr, non_default, defaultlink, is_unichar=False):
         """Emit a plain C switch statement for the given cases."""
         yield 'switch (%s) {' % expr
         for link in non_default:
-            yield 'case %s:' % self.db.get(link.llexitcase)
+            if is_unichar:
+                case = name_unichar(link.llexitcase, self.db)
+            else:
+                case = self.db.get(link.llexitcase)
+            yield 'case %s:' % case
             for op in self.gen_link(link):
                 yield '\t' + op
             # 'break;' not needed, as gen_link ends in 'goto'

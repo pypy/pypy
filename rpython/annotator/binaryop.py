@@ -937,6 +937,7 @@ class __extend__(pairtype(SomeNone, SomeObject)):
     def setitem(args, s_value):
         none, o = args
         return None
+    setitem.can_only_throw = []
 
 class __extend__(pairtype(SomePBC, SomeString)):
     def add(args):
