@@ -5,10 +5,7 @@ try:
     import pypy.module.sys.version
     V37 = pypy.module.sys.version.CPYTHON_VERSION >= (3, 7)
     V311 = pypy.module.sys.version.CPYTHON_VERSION >= (3, 11)
-except ImportError:
-    raise ImportError("Cannot import pypy.module.sys.version. You can safely "
-                      "remove this 'raise' line if you are not interested in "
-                      "PyPy but only RPython.")
+except (ImportError, SyntaxError):
     V37 = False
     V311 = False
 
