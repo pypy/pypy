@@ -420,6 +420,9 @@ CURRENT_LOCALE = 3
 
 LONG_DIGITS = string.digits + string.ascii_lowercase
 
+# self._type of a non-ASCII presentation type, never a valid one
+NON_ASCII_TYPE = "\x80"
+
 def make_formatting_class(for_unicode):
     class Formatter(BaseFormatter):
         """__format__ implementation for builtin types."""
@@ -514,22 +517,25 @@ def make_formatting_class(for_unicode):
                 i += 1
                 self._precision, i = _parse_int(self.space, spec, i, length)
                 if self._precision == -1:
-                    raise oefmt(space.w_ValueError, "no precision given")
-            if length - i > 1:
-                raise oefmt(space.w_ValueError, "Invalid format specifier '%8' for object of type '%T'", spec, self.w_obj)
-            if length - i == 1:
-                presentation_type = spec[i]
+                    raise oefmt(space.w_ValueError,
+                                "Format specifier missing precision")
+            type_ord = ord(the_type)
+            if length != i:
                 if self.is_unicode:
-                    try:
-                        rutf8.check_utf8(spec[i], True)
-                        the_type = spec[i][0]
-                    except rutf8.CheckError:
-                        raise oefmt(space.w_ValueError,
-                                    "invalid presentation type")
+                    after_i = rutf8.next_codepoint_pos(spec, i)
                 else:
-                    the_type = presentation_type
-                i += 1
+                    after_i = i + 1
+                if after_i != length:
+                    raise oefmt(space.w_ValueError, "Invalid format specifier '%8' for object of type '%T'", spec, self.w_obj)
+                if after_i - i == 1:
+                    the_type = spec[i]
+                    type_ord = ord(the_type)
+                else:
+                    the_type = NON_ASCII_TYPE
+                    type_ord = rutf8.codepoint_at_pos(spec, i)
+                i = after_i
             self._type = the_type
+            self._type_ord = type_ord
             if self._thousands_sep != "\0":
                 tp = self._type
                 if (tp == "d" or
@@ -551,8 +557,8 @@ def make_formatting_class(for_unicode):
                     pass # ok
                 else:
                     raise oefmt(space.w_ValueError,
-                                "Cannot specify '%s' with '%s'.", 
-                                self._thousands_sep, tp)
+                                "Cannot specify '%s' with '%s'.",
+                                self._thousands_sep, self._type_repr())
             return False
 
         def _calc_padding(self, string, length):
@@ -595,9 +601,16 @@ def make_formatting_class(for_unicode):
             else:
                 return rstring.StringBuilder()
 
+        def _type_repr(self):
+            c = self._type_ord
+            if 32 < c < 128:
+                return chr(c)
+            return "\\x%x" % c
+
         def _unknown_presentation(self, w_val):
             raise oefmt(self.space.w_ValueError,
-                        "Unknown format code '%s' for object of type '%T'", self._type, w_val)
+                        "Unknown format code '%s' for object of type '%T'",
+                        self._type_repr(), w_val)
 
         def format_string(self, w_string):
             space = self.space
@@ -623,7 +636,9 @@ def make_formatting_class(for_unicode):
                             "'=' alignment not allowed in string format "
                             "specifier")
             if self._zeros:
-                raise oefmt(space.w_ValueError, "Negative zero coercion (z) not allowed")
+                raise oefmt(space.w_ValueError,
+                            "Negative zero coercion (z) not allowed in string "
+                            "format specifier")
             length = space.len_w(w_string)
             precision = self._precision
             if precision != -1 and length >= precision:
@@ -965,7 +980,9 @@ def make_formatting_class(for_unicode):
                 tp == "X" or
                 tp == "n"):
                 if self._zeros:
-                    raise oefmt(space.w_ValueError, "Negative zero coercion (z) not allowed")
+                    raise oefmt(space.w_ValueError,
+                                "Negative zero coercion (z) not allowed in "
+                                "integer format specifier")
                 return self._format_int_or_long(w_num, kind)
             elif (tp == "e" or
                   tp == "E" or
