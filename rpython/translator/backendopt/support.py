@@ -113,13 +113,15 @@ def find_loop_blocks(graph):
 
 def md5digest(translator):
     from hashlib import md5
-    from rpython.tool.twothree import str2bytes
+    from rpython.tool.twothree import PY2
     graph2digest = {}
     for graph in translator.graphs:
         m = md5()
         for op in graph_operations(graph):
-            m.update(str2bytes(op.opname + str(op.result)))
+            s = op.opname + str(op.result)
+            m.update(s if PY2 else s.encode('utf-8'))
             for a in op.args:
-                m.update(str2bytes(str(a)))
+                s = str(a)
+                m.update(s if PY2 else s.encode('utf-8'))
         graph2digest[graph.name] = m.digest()
     return graph2digest

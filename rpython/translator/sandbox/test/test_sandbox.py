@@ -65,7 +65,7 @@ def test_open_dup():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_open_dup_rposix():
     from rpython.rlib import rposix
@@ -83,7 +83,7 @@ def test_open_dup_rposix():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_read_write():
     def entry_point(argv):
@@ -105,7 +105,7 @@ def test_read_write():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_dup2_access():
     def entry_point(argv):
@@ -120,7 +120,7 @@ def test_dup2_access():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_stat_ftruncate():
     from rpython.translator.sandbox.sandlib import RESULTTYPE_STATRESULT
@@ -144,7 +144,7 @@ def test_stat_ftruncate():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_time():
     def entry_point(argv):
@@ -159,7 +159,7 @@ def test_time():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_getcwd():
     def entry_point(argv):
@@ -174,7 +174,7 @@ def test_getcwd():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_oserror():
     def entry_point(argv):
@@ -191,7 +191,7 @@ def test_oserror():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 def test_hybrid_gc():
     def entry_point(argv):
@@ -213,7 +213,7 @@ def test_hybrid_gc():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
     rescode = pipe.wait()
     assert rescode == 0
 
@@ -234,7 +234,7 @@ def test_segfault_1():
     g.close()
     tail = f.read()
     f.close()
-    assert 'Invalid RPython operation' in tail
+    assert b'Invalid RPython operation' in tail
 
 def test_segfault_2():
     py.test.skip("hum, this is one example, but we need to be very careful")
@@ -284,7 +284,7 @@ def test_safe_alloc():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
     rescode = pipe.wait()
     assert rescode == 0
 
@@ -309,7 +309,7 @@ def test_unsafe_mmap():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
     rescode = pipe.wait()
     assert rescode == 0
 
@@ -325,7 +325,7 @@ def test_environ_items():
     g.close()
     tail = f.read()
     f.close()
-    assert tail == ""
+    assert tail == b""
 
 
 class TestPrintedResults:

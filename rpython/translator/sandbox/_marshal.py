@@ -7,38 +7,39 @@ This module contains functions that can read and write Python values in a binary
 # NOTE: This module is used in the Python3 interpreter, but also by
 # the "sandboxed" process.  It must work for Python2 as well.
 
+import struct
 import types
 from _codecs import utf_8_decode, utf_8_encode
 
 from rpython.tool import twothree
-from rpython.tool.twothree import PY2, long_type, unicode_type
+from rpython.tool.twothree import PY2, long_type, unicode_type, str2bytes
 
 try: from __pypy__ import builtinify
 except ImportError: builtinify = lambda f: f
 
 
-TYPE_NULL     = '0'
-TYPE_NONE     = 'N'
-TYPE_FALSE    = 'F'
-TYPE_TRUE     = 'T'
-TYPE_STOPITER = 'S'
-TYPE_ELLIPSIS = '.'
-TYPE_INT      = 'i'
-TYPE_INT64    = 'I'
-TYPE_FLOAT    = 'f'
-TYPE_COMPLEX  = 'x'
-TYPE_LONG     = 'l'
-TYPE_STRING   = 's'
-TYPE_INTERNED = 't'
-TYPE_STRINGREF= 'R'
-TYPE_TUPLE    = '('
-TYPE_LIST     = '['
-TYPE_DICT     = '{'
-TYPE_CODE     = 'c'
-TYPE_UNICODE  = 'u'
-TYPE_UNKNOWN  = '?'
-TYPE_SET      = '<'
-TYPE_FROZENSET= '>'
+TYPE_NULL     = b'0'
+TYPE_NONE     = b'N'
+TYPE_FALSE    = b'F'
+TYPE_TRUE     = b'T'
+TYPE_STOPITER = b'S'
+TYPE_ELLIPSIS = b'.'
+TYPE_INT      = b'i'
+TYPE_INT64    = b'I'
+TYPE_FLOAT    = b'f'
+TYPE_COMPLEX  = b'x'
+TYPE_LONG     = b'l'
+TYPE_STRING   = b's'
+TYPE_INTERNED = b't'
+TYPE_STRINGREF= b'R'
+TYPE_TUPLE    = b'('
+TYPE_LIST     = b'['
+TYPE_DICT     = b'{'
+TYPE_CODE     = b'c'
+TYPE_UNICODE  = b'u'
+TYPE_UNKNOWN  = b'?'
+TYPE_SET      = b'<'
+TYPE_FROZENSET= b'>'
 
 class _Marshaller:
 
@@ -64,18 +65,12 @@ class _Marshaller:
         self.w_long(x>>32)
 
     def w_long(self, x):
-        a = chr(x & 0xff)
-        x >>= 8
-        b = chr(x & 0xff)
-        x >>= 8
-        c = chr(x & 0xff)
-        x >>= 8
-        d = chr(x & 0xff)
-        self._write(a + b + c + d)
+        self._write(struct.pack('<BBBB',
+                                x & 0xff, (x >> 8) & 0xff,
+                                (x >> 16) & 0xff, (x >> 24) & 0xff))
 
     def w_short(self, x):
-        self._write(chr((x)     & 0xff))
-        self._write(chr((x>> 8) & 0xff))
+        self._write(struct.pack('<BB', x & 0xff, (x >> 8) & 0xff))
 
     def dump_none(self, x):
         self._write(TYPE_NONE)
@@ -102,15 +97,21 @@ class _Marshaller:
     except NameError:
         pass
 
-    # In Python3, this function is not used; see dump_long() below.
     def dump_int(self, x):
-        y = x>>31
-        if y and y != -1:
+        y = x >> 31
+        if not y or y == -1:
+            self._write(TYPE_INT)
+            self.w_long(x)
+        elif PY2:
             self._write(TYPE_INT64)
             self.w_long64(x)
         else:
-            self._write(TYPE_INT)
-            self.w_long(x)
+            y64 = x >> 63
+            if not y64 or y64 == -1:
+                self._write(TYPE_INT64)
+                self.w_long64(x)
+            else:
+                self.dump_long(x)
     dispatch[int] = dump_int
 
     def dump_long(self, x):
@@ -126,24 +127,25 @@ class _Marshaller:
         self.w_long(len(digits) * sign)
         for d in digits:
             self.w_short(d)
-    dispatch[long_type] = dump_long
+    if PY2:
+        dispatch[long_type] = dump_long
 
     def dump_float(self, x):
         write = self._write
         write(TYPE_FLOAT)
-        s = repr(x)
-        write(chr(len(s)))
+        s = str2bytes(repr(x))
+        write(struct.pack('B', len(s)))
         write(s)
     dispatch[float] = dump_float
 
     def dump_complex(self, x):
         write = self._write
         write(TYPE_COMPLEX)
-        s = repr(x.real)
-        write(chr(len(s)))
+        s = str2bytes(repr(x.real))
+        write(struct.pack('B', len(s)))
         write(s)
-        s = repr(x.imag)
-        write(chr(len(s)))
+        s = str2bytes(repr(x.imag))
+        write(struct.pack('B', len(s)))
         write(s)
     try:
         dispatch[complex] = dump_complex
@@ -160,9 +162,8 @@ class _Marshaller:
 
     def dump_unicode(self, x):
         self._write(TYPE_UNICODE)
-        #s = x.encode('utf8')
-        s, len_s = utf_8_encode(x)
-        self.w_long(len_s)
+        s, _ = utf_8_encode(x)
+        self.w_long(len(s))
         self._write(s)
     if PY2:
         dispatch[unicode_type] = dump_unicode
@@ -263,43 +264,16 @@ class _Unmarshaller:
         try:
             return self.dispatch[c](self)
         except KeyError:
-            raise ValueError("bad marshal code: %c (%d)" % (c, ord(c)))
+            raise ValueError("bad marshal code: %c (%d)" % (ord(c), ord(c)))
 
     def r_short(self):
-        lo = ord(self._read(1))
-        hi = ord(self._read(1))
-        x = lo | (hi<<8)
-        if x & 0x8000:
-            x = x - 0x10000
-        return x
+        return struct.unpack('<h', self._read(2))[0]
 
     def r_long(self):
-        s = self._read(4)
-        a = ord(s[0])
-        b = ord(s[1])
-        c = ord(s[2])
-        d = ord(s[3])
-        x = a | (b<<8) | (c<<16) | (d<<24)
-        if d & 0x80 and x > 0:
-            x = -((1<<32) - x)
-            return int(x)
-        else:
-            return x
+        return struct.unpack('<i', self._read(4))[0]
 
     def r_long64(self):
-        a = ord(self._read(1))
-        b = ord(self._read(1))
-        c = ord(self._read(1))
-        d = ord(self._read(1))
-        e = ord(self._read(1))
-        f = ord(self._read(1))
-        g = ord(self._read(1))
-        h = ord(self._read(1))
-        x = a | (b<<8) | (c<<16) | (d<<24)
-        x = x | (e<<32) | (f<<40) | (g<<48) | (h<<56)
-        if h & 0x80 and x > 0:
-            x = -((1<<64) - x)
-        return x
+        return struct.unpack('<q', self._read(8))[0]
 
     def load_null(self):
         return _NULL
@@ -365,7 +339,8 @@ class _Unmarshaller:
 
     def load_interned(self):
         n = self.r_long()
-        ret = twothree.intern(self._read(n))
+        s = self._read(n)
+        ret = twothree.intern(s) if PY2 else s
         self._stringtable.append(ret)
         return ret
     dispatch[TYPE_INTERNED] = load_interned
@@ -447,48 +422,33 @@ def _read(self, n):
     return ret
 
 def _read1(self):
-    ret = self.bufstr[self.bufpos]
-    self.bufpos += 1
-    return ret
+    pos = self.bufpos
+    if pos >= len(self.bufstr):
+        raise IndexError
+    ret = self.bufstr[pos:pos + 1]
+    self.bufpos = pos + 1
+    return ord(ret)
 
 def _r_short(self):
-    lo = ord(_read1(self))
-    hi = ord(_read1(self))
-    x = lo | (hi<<8)
-    if x & 0x8000:
-        x = x - 0x10000
-    return x
+    p = self.bufpos
+    if p + 2 > len(self.bufstr):
+        raise IndexError
+    self.bufpos = p + 2
+    return struct.unpack_from('<h', self.bufstr, p)[0]
 
 def _r_long(self):
-    # inlined this most common case
     p = self.bufpos
-    s = self.bufstr
-    a = ord(s[p])
-    b = ord(s[p+1])
-    c = ord(s[p+2])
-    d = ord(s[p+3])
-    self.bufpos += 4
-    x = a | (b<<8) | (c<<16) | (d<<24)
-    if d & 0x80 and x > 0:
-        x = -((1<<32) - x)
-        return int(x)
-    else:
-        return x
+    if p + 4 > len(self.bufstr):
+        raise IndexError
+    self.bufpos = p + 4
+    return struct.unpack_from('<i', self.bufstr, p)[0]
 
 def _r_long64(self):
-    a = ord(_read1(self))
-    b = ord(_read1(self))
-    c = ord(_read1(self))
-    d = ord(_read1(self))
-    e = ord(_read1(self))
-    f = ord(_read1(self))
-    g = ord(_read1(self))
-    h = ord(_read1(self))
-    x = a | (b<<8) | (c<<16) | (d<<24)
-    x = x | (e<<32) | (f<<40) | (g<<48) | (h<<56)
-    if h & 0x80 and x > 0:
-        x = -((1<<64) - x)
-    return x
+    p = self.bufpos
+    if p + 8 > len(self.bufstr):
+        raise IndexError
+    self.bufpos = p + 8
+    return struct.unpack_from('<q', self.bufstr, p)[0]
 
 _load_dispatch = {}
 
@@ -503,13 +463,16 @@ class _FastUnmarshaller:
 
     def load(self):
         # make flow space happy
-        c = '?'
+        c = b'?'
         try:
-            c = self.bufstr[self.bufpos]
-            self.bufpos += 1
+            pos = self.bufpos
+            if pos >= len(self.bufstr):
+                raise EOFError
+            c = self.bufstr[pos:pos + 1]
+            self.bufpos = pos + 1
             return _load_dispatch[c](self)
         except KeyError:
-            raise ValueError("bad marshal code: %c (%d)" % (c, ord(c)))
+            raise ValueError("bad marshal code: %c (%d)" % (ord(c), ord(c)))
         except IndexError:
             raise EOFError
 
@@ -559,16 +522,16 @@ class _FastUnmarshaller:
     dispatch[TYPE_LONG] = load_long
 
     def load_float(self):
-        n = ord(_read1(self))
+        n = _read1(self)
         s = _read(self, n)
         return float(s)
     dispatch[TYPE_FLOAT] = load_float
 
     def load_complex(self):
-        n = ord(_read1(self))
+        n = _read1(self)
         s = _read(self, n)
         real = float(s)
-        n = ord(_read1(self))
+        n = _read1(self)
         s = _read(self, n)
         imag = float(s)
         return complex(real, imag)
@@ -581,7 +544,8 @@ class _FastUnmarshaller:
 
     def load_interned(self):
         n = _r_long(self)
-        ret = twothree.intern(_read(self, n))
+        s = _read(self, n)
+        ret = twothree.intern(s) if PY2 else s
         self._stringtable.append(ret)
         return ret
     dispatch[TYPE_INTERNED] = load_interned
@@ -678,7 +642,7 @@ def dumps(x, version=version):
     chunks = []
     m = _Marshaller(chunks.append)
     m.dump(x)
-    return ''.join(chunks)
+    return b''.join(chunks)
 
 @builtinify
 def loads(s):

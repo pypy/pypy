@@ -420,7 +420,7 @@ def test_nonmoving_raw_ptr_for_resizable_list():
     t.set_backend_extra_options(c_debug_defines=True)
     exename = t.compile()
     data = subprocess.check_output([str(exename), '.', '.', '.'])
-    assert data.strip().endswith('OK!')
+    assert data.strip().endswith(b'OK!')
 
 
 def test_nonmoving_raw_ptr_for_resizable_list_getslice():
@@ -487,7 +487,7 @@ def test_ll_for_resizable_list():
     t.set_backend_extra_options(c_debug_defines=True)
     exename = t.compile()
     data = subprocess.check_output([str(exename), '.', '.', '.'])
-    assert data.strip().endswith('OK!')
+    assert data.strip().endswith(b'OK!')
 
 
 def test_ListSupportingRawPtr_direct():
@@ -811,4 +811,4 @@ class TestFinalizerQueue:
         t.set_backend_extra_options(c_debug_defines=True)
         exename = t.compile()
         data = subprocess.check_output([str(exename), '.', '.', '.'])
-        assert data.strip().endswith('OK!')
+        assert data.strip().endswith(b'OK!')

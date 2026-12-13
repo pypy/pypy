@@ -352,7 +352,7 @@ the list of the read positions functions is set to var or _."""
                     r[func] = True
         except self.GiveUp:
             return
-        self._setvar(var, r.keys())
+        self._setvar(var, list(r.keys()))
 
 
     def do_flowg(self, arg):
@@ -382,7 +382,7 @@ show flow graph for function obj, obj can be an expression or a dotted name
         for graph in self.translator.graphs:
             if getattr(graph, 'func', None) is func:
                 graphs[graph] = True
-        return graphs.keys()
+        return list(graphs.keys())
 
 
     def do_callg(self, arg):

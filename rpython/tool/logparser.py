@@ -42,7 +42,7 @@ def parse_log(lines, verbose=False):
         counter = 0
     else:
         progress = None
-    single_percent = len(lines) / 100
+    single_percent = len(lines) // 100
     if verbose:
         vnext = 0
     else:

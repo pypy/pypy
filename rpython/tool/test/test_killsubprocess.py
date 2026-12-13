@@ -11,7 +11,7 @@ def waitdead(process):
         raise AssertionError("the subprocess did not die within 5 seconds")
 
 def test_killsubprocess():
-    popen = subprocess.Popen([sys.executable, '-c', 'raw_input()'],
+    popen = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read(1)'],
                              stdin=subprocess.PIPE)
     time.sleep(0.9)
     assert popen.poll() is None

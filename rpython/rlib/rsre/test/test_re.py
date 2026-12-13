@@ -90,7 +90,7 @@ class TestRe:
                     #
                     z = re.sub(x, y, str(x))
                     assert z == y
-                assert type(z) == type(y)
+                    assert type(z) == type(y)
 
     def test_sub_template_numeric_escape(self):
         # bug 776311 and friends

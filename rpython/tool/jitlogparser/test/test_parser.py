@@ -107,6 +107,8 @@ def test_name_no_first():
     assert res.repr() == res.chunks[1].repr()
 
 def test_lineno():
+    if sys.version_info >= (3,):
+        py.test.skip("unportable test: uses Python 2.7 bytecode offsets")
     fname = str(py.path.local(__file__).join('..', 'x.py'))
     ops = parse('''
     [i0, i1]

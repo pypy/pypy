@@ -35,9 +35,10 @@ def test_someobject2():
     py.test.raises(UnionError, compile_function, someobject_deg, [int])
 
 def test_eval_someobject():
-    exec("def f(n):\n if n == 2:\n  return 'a'\n else:\n  return 3")
+    d = {}
+    exec("def f(n):\n if n == 2:\n  return 'a'\n else:\n  return 3", d)
 
-    py.test.raises(UnionError, compile_function, f, [int])
+    py.test.raises(UnionError, compile_function, d['f'], [int])
 
 def test_someobject_from_call():
     def one(x):

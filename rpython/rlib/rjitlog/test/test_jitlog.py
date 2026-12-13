@@ -7,6 +7,7 @@ from rpython.jit.metainterp.history import AbstractDescr
 from rpython.rlib.objectmodel import compute_unique_id
 from rpython.rlib.rfile import create_file
 from rpython.rlib.rposix import SuppressIPH
+from rpython.tool.twothree import bytes2str
 
 class FakeCallAssemblerLoopToken(AbstractDescr):
     def __init__(self, target):
@@ -73,7 +74,7 @@ class TestLogger(object):
                 rfile.close()
             except IOError:
                 pass
-        binary = file.read()
+        binary = bytes2str(file.read('rb'))
         is_32bit = chr(sys.maxsize == 2**31-1)
         assert binary == (jl.MARK_START_TRACE) + jl.encode_le_addr(1) + \
                          jl.encode_str('loop') + jl.encode_le_addr(0) + \
@@ -156,7 +157,7 @@ class TestLogger(object):
                 rfile.close()
             except IOError:
                 pass
-        binary = file.read()
+        binary = bytes2str(file.read('rb'))
         opnum = jl.encode_le_16bit(rop.CALL_ASSEMBLER_I)
         id_looptoken = compute_unique_id(looptoken)
         new_id_looptoken = compute_unique_id(newlooptoken)

@@ -1,5 +1,6 @@
 from __future__ import print_function
 
+import binascii
 import re, sys
 
 from rpython.jit.metainterp.resoperation import opname
@@ -7,6 +8,7 @@ from rpython.jit.tool.oparser import OpParser
 from rpython.tool.logparser import parse_log_file, extract_category
 from copy import copy
 from rpython.tool import twothree
+from rpython.tool.twothree import bytes2str, str2bytes
 
 def parse_code_data(arg):
     name = None
@@ -107,8 +109,8 @@ class SimpleParser(OpParser):
     def postprocess(self, loop, backend_dump=None, backend_tp=None,
                     dump_start=0):
         if backend_dump is not None:
-            raw_asm = self._asm_disassemble(backend_dump.decode('hex'),
-                                            backend_tp, dump_start)
+            raw = bytes2str(binascii.unhexlify(str2bytes(backend_dump)))
+            raw_asm = self._asm_disassemble(raw, backend_tp, dump_start)
             # additional mess: if the backend_dump starts with a series
             # of zeros, raw_asm's first regular line is *after* that,
             # after a line saying "...".  So we assume that start==dump_start
@@ -443,7 +445,7 @@ def import_log(logname, ParserCls=SimpleParser):
         for pos1 in range(r.addr, r.addr + len(r.data)):
             if pos1 in addrs and addrs[pos1]:
                 name = addrs[pos1].pop(0) # they should come in order
-                data = r.data.encode('hex')
+                data = bytes2str(binascii.hexlify(str2bytes(r.data)))
                 dumps[name] = (world.backend_name, r.addr, data)
     loops = []
     cat = extract_category(log, 'jit-log-opt')

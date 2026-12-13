@@ -9,6 +9,7 @@ from __future__ import print_function
 import sys
 import types
 import inspect
+from rpython.tool import twothree
 
 from opcode import *
 from opcode import __all__ as _opcodes_all
@@ -90,11 +91,13 @@ def dis(x=None):
     if x is None:
         distb()
         return
-    if type(x) is types.InstanceType:
+    if twothree.PY2 and type(x) is types.InstanceType:
         x = x.__class__
-    if hasattr(x, 'im_func'):
+    if hasattr(x, '__func__'):
+        x = x.__func__
+    elif hasattr(x, 'im_func'):
         x = x.im_func
-    if hasattr(x, 'func_code'):
+    if hasattr(x, '__code__'):
         x = x.__code__
     if hasattr(x, '__dict__'):
         xxx
@@ -131,6 +134,26 @@ def distb(tb=None):
 def disassemble(co, lasti=-1):
     """Disassemble a code object."""
     source = inspect.getsource(co)
+    if twothree.PY3:
+        import dis as stdlib_dis
+        res = []
+        lastline = co.co_firstlineno
+        for instr in stdlib_dis.get_instructions(co):
+            lineno = instr.line_number if instr.line_number is not None else lastline
+            lastline = lineno
+            opname_clean = instr.opname.replace('+', '_')
+            opcls = globals().get(opname_clean)
+            if opcls is None:
+                opcls = type(opname_clean, (Opcode,), {})
+                globals()[opname_clean] = opcls
+            if instr.argrepr:
+                opargstr = instr.argrepr
+            elif instr.arg is not None:
+                opargstr = str(instr.arg)
+            else:
+                opargstr = ''
+            res.append(opcls(instr.offset, lineno, instr.arg, opargstr))
+        return CodeRepresentation(res, co, source)
     code = co.co_code
     labels = findlabels(code)
     linestarts = dict(findlinestarts(co))

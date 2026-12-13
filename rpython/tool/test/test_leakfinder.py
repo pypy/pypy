@@ -54,7 +54,7 @@ def test_traceback():
     x = 1234
     leakfinder.remember_malloc(x)
     res = leakfinder.stop_tracking_allocations(check=False)
-    assert res.keys() == [id(x)]
+    assert list(res.keys()) == [id(x)]
     obj, tb = res[id(x)]
     print(tb)
     assert obj is x

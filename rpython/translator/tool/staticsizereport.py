@@ -124,9 +124,9 @@ def make_report_static_size(database, nodes, grouper, recursive=None):
     # sort structs that belongs to user-defined RPython classes first
     def nodekey(node):
         if isinstance(node.getTYPE(), lltype.Struct) and node.getTYPE()._name.startswith('pypy.'):
-            return (0, node)
+            return 0
         else:
-            return (1, node)
+            return 1
 
     nodes = sorted(nodes, key=nodekey)
     totalsize, numobjects = group_static_size(database, nodes, grouper, recursive)

@@ -8,7 +8,7 @@ from __future__ import print_function
 import sys, os, posixpath, errno, stat, time
 import subprocess
 from rpython.tool.killsubprocess import killsubprocess
-from rpython.tool.twothree import reraise
+from rpython.tool.twothree import PY2, reraise, str2bytes, bytes2str
 from rpython.translator.sandbox.vfs import UID, GID
 import py
 
@@ -32,11 +32,28 @@ from rpython.translator.sandbox import _marshal as marshal
 RESULTTYPE_STATRESULT = object()
 RESULTTYPE_LONGLONG = object()
 
+def _convert_marshal(obj, src_type, conv):
+    """Recursively convert bytes<->RPython str across marshalled containers."""
+    if isinstance(obj, src_type):
+        return conv(obj)
+    if isinstance(obj, tuple):
+        return tuple(_convert_marshal(x, src_type, conv) for x in obj)
+    if isinstance(obj, list):
+        return [_convert_marshal(x, src_type, conv) for x in obj]
+    if isinstance(obj, dict):
+        return dict((_convert_marshal(k, src_type, conv),
+                     _convert_marshal(v, src_type, conv))
+                    for k, v in obj.items())
+    return obj
+
 def read_message(f):
-    return marshal.load(f)
+    msg = marshal.load(f)
+    return msg if PY2 else _convert_marshal(msg, bytes, bytes2str)
 
 def write_message(g, msg, resulttype=None):
     if resulttype is None:
+        if not PY2:
+            msg = _convert_marshal(msg, str, str2bytes)
         if sys.version_info < (2, 4):
             marshal.dump(msg, g)
         else:
@@ -49,20 +66,20 @@ def write_message(g, msg, resulttype=None):
         st = tuple(msg)
         fmt = "iIIiiiIfff"
         buf = []
-        buf.append(struct.pack("<ci", '(', len(st)))
+        buf.append(struct.pack("<ci", b'(', len(st)))
         for c, v in zip(fmt, st):
             if c == 'i':
-                buf.append(struct.pack("<ci", c, v))
+                buf.append(struct.pack("<ci", b'i', int(v)))
             elif c == 'I':
-                buf.append(struct.pack("<cq", c, v))
+                buf.append(struct.pack("<cq", b'I', int(v)))
             elif c == 'f':
-                fstr = "%g" % v
-                buf.append(struct.pack("<cB", c, len(fstr)))
+                fstr = str2bytes("%g" % v)
+                buf.append(struct.pack("<cB", b'f', len(fstr)))
                 buf.append(fstr)
-        g.write(''.join(buf))
+        g.write(b''.join(buf))
     elif resulttype is RESULTTYPE_LONGLONG:
         import struct
-        g.write(struct.pack("<cq", 'I', msg))
+        g.write(struct.pack("<cq", b'I', msg))
     else:
         raise Exception("Can't marshal: %r (%r)" % (msg, resulttype))
 
@@ -410,7 +427,7 @@ class VirtualizedSandboxedProc(SandboxedProc):
         raise NotImplementedError("must be overridden")
 
     def do_ll_os__ll_os_envitems(self):
-        return self.virtual_env.items()
+        return list(self.virtual_env.items())
 
     def do_ll_os__ll_os_getenv(self, name):
         return self.virtual_env.get(name)
@@ -566,12 +583,12 @@ class VirtualizedSocketProc(VirtualizedSandboxedProc):
 
     def do_ll_os__ll_os_read(self, fd, size):
         if fd in self.sockets:
-            return self.get_file(fd).recv(size)
+            return bytes2str(self.get_file(fd).recv(size))
         return super(VirtualizedSocketProc, self).do_ll_os__ll_os_read(
             fd, size)
 
     def do_ll_os__ll_os_write(self, fd, data):
         if fd in self.sockets:
-            return self.get_file(fd).send(data)
+            return self.get_file(fd).send(str2bytes(data))
         return super(VirtualizedSocketProc, self).do_ll_os__ll_os_write(
             fd, data)

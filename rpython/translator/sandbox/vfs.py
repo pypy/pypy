@@ -1,5 +1,6 @@
 import os
 import stat, errno
+from rpython.tool.twothree import PY2, BytesIO, bytes2str, str2bytes
 
 UID = 1000
 GID = 1000
@@ -61,7 +62,7 @@ class Dir(FSObject):
     def __init__(self, entries={}):
         self.entries = entries
     def keys(self):
-        return self.entries.keys()
+        return list(self.entries.keys())
     def join(self, name):
         try:
             return self.entries[name]
@@ -119,8 +120,21 @@ class File(FSObject):
     def getsize(self):
         return len(self.data)
     def open(self):
-        from rpython.tool.twothree import StringIO
-        return StringIO(self.data)
+        if PY2:
+            return BytesIO(self.data)
+        return _BinaryRPythonFile(BytesIO(str2bytes(self.data)))
+
+class _BinaryRPythonFile(object):
+    def __init__(self, f):
+        self._f = f
+    def read(self, n=-1):
+        return bytes2str(self._f.read(n))
+    def seek(self, offset, whence=0):
+        return self._f.seek(offset, whence)
+    def tell(self):
+        return self._f.tell()
+    def close(self):
+        return self._f.close()
 
 class RealFile(File):
     def __init__(self, path, mode=0):
@@ -132,6 +146,7 @@ class RealFile(File):
         return os.stat(self.path).st_size
     def open(self):
         try:
-            return open(self.path, "rb")
+            f = open(self.path, "rb")
         except IOError as e:
             raise OSError(e.errno, "open failed")
+        return f if PY2 else _BinaryRPythonFile(f)
