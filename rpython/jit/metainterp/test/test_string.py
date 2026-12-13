@@ -602,14 +602,14 @@ class StringTests:
         res = self.interp_operations(f, [13])
         assert res == 13
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_create(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                if sb.build() != u"":
+                sb = _StringBuilder()
+                if sb.build() != _str(""):
                     raise ValueError
                 n -= 1
             return n
@@ -618,19 +618,19 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_char(self):
+        _str, _chr, _StringBuilder = self._str, self._chr, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append(u"a")
-                sb.append(twothree.unichr(n))
+                sb = _StringBuilder()
+                sb.append(_str("a"))
+                sb.append(_chr(n))
                 s = sb.build()
                 if len(s) != 2: raise ValueError
-                if s[0] != u"a": raise ValueError
-                if s[1] != twothree.unichr(n): raise ValueError
+                if s[0] != _str("a"): raise ValueError
+                if s[1] != _chr(n): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -638,18 +638,18 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_1(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append(u"ab")
+                sb = _StringBuilder()
+                sb.append(_str("ab"))
                 s = sb.build()
                 if len(s) != 2: raise ValueError
-                if s[0] != u"a": raise ValueError
-                if s[1] != u"b": raise ValueError
+                if s[0] != _str("a"): raise ValueError
+                if s[1] != _str("b"): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -657,19 +657,19 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_2(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append(u"abc")
+                sb = _StringBuilder()
+                sb.append(_str("abc"))
                 s = sb.build()
                 if len(s) != 3: raise ValueError
-                if s[0] != u"a": raise ValueError
-                if s[1] != u"b": raise ValueError
-                if s[2] != u"c": raise ValueError
+                if s[0] != _str("a"): raise ValueError
+                if s[1] != _str("b"): raise ValueError
+                if s[2] != _str("c"): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -677,14 +677,14 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_empty(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append(u"")
+                sb = _StringBuilder()
+                sb.append(_str(""))
                 s = sb.build()
                 if len(s) != 0: raise ValueError
                 n -= 1
@@ -694,22 +694,22 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_len2_1(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n', 'str1'], greens=[])
         def f(n):
-            str1 = twothree.unicode_type(str(n))
+            str1 = _str(str(n))
             while n > 0:
                 jitdriver.jit_merge_point(n=n, str1=str1)
-                sb = UnicodeBuilder()
+                sb = _StringBuilder()
                 sb.append(str1)
-                sb.append(u"ab")
+                sb.append(_str("ab"))
                 s = sb.build()
                 if len(s) != 4: raise ValueError
-                if s[0] != u"1": raise ValueError
-                if s[1] != u"0": raise ValueError
-                if s[2] != u"a": raise ValueError
-                if s[3] != u"b": raise ValueError
+                if s[0] != _str("1"): raise ValueError
+                if s[1] != _str("0"): raise ValueError
+                if s[2] != _str("a"): raise ValueError
+                if s[3] != _str("b"): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -741,36 +741,40 @@ class StringTests:
         # (ll_append_res0, ll_build) * 2 unroll
                           cond_call=0)
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_slice_1(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append_slice(u"abcdefghij", 1, n)
-                sb.append_slice(u"abcdefghij", 0, n)
+                sb = _StringBuilder()
+                sb.append_slice(_str("abcdefghij"), 1, n)
+                sb.append_slice(_str("abcdefghij"), 0, n)
                 s = sb.build()
                 if len(s) != 2 * n - 1: raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
         assert res == 0
-        self.check_resops(call_n=4, call_r=2, cond_call=0,
-                          copyunicodecontent=0)
+        if _str is str:
+            self.check_resops(call_n=4, call_r=2, cond_call=0,
+                              copystrcontent=0)
+        else:
+            self.check_resops(call_n=4, call_r=2, cond_call=0,
+                              copyunicodecontent=0)
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_slice_2(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append_slice(u"fOo!", 1, 3)
+                sb = _StringBuilder()
+                sb.append_slice(_str("fOo!"), 1, 3)
                 s = sb.build()
                 if len(s) != 2: raise ValueError
-                if s[0] != u"O": raise ValueError
-                if s[1] != u"o": raise ValueError
+                if s[0] != _str("O"): raise ValueError
+                if s[1] != _str("o"): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -778,21 +782,21 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_multiple_char_1(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append_multiple_char(u"x", 5)
+                sb = _StringBuilder()
+                sb.append_multiple_char(_str("x"), 5)
                 s = sb.build()
                 if len(s) != 5: raise ValueError
-                if s[0] != u"x": raise ValueError
-                if s[1] != u"x": raise ValueError
-                if s[2] != u"x": raise ValueError
-                if s[3] != u"x": raise ValueError
-                if s[4] != u"x": raise ValueError
+                if s[0] != _str("x"): raise ValueError
+                if s[1] != _str("x"): raise ValueError
+                if s[2] != _str("x"): raise ValueError
+                if s[3] != _str("x"): raise ValueError
+                if s[4] != _str("x"): raise ValueError
                 n -= 1
             return n
         res = self.meta_interp(f, [10], backendopt=True)
@@ -800,18 +804,18 @@ class StringTests:
         self.check_resops({'int_add': 2, 'int_gt': 2, 'guard_true': 2,
                            'jump': 1})
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_append_multiple_char_2(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n'], greens=[])
         def f(n):
             while n > 0:
                 jitdriver.jit_merge_point(n=n)
-                sb = UnicodeBuilder()
-                sb.append_multiple_char(u"x", 35)
+                sb = _StringBuilder()
+                sb.append_multiple_char(_str("x"), 35)
                 s = sb.build()
                 if len(s) != 35: raise ValueError
                 for c in s:
-                    if c != u"x":
+                    if c != _str("x"):
                         raise ValueError
                 n -= 1
             return n
@@ -820,19 +824,19 @@ class StringTests:
         self.check_resops(call_n=2, call_r=2)
          # (_ll_append_multiple_char, build) * 2
 
-    @pytest.mark.skipif(twothree.PY3, reason="legacy RPython unicode not supported on Python 3")
     def test_stringbuilder_bug1(self):
+        _str, _StringBuilder = self._str, self._StringBuilder
         jitdriver = JitDriver(reds=['n', 's1'], greens=[])
         @dont_look_inside
         def escape(x):
             pass
         def f(n):
-            s1 = twothree.unicode_type(str(n) * 16)
+            s1 = _str(str(n) * 16)
             while n > 0:
                 jitdriver.jit_merge_point(n=n, s1=s1)
-                sb = UnicodeBuilder(32)
+                sb = _StringBuilder(32)
                 sb.append(s1)
-                sb.append(u"\n\n")
+                sb.append(_str("\n\n"))
                 s = sb.build()
                 if len(s) != 34: raise ValueError
                 n -= 1

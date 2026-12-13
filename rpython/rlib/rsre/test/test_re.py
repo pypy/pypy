@@ -73,6 +73,12 @@ class TestRe:
         # re.sub(x, y, unicode(x)) should return unicode(y), and
         # re.sub(x, y, str(x)) should return
         #     str(y) if isinstance(y, str) else unicode(y).
+        z = re.sub('x', 'y', '')
+        assert z == ''
+        assert type(z) == str
+        z = re.sub('x', 'y', 'x')
+        assert z == 'y'
+        assert type(z) == str
         if twothree.PY2:
             for x in 'x', u'x':
                 for y in 'y', u'y':

@@ -928,6 +928,25 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         self.optimize_loop(ops, expected)
 
+    def test_bug_guard_no_exception_pure_call(self):
+        arg_consts = [ConstInt(123456), ConstInt(4)]
+        call_pure_results = {tuple(arg_consts): ConstInt(42)}
+        ops = """
+        []
+        i0 = call_i(123, descr=nonwritedescr)
+        i1 = call_pure_i(123456, 4, descr=elidable3calldescr)
+        guard_no_exception() []
+        escape_n(i1)
+        jump()
+        """
+        expected = """
+        []
+        i0 = call_i(123, descr=nonwritedescr)
+        escape_n(42)
+        jump()
+        """
+        self.optimize_loop(ops, expected, call_pure_results=call_pure_results)
+
     # ----------
 
     def test_call_loopinvariant(self):

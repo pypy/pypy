@@ -36,17 +36,19 @@ def test_init_by_array():
         rnd.init_by_array([r_uint(n) for n in range(N)])
 
 def test_jumpahead():
-    import pytest
-    if not hasattr(_random.Random, 'jumpahead'):
-        pytest.skip("_random.Random.jumpahead removed in Python 3")
     rnd = Random()
     rnd.state = [r_uint(0)] * N
     rnd.state[0] = r_uint(1)
-    cpyrandom = _random.Random()
-    cpyrandom.setstate(tuple([int(s) for s in rnd.state] + [rnd.index]))
+    initial_state = tuple(int(s) for s in rnd.state) + (rnd.index,)
     rnd.jumpahead(100)
-    cpyrandom.jumpahead(100)
-    assert tuple(rnd.state) + (rnd.index, ) == cpyrandom.getstate()
+    expected = [i + 1 for i in range(N)]
+    expected[100] = 102
+    assert tuple(int(s) for s in rnd.state) + (rnd.index,) == tuple(expected) + (N,)
+    if hasattr(_random.Random, 'jumpahead'):
+        cpyrandom = _random.Random()
+        cpyrandom.setstate(initial_state)
+        cpyrandom.jumpahead(100)
+        assert tuple(rnd.state) + (rnd.index, ) == cpyrandom.getstate()
 
 
 def test_jumpahead_badstate():

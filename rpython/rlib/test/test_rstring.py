@@ -8,7 +8,19 @@ from rpython.rlib.rstring import _search_normal, SEARCH_RFIND
 from rpython.rlib.buffer import StringBuffer
 from rpython.rtyper.test.tool import BaseRtypingTest
 
-from hypothesis import given, strategies as st, assume
+try:
+    from hypothesis import given, strategies as st, assume
+    has_hypothesis = True
+except ImportError:
+    has_hypothesis = False
+    def given(*args, **kwargs):
+        return lambda func: func
+    class _DummyStrategies(object):
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: None
+    st = _DummyStrategies()
+    def assume(x):
+        pass
 
 def test_split():
     def check_split(value, sub, *args, **kwargs):
@@ -17,6 +29,8 @@ def test_split():
 
         list_result = [list(i) for i in result]
         assert split(list(value), sub, *args) == list_result
+
+        assert split(StringBuffer(value), sub, *args) == result
 
         if PY2:
             assert split(buffer_type(value), sub, *args) == result
@@ -66,6 +80,8 @@ def test_rsplit():
 
         list_result = [list(i) for i in result]
         assert rsplit(list(value), sub, *args) == list_result
+
+        assert rsplit(StringBuffer(value), sub, *args) == result
 
         if PY2:
             assert rsplit(buffer_type(value), sub, *args) == result
@@ -314,6 +330,7 @@ class TestTranslates(BaseRtypingTest):
         res = self.interpret(fn, [])
         assert res
 
+@pytest.mark.skipif(not has_hypothesis, reason="hypothesis not installed")
 @given(u=st.text(), prefix=st.text(), suffix=st.text())
 def test_hypothesis_search(u, prefix, suffix):
     prefix = prefix.encode("utf-8")
@@ -423,6 +440,7 @@ def test_search_small_windows_and_rfind():
             _check_all(hay, ndl)
 
 
+@pytest.mark.skipif(not has_hypothesis, reason="hypothesis not installed")
 @given(st.text(), st.lists(st.text(), min_size=2), st.text(), st.integers(min_value=0, max_value=1000000))
 def test_hypothesis_search(needle, pieces, by, maxcount):
     needle = needle.encode("utf-8")

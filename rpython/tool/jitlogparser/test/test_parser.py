@@ -107,16 +107,26 @@ def test_name_no_first():
     assert res.repr() == res.chunks[1].repr()
 
 def test_lineno():
-    if sys.version_info >= (3,):
-        py.test.skip("unportable test: uses Python 2.7 bytecode offsets")
     fname = str(py.path.local(__file__).join('..', 'x.py'))
-    ops = parse('''
-    [i0, i1]
-    debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #0 LOAD_FAST")
-    debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #3 LOAD_FAST")
-    debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #6 BINARY_ADD")
-    debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #7 RETURN_VALUE")
-    ''' % locals())
+    if sys.version_info >= (3,):
+        code = LoopStorage().disassemble_code(fname, 5, 'f')
+        dmps = '\n'.join(
+            '        debug_merge_point(0, 0, "<code object f. file \'%s\'. line 5> #%d %s")'
+            % (fname, pos, code.map[pos].__class__.__name__)
+            for pos in sorted(code.map)
+        )
+        ops = parse('''
+        [i0, i1]
+%s
+        ''' % dmps)
+    else:
+        ops = parse('''
+        [i0, i1]
+        debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #0 LOAD_FAST")
+        debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #3 LOAD_FAST")
+        debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #6 BINARY_ADD")
+        debug_merge_point(0, 0, "<code object f. file '%(fname)s'. line 5> #7 RETURN_VALUE")
+        ''' % locals())
     res = Function.from_operations(ops.operations, LoopStorage())
     assert res.chunks[1].lineno == 6
 

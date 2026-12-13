@@ -1140,11 +1140,8 @@ class TestStandalone(StandaloneTestsVerified):
         self.compile(entry_point)
         # assert did not explode
 
-    def test_unicode_builder(self):
-        if twothree.PY3:
-            py.test.skip("no legacy RPython unicode type on Python 3")
+    def _run_builder_test(self, Builder, to_char, to_text):
         import random
-        from rpython.rlib.rstring import UnicodeBuilder
 
         to_do = []
         for i in range(15000):
@@ -1167,23 +1164,34 @@ class TestStandalone(StandaloneTestsVerified):
         expected = '\n'.join(expected)
 
         def entry_point(argv):
-            b = UnicodeBuilder(32)
+            b = Builder(32)
             for x in to_do:
                 if x < 1500:
                     print("``%s''" % str(b.build()))
                     if x < 1000:
-                        b = UnicodeBuilder(32)
+                        b = Builder(32)
                 elif x < 20000:
-                    b.append(twothree.unichr(32 + (x & 63)))
+                    b.append(to_char(32 + (x & 63)))
                 elif x < 30000:
-                    b.append_multiple_char(twothree.unichr(32 + (x & 63)), x % 93)
+                    b.append_multiple_char(to_char(32 + (x & 63)), x % 93)
                 else:
-                    b.append(unicode_type(str(x)))
+                    b.append(to_text(x))
             return 0
 
         t, cbuilder = self.compile(entry_point)
         out = cbuilder.cmdexec('')
         assert out.strip() == expected
+
+    def test_unicode_builder(self):
+        if twothree.PY3:
+            py.test.skip("no legacy RPython unicode type on Python 3")
+        from rpython.rlib.rstring import UnicodeBuilder
+        self._run_builder_test(
+            UnicodeBuilder, twothree.unichr, lambda x: unicode_type(str(x)))
+
+    def test_string_builder(self):
+        from rpython.rlib.rstring import StringBuilder
+        self._run_builder_test(StringBuilder, chr, str)
 
     def test_call_at_startup(self):
         from rpython.rtyper.extregistry import ExtRegistryEntry

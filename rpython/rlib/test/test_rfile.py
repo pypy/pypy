@@ -111,6 +111,7 @@ class TestFile(BaseRtypingTest):
             f2.close()
 
         if PY2:
+            # Py3 TextIOWrapper line buffering flushes past '\n' on write()
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -132,6 +133,7 @@ class TestFile(BaseRtypingTest):
             f2.close()
 
         if PY2:
+            # Py3 TextIOWrapper line buffering flushes past '\n' on write()
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -159,6 +161,7 @@ class TestFile(BaseRtypingTest):
                     assert f_reader.read() != ''
 
         if PY2:
+            # Py3 forbids unbuffered text mode ('r', 0)
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -188,6 +191,7 @@ class TestFile(BaseRtypingTest):
                         assert f_reader.read() != ''
 
         if PY2:
+            # Py3 forbids unbuffered text mode ('r', 0)
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -237,6 +241,7 @@ class TestFile(BaseRtypingTest):
                 f2.close()
 
         if PY2:
+            # 'U' mode removed in Py3.11
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -260,8 +265,7 @@ class TestFile(BaseRtypingTest):
             assert d == "a"
             assert e == ""
 
-        if PY2:
-            f()
+        f()
         self.interpret(f, [])
 
     def test_read_universal(self):
@@ -295,6 +299,7 @@ class TestFile(BaseRtypingTest):
             f.close()
 
         if PY2:
+            # 'U' mode removed in Py3.11
             f()
         self.interpret(f, [])
 
@@ -325,6 +330,7 @@ class TestFile(BaseRtypingTest):
             f.close()
 
         if PY2:
+            # Py3 forbids nonzero cur/end-relative seeks in text mode
             f()
             os.unlink(fname)
         self.interpret(f, [])
@@ -339,8 +345,17 @@ class TestFile(BaseRtypingTest):
             assert f.read() == "xxx"
             f.close()
 
-        if PY2:
-            f()
+        f()
+        self.interpret(f, [])
+
+    def test_create_temp_rfile(self):
+        def f():
+            f = rfile.create_temp_rfile()
+            f.write("xxx")
+            f.seek(0)
+            assert f.read() == "xxx"
+            f.close()
+
         self.interpret(f, [])
 
     def test_fdopen(self):
@@ -414,9 +429,8 @@ class TestFile(BaseRtypingTest):
             f2.close()
             f.close()
 
-        if PY2:
-            f()
-            os.unlink(fname)
+        f()
+        os.unlink(fname)
         self.interpret(f, [])
 
     def test_truncate(self):
@@ -441,6 +455,7 @@ class TestFile(BaseRtypingTest):
             f.close()
 
         if PY2:
+            # Py3 'w+b' mode requires bytes, not str
             f()
             os.unlink(fname)
         self.interpret(f, [])

@@ -12,20 +12,37 @@ from rpython.rlib.unicodedata import (
     unicodedb_14_0_0, unicodedb_15_0_0)
 
 
+BUNDLED_UNICODEDBS = {
+    '5.2.0': unicodedb_5_2_0,
+    '11.0.0': unicodedb_11_0_0,
+    '12.1.0': unicodedb_12_1_0,
+    '13.0.0': unicodedb_13_0_0,
+    '14.0.0': unicodedb_14_0_0,
+    '15.0.0': unicodedb_15_0_0,
+}
+
+
+def _get_host_unicodedb():
+    version = unicodedata.unidata_version
+    db = BUNDLED_UNICODEDBS.get(version)
+    if db is None:
+        pytest.skip("host unicodedata is %s, not a bundled version" % version)
+    return db
+
+
 class TestUnicodeData(object):
     def test_all_charnames_2bytes(self):
-        if unicodedata.unidata_version != '5.2.0':
-            py.test.skip('Needs python with unicode 5.2.0 database.')
+        db = _get_host_unicodedb()
 
         for i in range(65536):
             chr = twothree.unichr(i)
             try:
                 name = unicodedata.name(chr)
             except ValueError:
-                py.test.raises(KeyError, unicodedb_5_2_0.name, ord(chr))
+                py.test.raises(KeyError, db.name, ord(chr))
             else:
-                assert unicodedb_5_2_0.name(ord(chr)) == name
-                assert unicodedb_5_2_0.lookup(name) == ord(chr)
+                assert db.name(ord(chr)) == name
+                assert db.lookup(name) == ord(chr)
 
     def test_isprintable(self):
         assert unicodedb_5_2_0.isprintable(ord(' '))
@@ -50,12 +67,10 @@ class TestUnicodeData(object):
         assert unicodedb_5_2_0.isxidstart(oc)
 
     def test_compare_functions(self):
-        if unicodedata.unidata_version != '5.2.0':
-            pytest.skip("host unicodedata is %s, not 5.2.0" %
-                        unicodedata.unidata_version)
+        db = _get_host_unicodedb()
         def getX(fun, code):
             try:
-                return getattr(unicodedb_5_2_0, fun)(code)
+                return getattr(db, fun)(code)
             except KeyError:
                 return -1
 
@@ -64,11 +79,11 @@ class TestUnicodeData(object):
             assert unicodedata.digit(char, -1) == getX('digit', code)
             assert unicodedata.numeric(char, -1) == getX('numeric', code)
             assert unicodedata.decimal(char, -1) == getX('decimal', code)
-            assert unicodedata.category(char) == unicodedb_5_2_0.category(code)
-            assert unicodedata.bidirectional(char) == unicodedb_5_2_0.bidirectional(code)
-            assert unicodedata.decomposition(char) == unicodedb_5_2_0.decomposition(code)
-            assert unicodedata.mirrored(char) == unicodedb_5_2_0.mirrored(code)
-            assert unicodedata.combining(char) == unicodedb_5_2_0.combining(code)
+            assert unicodedata.category(char) == db.category(code)
+            assert unicodedata.bidirectional(char) == db.bidirectional(code)
+            assert unicodedata.decomposition(char) == db.decomposition(code)
+            assert unicodedata.mirrored(char) == db.mirrored(code)
+            assert unicodedata.combining(char) == db.combining(code)
             # east_asian_width has a different default for unassigned
             # characters on cpython (unicode says it should be 'N', CPython
             # returns 'F')
@@ -78,27 +93,158 @@ class TestUnicodeData(object):
             except ValueError:
                 pass
             else:
-                assert unicodedata.east_asian_width(char) == unicodedb_5_2_0.east_asian_width(code)
+                assert unicodedata.east_asian_width(char) == db.east_asian_width(code)
 
     def test_compare_methods(self):
-        if unicodedata.unidata_version != '5.2.0':
-            pytest.skip("host unicodedata is %s, not 5.2.0" %
-                        unicodedata.unidata_version)
+        db = _get_host_unicodedb()
         for code in range(0x10000):
             char = twothree.unichr(code)
-            assert char.isalnum() == unicodedb_5_2_0.isalnum(code)
-            assert char.isalpha() == unicodedb_5_2_0.isalpha(code)
-            assert char.isdecimal() == unicodedb_5_2_0.isdecimal(code)
-            assert char.isdigit() == unicodedb_5_2_0.isdigit(code)
-            assert char.islower() == unicodedb_5_2_0.islower(code)
-            assert char.isnumeric() == unicodedb_5_2_0.isnumeric(code)
-            assert char.isspace() == unicodedb_5_2_0.isspace(code), hex(code)
-            assert char.istitle() == (unicodedb_5_2_0.isupper(code) or unicodedb_5_2_0.istitle(code)), code
-            assert char.isupper() == unicodedb_5_2_0.isupper(code)
+            assert char.isalnum() == db.isalnum(code)
+            assert char.isalpha() == db.isalpha(code)
+            assert char.isdecimal() == db.isdecimal(code)
+            assert char.isdigit() == db.isdigit(code)
+            assert char.islower() == db.islower(code)
+            assert char.isnumeric() == db.isnumeric(code)
+            assert char.isspace() == db.isspace(code), hex(code)
+            assert char.istitle() == (db.isupper(code) or db.istitle(code)), code
+            assert char.isupper() == db.isupper(code)
 
-            assert char.lower() == twothree.unichr(unicodedb_5_2_0.tolower(code))
-            assert char.upper() == twothree.unichr(unicodedb_5_2_0.toupper(code))
-            assert char.title() == twothree.unichr(unicodedb_5_2_0.totitle(code)), hex(code)
+            assert char.lower() == twothree.unichr(db.tolower(code))
+            assert char.upper() == twothree.unichr(db.toupper(code))
+            assert char.title() == twothree.unichr(db.totitle(code)), hex(code)
+
+    def test_unicodedb_functions_and_methods(self):
+        # Host-independent checks covering all function/method helpers on both
+        # 5.2.0 and 15.0.0 databases so Python 3.14 always exercises them.
+        samples = [
+            (0x41, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Lu', bidirectional='L', decomposition='',
+                mirrored=False, combining=0, east_asian_width='Na',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=True, tolower=0x61, toupper=0x41, totitle=0x41,
+            )),
+            (0x61, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Ll', bidirectional='L', decomposition='',
+                mirrored=False, combining=0, east_asian_width='Na',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=True, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x61, toupper=0x41, totitle=0x41,
+            )),
+            (0x35, dict(
+                digit=5, numeric=5.0, decimal=5,
+                category='Nd', bidirectional='EN', decomposition='',
+                mirrored=False, combining=0, east_asian_width='Na',
+                isalnum=True, isalpha=False, isdecimal=True, isdigit=True,
+                islower=False, isnumeric=True, isspace=False, istitle=False,
+                isupper=False, tolower=0x35, toupper=0x35, totitle=0x35,
+            )),
+            (0x20, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Zs', bidirectional='WS', decomposition='',
+                mirrored=False, combining=0, east_asian_width='Na',
+                isalnum=False, isalpha=False, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=True, istitle=False,
+                isupper=False, tolower=0x20, toupper=0x20, totitle=0x20,
+            )),
+            (0x28, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Ps', bidirectional='ON', decomposition='',
+                mirrored=True, combining=0, east_asian_width='Na',
+                isalnum=False, isalpha=False, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x28, toupper=0x28, totitle=0x28,
+            )),
+            (0x01C5, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Lt', bidirectional='L',
+                decomposition='<compat> 0044 017E',
+                mirrored=False, combining=0, east_asian_width='N',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=True,
+                isupper=False, tolower=0x01C6, toupper=0x01C4, totitle=0x01C5,
+            )),
+            (0x00BD, dict(
+                digit=None, numeric=0.5, decimal=None,
+                category='No', bidirectional='ON',
+                decomposition='<fraction> 0031 2044 0032',
+                mirrored=False, combining=0, east_asian_width='A',
+                isalnum=True, isalpha=False, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=True, isspace=False, istitle=False,
+                isupper=False, tolower=0x00BD, toupper=0x00BD, totitle=0x00BD,
+            )),
+            (0x00B2, dict(
+                digit=2, numeric=2.0, decimal=None,
+                category='No', bidirectional='EN',
+                decomposition='<super> 0032',
+                mirrored=False, combining=0, east_asian_width='A',
+                isalnum=True, isalpha=False, isdecimal=False, isdigit=True,
+                islower=False, isnumeric=True, isspace=False, istitle=False,
+                isupper=False, tolower=0x00B2, toupper=0x00B2, totitle=0x00B2,
+            )),
+            (0x0301, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Mn', bidirectional='NSM', decomposition='',
+                mirrored=False, combining=230, east_asian_width='A',
+                isalnum=False, isalpha=False, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x0301, toupper=0x0301, totitle=0x0301,
+            )),
+            (0x00E9, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Ll', bidirectional='L', decomposition='0065 0301',
+                mirrored=False, combining=0, east_asian_width='A',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=True, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x00E9, toupper=0x00C9, totitle=0x00C9,
+            )),
+            (0xFF21, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Lu', bidirectional='L', decomposition='<wide> 0041',
+                mirrored=False, combining=0, east_asian_width='F',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=True, tolower=0xFF41, toupper=0xFF21, totitle=0xFF21,
+            )),
+            (0x05D0, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Lo', bidirectional='R', decomposition='',
+                mirrored=False, combining=0, east_asian_width='N',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x05D0, toupper=0x05D0, totitle=0x05D0,
+            )),
+            (0x65E5, dict(
+                digit=None, numeric=None, decimal=None,
+                category='Lo', bidirectional='L', decomposition='',
+                mirrored=False, combining=0, east_asian_width='W',
+                isalnum=True, isalpha=True, isdecimal=False, isdigit=False,
+                islower=False, isnumeric=False, isspace=False, istitle=False,
+                isupper=False, tolower=0x65E5, toupper=0x65E5, totitle=0x65E5,
+            )),
+        ]
+        for db in (unicodedb_5_2_0, unicodedb_15_0_0):
+            for code, expected in samples:
+                for fn in ('digit', 'numeric', 'decimal'):
+                    if expected[fn] is None:
+                        pytest.raises(KeyError, getattr(db, fn), code)
+                    else:
+                        assert getattr(db, fn)(code) == expected[fn]
+                for fn in ('category', 'bidirectional', 'decomposition',
+                           'mirrored', 'combining', 'east_asian_width',
+                           'isalnum', 'isalpha', 'isdecimal', 'isdigit',
+                           'islower', 'isnumeric', 'isspace', 'istitle',
+                           'isupper', 'tolower', 'toupper', 'totitle'):
+                    assert getattr(db, fn)(code) == expected[fn]
+        assert unicodedb_5_2_0.toupper(0x025C) == 0x025C
+        assert unicodedb_15_0_0.toupper(0x025C) == 0xA7AB
+        assert unicodedb_5_2_0.category(0x1E4F9) == 'Cn'
+        assert unicodedb_15_0_0.category(0x1E4F9) == 'Nd'
+        assert unicodedb_15_0_0.isdecimal(0x1E4F9)
+        assert unicodedb_15_0_0.isdigit(0x1E4F9)
+        assert unicodedb_15_0_0.isnumeric(0x1E4F9)
 
     def test_hangul_difference_520(self):
         assert unicodedb_5_2_0.name(40874) == 'CJK UNIFIED IDEOGRAPH-9FAA'

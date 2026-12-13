@@ -1167,10 +1167,7 @@ class BaseBackendTest(Runner):
     def test_unicode_basic(self):
         if twothree.PY3:
             py.test.skip("legacy RPython unicode not supported on Python 3")
-        if twothree.PY3:
-            u_box = self.alloc_string("hello")
-        else:
-            u_box = self.alloc_unicode(u"hello\u1234")
+        u_box = self.alloc_unicode(u"hello\u1234")
         r = self.execute_operation(rop.UNICODELEN, [u_box], 'int')
         assert r == 6
         r = self.execute_operation(rop.UNICODEGETITEM, [u_box, InputArgInt(5)],

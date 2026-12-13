@@ -9,17 +9,24 @@ from rpython.translator.c.test.test_genc import compile
 from rpython.translator.c.test.test_standalone import StandaloneTests
 posix = __import__(os.name)
 
-def test_time_clock():
-    if not hasattr(time, 'clock'):
-        py.test.skip("time.clock removed in Python 3.8+")
+def _check_clock(clock_fn):
     def does_stuff():
-        t1 = t2 = time.clock()
+        t1 = t2 = clock_fn()
         while abs(t2 - t1) < 0.01:
-            t2 = time.clock()
+            t2 = clock_fn()
         return t2 - t1
     f1 = compile(does_stuff, [])
     t = f1()
     assert 0 < t < 1.5
+
+def test_time_clock():
+    if not hasattr(time, 'clock'):
+        py.test.skip("time.clock removed in Python 3.8+")
+    _check_clock(time.clock)
+
+def test_rtime_clock():
+    from rpython.rlib import rtime
+    _check_clock(rtime.clock)
 
 def test_time_sleep():
     def does_nothing():

@@ -4936,11 +4936,19 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
 
     @pytest.mark.skipif(sys.platform=='darwin', reason='symbolics comparison breaks the untranslated optimizer')
     def test_call_time_clock(self):
-        if twothree.PY3:
-            py.test.skip("time.clock() removed in Python 3.8")
         import time
+        if not hasattr(time, 'clock'):
+            py.test.skip("time.clock() removed in Python 3.8")
         def g():
             time.clock()
+            return 0
+        self.interp_operations(g, [])
+
+    @pytest.mark.skipif(sys.platform=='darwin', reason='symbolics comparison breaks the untranslated optimizer')
+    def test_call_rtime_clock(self):
+        from rpython.rlib import rtime
+        def g():
+            rtime.clock()
             return 0
         self.interp_operations(g, [])
 

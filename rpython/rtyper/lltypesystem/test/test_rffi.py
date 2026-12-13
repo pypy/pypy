@@ -952,6 +952,11 @@ def test_force_cast_unichar():
     else:
         assert cast(LONG, cast(INT, x)) == -1
 
+def test_cast_unichar_roundtrip():
+    x = cast(lltype.UniChar, 0x1234)
+    assert x == u'\u1234'
+    assert cast(LONG, x) == 0x1234
+
 def test_c_memcpy():
     p1 = str2charp("hello")
     p2 = str2charp("WORLD")

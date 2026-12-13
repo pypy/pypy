@@ -3516,7 +3516,6 @@ class TestAnnotateTestCase:
             assert isinstance(s, annmodel.SomeUnicodeString)
             assert s.no_nul
 
-    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode type does not exist on Python 3")
     def test_strformatting_unicode(self):
         def f(x):
             return '%s' % twothree.unichr(x)

@@ -16,30 +16,28 @@ class TestTime(BaseRtypingTest):
         res1 = self.interpret(fn, [])
         assert t0 <= res0 <= t1 <= res1
 
-    def test_time_clock(self):
-        if not hasattr(time, 'clock'):
-            py.test.skip("time.clock removed in Python 3.8")
+    def _check_clock(self, clock_fn, ref_clock):
         def sleep(t):
             # a version of time.sleep() that consumes actual CPU time
-            start = time.clock()
-            while abs(time.clock() - start) <= t:
+            start = clock_fn()
+            while abs(clock_fn() - start) <= t:
                 pass
         def f():
-            return time.clock()
-        t0 = time.clock()
+            return clock_fn()
+        t0 = ref_clock()
         sleep(0.011)
         t1 = self.interpret(f, [])
         sleep(0.011)
-        t2 = time.clock()
+        t2 = ref_clock()
         sleep(0.011)
         t3 = self.interpret(f, [])
         sleep(0.011)
-        t4 = time.clock()
+        t4 = ref_clock()
         sleep(0.011)
         t5 = self.interpret(f, [])
         sleep(0.011)
-        t6 = time.clock()
-        # time.clock() and t1() might have a different notion of zero, so
+        t6 = ref_clock()
+        # ref_clock() and f() might have a different notion of zero, so
         # we can only subtract two numbers returned by the same function.
         # Moreover they might have different precisions, but it should
         # be at least 0.01 seconds, hence the "sleeps".
@@ -48,6 +46,15 @@ class TestTime(BaseRtypingTest):
         assert 0.0099 <= t4-t2 <= t5-t1 <= t6-t0 <= 9.0
         assert 0.0099 <= t5-t3 <= t6-t2 <= 9.0
         assert 0.0099 <= t6-t4 <= 9.0
+
+    def test_time_clock(self):
+        if not hasattr(time, 'clock'):
+            py.test.skip("time.clock removed in Python 3.8")
+        self._check_clock(time.clock, time.clock)
+
+    def test_rtime_clock(self):
+        ref_clock = getattr(time, 'process_time', rtime.clock)
+        self._check_clock(rtime.clock, ref_clock)
 
     def test_time_sleep(self):
         def does_nothing():

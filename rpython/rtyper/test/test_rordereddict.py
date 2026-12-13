@@ -9,6 +9,12 @@ try:
     has_hypothesis = True
 except ImportError:
     has_hypothesis = False
+    def given(*args, **kwargs):
+        return lambda func: func
+    class _DummyStrategy(object):
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: None
+    strategies = _DummyStrategy()
 
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rtyper.lltypesystem import rordereddict, rstr
@@ -381,31 +387,31 @@ class TestRDictDirect(object):
             num_nonfrees += (got > 0)
         assert d.resize_counter <= idx.getlength() * 2 - num_nonfrees * 3
 
-    if has_hypothesis:
-        @given(strategies.lists(strategies.integers(min_value=1, max_value=5)))
-        def test_direct_move_to_end(self, lst):
-            DICT = self._get_int_dict()
-            ll_d = rordereddict.ll_newdict(DICT)
-            rordereddict.ll_dict_setitem(ll_d, 1, 11)
-            rordereddict.ll_dict_setitem(ll_d, 2, 22)
-            def content():
-                return [(entry.key, entry.value) for entry in self._ll_iter(ll_d)]
-            for case in lst:
-                if case == 1:
-                    rordereddict.ll_dict_move_to_end(ll_d, 1, True)
-                    assert content() == [(2, 22), (1, 11)]
-                elif case == 2:
-                    rordereddict.ll_dict_move_to_end(ll_d, 2, True)
-                    assert content() == [(1, 11), (2, 22)]
-                elif case == 3:
-                    pytest.raises(KeyError, rordereddict.ll_dict_move_to_end,
-                                                     ll_d, 3, True)
-                elif case == 4:
-                    rordereddict.ll_dict_move_to_end(ll_d, 2, False)
-                    assert content() == [(2, 22), (1, 11)]
-                elif case == 5:
-                    rordereddict.ll_dict_move_to_end(ll_d, 1, False)
-                    assert content() == [(1, 11), (2, 22)]
+    @pytest.mark.skipif(not has_hypothesis, reason="hypothesis not installed")
+    @given(strategies.lists(strategies.integers(min_value=1, max_value=5)))
+    def test_direct_move_to_end(self, lst):
+        DICT = self._get_int_dict()
+        ll_d = rordereddict.ll_newdict(DICT)
+        rordereddict.ll_dict_setitem(ll_d, 1, 11)
+        rordereddict.ll_dict_setitem(ll_d, 2, 22)
+        def content():
+            return [(entry.key, entry.value) for entry in self._ll_iter(ll_d)]
+        for case in lst:
+            if case == 1:
+                rordereddict.ll_dict_move_to_end(ll_d, 1, True)
+                assert content() == [(2, 22), (1, 11)]
+            elif case == 2:
+                rordereddict.ll_dict_move_to_end(ll_d, 2, True)
+                assert content() == [(1, 11), (2, 22)]
+            elif case == 3:
+                pytest.raises(KeyError, rordereddict.ll_dict_move_to_end,
+                                                 ll_d, 3, True)
+            elif case == 4:
+                rordereddict.ll_dict_move_to_end(ll_d, 2, False)
+                assert content() == [(2, 22), (1, 11)]
+            elif case == 5:
+                rordereddict.ll_dict_move_to_end(ll_d, 1, False)
+                assert content() == [(1, 11), (2, 22)]
 
     def test_direct_move_to_start_bug(self):
         DICT = self._get_int_dict()
