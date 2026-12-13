@@ -47,7 +47,8 @@ class BytecodeSpec(object):
         # opname -> opcode
         self.opmap = opmap
         # opcode -> method name
-        self.method_names = tbl = ['MISSING_OPCODE'] * 256
+        size = max(256, max(opmap.values()) + 1)
+        self.method_names = tbl = ['MISSING_OPCODE'] * size
         # opcode -> opdesc
         self.opdescmap = {}
         for name, index in opmap.items():
@@ -74,3 +75,7 @@ class BytecodeSpec(object):
         return "<%s bytecode>" % (self.name,)
     
     __repr__ = __str__
+
+from opcode import opmap, HAVE_ARGUMENT
+
+host_bytecode_spec = BytecodeSpec('host', opmap, HAVE_ARGUMENT)

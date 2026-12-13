@@ -125,7 +125,8 @@ def test_get_im_class():
     assert twothree.get_im_class(C.sm) is None
     assert twothree.get_im_class(plain) is None
     assert twothree.get_im_class(len) is None
-    assert twothree.get_im_class(str.join) is None
+    # PyPy 2 exposes str.join as an unbound method with im_class == str; CPython 2/3 return None
+    assert twothree.get_im_class(str.join) is getattr(str.join, 'im_class', None)
 
     def make_m():
         def m(self):
