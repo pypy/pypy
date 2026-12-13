@@ -175,6 +175,22 @@ class VMProf(object):
         if res < 0:
             raise VMProfError(os.strerror(rposix.get_saved_errno()))
 
+    @jit.dont_look_inside
+    def start_span(self, name):
+        """Write a span start record and return the new span ID.
+        """
+        res = self.cintf.vmprof_start_span(name, len(name))
+        span_id = rffi.cast(lltype.Signed, res)
+        if span_id < 0:
+            raise VMProfError("could not write span record")
+        return span_id
+
+    @jit.dont_look_inside
+    def stop_span(self, span_id):
+        """Write a span stop record for an ID returned by start_span()."""
+        res = self.cintf.vmprof_stop_span(rffi.cast(rffi.LONG, span_id))
+        if rffi.cast(lltype.Signed, res) < 0:
+            raise VMProfError("could not write span record")
 
     def _write_code_registration(self, uid, name):
         assert name.count(':') == 3 and len(name) <= MAX_FUNC_NAME, (

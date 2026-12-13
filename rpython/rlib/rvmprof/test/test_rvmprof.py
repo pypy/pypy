@@ -11,6 +11,7 @@ from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.rtyper.lltypesystem import rffi, lltype
 from rpython.rlib.rvmprof.test.profile_reader import read_profile
 
+
 @pytest.mark.usefixtures('init')
 class RVMProfTest(object):
 
@@ -181,6 +182,59 @@ class TestEnable(RVMProfSamplingTest):
         prof = read_profile(self.tmpfilename)
         assert prof.profile_memory
         assert all(p[-1] > 0 for p in prof.profiles)
+
+
+class TestSpans(RVMProfTest):
+    ENTRY_POINT_ARGS = (str, int)
+
+    @rvmprof.vmprof_execute_code("span_work", lambda self, code, value: code)
+    def work(self, code, value):
+        for i in range(10000):
+            value = (value + (i << 1)) ^ (value >> 3)
+        return value
+
+    def entry_point(self, filename, real_time):
+        code = self.MyCode('py:span_work:0:test_spans')
+        rvmprof.register_code(code, self.MyCode.get_name)
+        fd = os.open(filename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)
+        rvmprof.enable(fd, 0.004, real_time=real_time)
+        try:
+            outer = rvmprof.start_span('outer')
+            for phase in range(2):
+                inner = rvmprof.start_span('work')
+                stop = time.time() + 0.15
+                value = phase
+                while time.time() < stop:
+                    value = self.work(code, value)
+                rvmprof.stop_span(inner)
+            rvmprof.stop_span(outer)
+        finally:
+            rvmprof.disable()
+            os.close(fd)
+        return outer
+
+    @pytest.mark.parametrize('real_time', [0, 1])
+    def test_spans(self, tmpdir, real_time):
+        filename = str(tmpdir.join('spans.vmprof'))
+        outer_id = self.rpy_entry_point(filename, real_time)
+        prof = read_profile(filename)
+        assert prof.version == 8
+        assert len(prof.spans) == 3
+        outer = prof.spans[outer_id]
+        assert outer.name == 'outer'
+        assert outer.thread_id != 0
+        assert all(span.thread_id == outer.thread_id
+                   for span in prof.spans.values())
+        inner_spans = [span for span in prof.spans.values()
+                       if span.id != outer_id]
+        assert len(set(span.id for span in inner_spans)) == 2
+        for span in inner_spans:
+            assert span.name == 'work'
+            assert outer.start <= span.start <= span.stop <= outer.stop
+            samples = prof.samples_for_span(span.id)
+            assert samples
+            assert any(prof.get_name(addr) == 'py:span_work:0:test_spans'
+                       for sample in samples for addr in sample[0])
 
 
 class TestNative(RVMProfSamplingTest):

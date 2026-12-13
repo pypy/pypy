@@ -23,8 +23,15 @@ int get_stack_trace(PY_THREAD_STATE_T * current, void** result, int max_depth, i
 #include "vmp_stack.h" // reduces warings
 #endif
 
+#ifdef VMPROF_UNIX
+#include "vmprof_unix.h"
+#else
+#include <windows.h>
+#endif
+
 
 static volatile int is_enabled = 0;
+static long last_span_id = 0;
 static long prepare_interval_usec = 0;
 static long profile_interval_usec = 0;
 
@@ -137,7 +144,8 @@ int opened_profile(const char *interp_name, int memory, int proflines, int nativ
     }
     header.interp_name[0] = MARKER_HEADER;
     header.interp_name[1] = '\x00';
-    header.interp_name[2] = VERSION_SAMPLE_TIME;
+    header.interp_name[2] = VERSION_SPAN;
+    last_span_id = 0;
     header.interp_name[3] = memory*PROFILE_MEMORY + proflines*PROFILE_LINES + \
                             native*PROFILE_NATIVE + real_time*PROFILE_REAL_TIME;
 #ifdef RPYTHON_VMPROF
@@ -164,6 +172,79 @@ int opened_profile(const char *interp_name, int memory, int proflines, int nativ
     }
 
     return success;
+}
+
+
+int vmp_write_span(int event, long span_id, const char *name, long namelen)
+{
+    char record[2 + sizeof(int64_t) + 3 * sizeof(long) + MAX_SPAN_NAME];
+    char *cursor = record;
+    long size;
+#ifdef VMPROF_UNIX
+    int64_t timestamp = vmp_sample_time_ns(vmprof_get_itimer_type() == ITIMER_PROF);
+    long thread_id = (long)pthread_self();
+    struct profbuf_s *p;
+#else
+    int64_t timestamp = vmp_sample_time_ns(0);
+    long thread_id = (long)GetCurrentThreadId();
+#endif
+
+    if (namelen > MAX_SPAN_NAME)
+        namelen = MAX_SPAN_NAME;   /* cut bytewise, may split a UTF-8 char */
+    *cursor++ = MARKER_SPAN;
+    *cursor++ = (char)event;
+    memcpy(cursor, &timestamp, sizeof(timestamp));
+    cursor += sizeof(timestamp);
+    memcpy(cursor, &span_id, sizeof(long));
+    cursor += sizeof(long);
+    memcpy(cursor, &thread_id, sizeof(long));
+    cursor += sizeof(long);
+    if (event == SPAN_START) {
+        memcpy(cursor, &namelen, sizeof(long));
+        cursor += sizeof(long);
+        memcpy(cursor, name, namelen);
+        cursor += namelen;
+    }
+    size = (long)(cursor - record);
+
+#ifdef VMPROF_UNIX
+    /* go through the same buffers as the signal handler's samples */
+    p = reserve_buffer(vmp_profile_fileno());
+    if (p == NULL)
+        return -1;
+    memcpy(p->data, record, size);
+    p->data_size = (unsigned int)size;
+    commit_buffer(vmp_profile_fileno(), p);
+    return 0;
+#else
+    return vmp_write_all(record, size);
+#endif
+}
+
+long vmprof_start_span(const char *name, long namelen)
+{
+    long span_id;
+    if (vmp_profile_fileno() < 0)
+        return 0;
+#ifdef VMPROF_UNIX
+    if (vmprof_get_profile_interval_usec() <= 0)
+        return 0;
+#endif
+    span_id = ++last_span_id;
+    if (vmp_write_span(SPAN_START, span_id, name, namelen) < 0)
+        return -1;
+    return span_id;
+}
+
+int vmprof_stop_span(long span_id)
+{
+    if (span_id <= 0 || vmp_profile_fileno() < 0)
+        return 0;
+#ifdef VMPROF_UNIX
+    if (vmprof_get_profile_interval_usec() <= 0)
+        return 0;
+#endif
+    return vmp_write_span(SPAN_STOP, span_id, NULL, 0);
 }
 
 

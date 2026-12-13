@@ -187,6 +187,10 @@ def setup():
     vmprof_disable = rffi.llexternal("vmprof_disable", [], rffi.INT,
                                      compilation_info=eci,
                                      save_err=rffi.RFFI_SAVE_ERRNO)
+    vmprof_start_span = rffi.llexternal("vmprof_start_span", [rffi.CCHARP, rffi.LONG],
+                                    rffi.LONG, compilation_info=eci, releasegil=False)
+    vmprof_stop_span = rffi.llexternal("vmprof_stop_span", [rffi.LONG],
+                                    rffi.INT, compilation_info=eci, releasegil=False)
     vmprof_register_virtual_function = rffi.llexternal(
                                            "vmprof_register_virtual_function",
                                            [rffi.CCHARP, rffi.LONG, rffi.INT],
