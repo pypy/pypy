@@ -239,6 +239,7 @@ class AbstractAttribute(object):
                     stack[stack_index] = erase_map(current)
                     stack[stack_index + 1] = erase_item(w_self_value)
                     stack_index += 2
+                    current._mark_mutated()
                     current = current.back
                     obj._mapdict_pop_attribute(current)
             attr._switch_map_and_write_increase_storage1(obj, w_value)
@@ -436,6 +437,12 @@ class PlainAttribute(AbstractAttribute):
         w_value = self._prim_direct_read(obj)
         new_obj._get_mapdict_map().add_attr(new_obj, self.name, self.attrkind, w_value)
 
+    def _mark_mutated(self):
+        # must be called when obj stops using self without being freed: it
+        # can come back to self later with a different value
+        if not self.ever_mutated:
+            self.ever_mutated = True
+
     def _direct_read(self, obj):
         return unerase_item(obj._mapdict_read_storage(self.storageindex))
 
@@ -463,11 +470,11 @@ class PlainAttribute(AbstractAttribute):
     def delete(self, obj, name, attrkind):
         if attrkind == self.attrkind and name == self.name:
             # ok, attribute is deleted
-            if not self.ever_mutated:
-                self.ever_mutated = True
+            self._mark_mutated()
             return self.back.copy(obj)
         new_obj = self.back.delete(obj, name, attrkind)
         if new_obj is not None:
+            self._mark_mutated()
             self._copy_attr(obj, new_obj)
         return new_obj
 
@@ -484,6 +491,7 @@ class PlainAttribute(AbstractAttribute):
 
     def set_terminator(self, obj, terminator):
         new_obj = self.back.set_terminator(obj, terminator)
+        self._mark_mutated()
         self._copy_attr(obj, new_obj)
         return new_obj
 
@@ -511,6 +519,7 @@ class PlainAttribute(AbstractAttribute):
 
     def remove_dict_entries(self, obj):
         new_obj = self.back.remove_dict_entries(obj)
+        self._mark_mutated()
         if self.attrkind != DICT:
             self._copy_attr(obj, new_obj)
         return new_obj
