@@ -97,6 +97,13 @@ class JitCounter:
         self.timetable = lltype.malloc(rffi.CArray(ENTRY), self.size,
                                        flavor='raw', zero=True,
                                        track_allocation=False)
+        # A second table for failing guards, decayed faster: a guard that
+        # fails often in a short time gets a bridge before trace_eagerness
+        self.fasttable = lltype.malloc(rffi.CArray(ENTRY), self.size,
+                                       flavor='raw', zero=True,
+                                       track_allocation=False)
+        self.decay_by_mult = 1.0
+        self.fast_decay_by_mult = 1.0
         self._nexthash = r_uint(0)
         #
         # The table of JitCell entries, recording already-compiled loops
@@ -114,6 +121,7 @@ class JitCounter:
                 if glob.step == 32:
                     glob.step = 0
                     self.decay_all_counters()
+                    decay_fast_counters(self)
             if not hasattr(translator, '_jit2gc'):
                 translator._jit2gc = {}
             translator._jit2gc['invoke_after_minor_collection'] = (
@@ -182,8 +190,8 @@ class JitCounter:
             p_entry.times[n] = r_singlefloat(0.0)
         return n
 
-    def tick(self, hash, increment):
-        p_entry = self.timetable[self._get_index(hash)]
+    def _tick(self, table, hash, increment):
+        p_entry = table[self._get_index(hash)]
         subhash = self._get_subhash(hash)
         #
         if p_entry.subhashes[0] == subhash:
@@ -197,9 +205,16 @@ class JitCounter:
             return False
         else:
             # when the bound is reached, we immediately reset the value to 0.0
-            self.reset(hash)
+            self._reset(table, hash)
             return True
+    _tick._always_inline_ = True
+
+    def tick(self, hash, increment):
+        return self._tick(self.timetable, hash, increment)
     tick._always_inline_ = True
+
+    def tick_fast(self, hash, increment):
+        return self._tick(self.fasttable, hash, increment)
 
     def change_current_fraction(self, hash, new_fraction):
         """Change the value stored for 'hash' to be the given 'new_fraction',
@@ -230,7 +245,10 @@ class JitCounter:
         p_entry.times[0]     = r_singlefloat(new_fraction)
 
     def reset(self, hash):
-        p_entry = self.timetable[self._get_index(hash)]
+        self._reset(self.timetable, hash)
+
+    def _reset(self, table, hash):
+        p_entry = table[self._get_index(hash)]
         subhash = self._get_subhash(hash)
         for i in range(5):
             if p_entry.subhashes[i] == subhash:
@@ -263,6 +281,13 @@ class JitCounter:
             decay = 1000
         self.decay_by_mult = 1.0 - (decay * 0.001)
 
+    def set_fast_decay(self, decay):
+        if decay < 0:
+            decay = 0
+        elif decay > 1000:
+            decay = 1000
+        self.fast_decay_by_mult = 1.0 - (decay * 0.001)
+
     def decay_all_counters(self):
         # Called during a minor collection by the GC, to gradually decay
         # counters that didn't reach their maximum.  Thus if a counter
@@ -276,6 +301,13 @@ class JitCounter:
         # time, but where compiling all but the first one is pointless.
         p = rffi.cast(rffi.CCHARP, self.timetable)
         pypy__decay_jit_counters(p, self.decay_by_mult, self.size)
+
+
+def decay_fast_counters(jc):
+    # Only called from the minor collection hook, not when a loop is compiled.
+    # A function, not a method: the hook is annotated too late to add methods
+    p = rffi.cast(rffi.CCHARP, jc.fasttable)
+    pypy__decay_jit_counters(p, jc.fast_decay_by_mult, jc.size)
 
 
 # this function is written directly in C; gcc will optimize it using SSE
@@ -313,6 +345,7 @@ class DeterministicJitCounter(JitCounter):
         def make_null_entry():
             return lltype.malloc(ENTRY, immortal=True, zero=True)
         self.timetable = defaultdict(make_null_entry)
+        self.fasttable = defaultdict(make_null_entry)
         self.celltable = defaultdict(lambda: None)
 
     def _get_index(self, hash):
@@ -325,4 +358,5 @@ class DeterministicJitCounter(JitCounter):
 
     def _clear_all(self):
         self.timetable.clear()
+        self.fasttable.clear()
         self.celltable.clear()

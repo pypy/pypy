@@ -259,6 +259,12 @@ class WarmEnterState(object):
     def set_param_trace_eagerness(self, value):
         self.increment_trace_eagerness = self._compute_threshold(value)
 
+    def set_param_trace_eagerness_fast(self, value):
+        self.increment_trace_eagerness_fast = self._compute_threshold(value)
+
+    def set_param_decay_fast(self, decay):
+        self.warmrunnerdesc.jitcounter.set_fast_decay(decay)
+
     def set_param_trace_limit(self, value):
         if value < 0:
             raise ValueError

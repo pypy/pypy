@@ -128,3 +128,29 @@ def test_change_current_fraction():
     assert r is False
     r = jc.tick(index2hash(jc, 104), incr)
     assert r is True
+
+def test_tick_fast():
+    jc = JitCounter(size=16)
+    incr = jc.compute_threshold(4)
+    for i in range(3):
+        assert jc.tick(104857600, incr) is False
+        assert jc.tick_fast(104857600, incr) is False
+    assert jc.tick_fast(104857600, incr) is True
+    assert jc.tick_fast(104857600, incr) is False   # reset
+    assert jc.tick(104857600, incr) is True
+
+def test_decay_fast(monkeypatch):
+    from rpython.jit.metainterp import counter
+    from rpython.rtyper.lltypesystem import rffi
+    jc = JitCounter(size=16)
+    jc.set_decay(40)
+    jc.set_fast_decay(500)
+    seen = []
+    monkeypatch.setattr(counter, 'pypy__decay_jit_counters',
+                        lambda p, f, size: seen.append((p, f, size)))
+    jc.decay_all_counters()
+    assert [(f, size) for p, f, size in seen] == [(0.96, 16)]
+    counter.decay_fast_counters(jc)
+    assert [(f, size) for p, f, size in seen] == [(0.96, 16), (0.5, 16)]
+    assert seen[0][0] == rffi.cast(rffi.CCHARP, jc.timetable)
+    assert seen[1][0] == rffi.cast(rffi.CCHARP, jc.fasttable)

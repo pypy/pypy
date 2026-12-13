@@ -3205,6 +3205,27 @@ class BasicTests:
         res = self.meta_interp(f, [1])
         assert res == f(1)
 
+    def test_trace_eagerness_fast(self):
+        myjitdriver = JitDriver(greens = [], reds = ['i', 'res'])
+        def f(fast):
+            set_param(None, 'trace_eagerness', 999999)
+            set_param(None, 'trace_eagerness_fast', fast)
+            i = res = 0
+            while i < 200:
+                myjitdriver.jit_merge_point(i=i, res=res)
+                if i % 3 == 0:
+                    res += 2
+                else:
+                    res += 1
+                i += 1
+            return res
+        res = self.meta_interp(f, [0])
+        assert res == f(0)
+        self.check_trace_count(1)
+        res = self.meta_interp(f, [5])
+        assert res == f(5)
+        self.check_trace_count(2)
+
     def test_remove_array_operations(self):
         myjitdriver = JitDriver(greens = [], reds = ['a'])
         class W_Int:

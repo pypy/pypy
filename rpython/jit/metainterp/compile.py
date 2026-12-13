@@ -780,8 +780,11 @@ class AbstractResumeGuardDescr(ResumeDescr):
             hash = r_uint(current_object_addr_as_int(self) * 777767777 +
                           intval * 1442968193)
         #
-        increment = jitdriver_sd.warmstate.increment_trace_eagerness
-        return jitcounter.tick(hash, increment)
+        warmstate = jitdriver_sd.warmstate
+        if jitcounter.tick(hash, warmstate.increment_trace_eagerness):
+            return True
+        increment = warmstate.increment_trace_eagerness_fast
+        return increment > 0.0 and jitcounter.tick_fast(hash, increment)
 
     def start_compiling(self):
         # start tracing and compiling from this guard.

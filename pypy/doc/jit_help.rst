@@ -18,6 +18,11 @@ Advanced JIT options
     according to the formula ``val *= 1.0 - (decay / 1000)``. This avoids JIT
     compilation of rare paths even on long-running programs.
 
+ decay_fast=N
+    amount to regularly decay the trace_eagerness_fast counters by (0=none,
+    1000=max) (default 500). Applied every 32 minor collections, with the same
+    formula as ``decay``.
+
  disable_unrolling=N
     after how many operations we should not unroll (default 200)
 
@@ -56,6 +61,12 @@ Advanced JIT options
  trace_eagerness=N
     number of times a guard has to fail before we start compiling a bridge
     (default 200)
+
+ trace_eagerness_fast=N
+    number of times a guard has to fail, counted with decay_fast, before we
+    start compiling a bridge (0=off) (default 0). A second counter next to
+    trace_eagerness: because it decays quickly, it only triggers for guards
+    that fail many times in a short period.
 
  trace_limit=N
     number of recorded operations before we abort tracing with ABORT_TOO_LONG
