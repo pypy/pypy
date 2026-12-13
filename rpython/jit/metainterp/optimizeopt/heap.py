@@ -387,6 +387,9 @@ class OptHeap(Optimization):
             if not descr.is_always_pure():
                 for index, cf in submap.const_indexes.iteritems():
                     cf.invalidate(None)
+                # const_indexes can be empty, so the invalidate() calls
+                # above don't necessarily clear the variable-index cache
+                submap.clear_varindex()
         self.cached_dict_reads.clear()
 
     def field_cache(self, descr):
