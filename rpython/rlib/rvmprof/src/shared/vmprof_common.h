@@ -45,6 +45,9 @@ long vmp_native_thread_id(void);
 
 #endif
 
+/* thread.get_ident() of the calling thread */
+long vmp_thread_id(void);
+
 #define MAX_STACK_DEPTH   \
     ((SINGLE_BUF_SIZE - sizeof(struct prof_stacktrace_s)) / sizeof(void *))
 

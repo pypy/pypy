@@ -175,18 +175,26 @@ int opened_profile(const char *interp_name, int memory, int proflines, int nativ
 }
 
 
+long vmp_thread_id(void)
+{
+#ifdef VMPROF_UNIX
+    return (long)pthread_self();
+#else
+    return (long)GetCurrentThreadId();
+#endif
+}
+
 int vmp_write_span(int event, long span_id, const char *name, long namelen)
 {
     char record[2 + sizeof(int64_t) + 3 * sizeof(long) + MAX_SPAN_NAME];
     char *cursor = record;
     long size;
+    long thread_id = vmp_thread_id();
 #ifdef VMPROF_UNIX
     int64_t timestamp = vmp_sample_time_ns(vmprof_get_itimer_type() == ITIMER_PROF);
-    long thread_id = (long)pthread_self();
     struct profbuf_s *p;
 #else
     int64_t timestamp = vmp_sample_time_ns(0);
-    long thread_id = (long)GetCurrentThreadId();
 #endif
 
     if (namelen > MAX_SPAN_NAME)
