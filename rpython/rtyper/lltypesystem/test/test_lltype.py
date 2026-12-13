@@ -738,6 +738,27 @@ def test_subarray_keeps_array_alive():
     import gc; gc.collect(); gc.collect()
     ptr2[0] = 5    # crashes if the array was deallocated
 
+def test_subarray_cleanup_cache():
+    S1 = Struct('SubarrayCleanup1', ('x', Signed))
+    S2 = Struct('SubarrayCleanup2', ('x', Signed))
+    p1 = malloc(S1, flavor='raw')
+    p2a = malloc(S2, flavor='raw')
+    p2b = malloc(S2, flavor='raw')
+    sub1 = direct_fieldptr(p1, 'x')
+    sub2a = direct_fieldptr(p2a, 'x')
+    sub2b = direct_fieldptr(p2b, 'x')
+    free(p1, flavor='raw')
+    free(p2a, flavor='raw')
+    del sub1, sub2a
+    lltype._subarray._cleanup_cache()
+    assert S1 not in lltype._subarray._cache
+    assert p2b._obj in lltype._subarray._cache[S2]
+    assert direct_fieldptr(p2b, 'x') == sub2b
+    free(p2b, flavor='raw')
+    del sub2b
+    lltype._subarray._cleanup_cache()
+    assert S2 not in lltype._subarray._cache
+
 def test_identityhash():
     S = GcStruct('S', ('x', Signed))
     S2 = GcStruct('S2', ('super', S))
