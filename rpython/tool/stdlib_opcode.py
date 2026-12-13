@@ -19,10 +19,6 @@ class _BaseOpcodeDesc(object):
             i = 1000000
         return i, self.index
 
-    def __cmp__(self, other):
-        return (cmp(self.__class__, other.__class__) or
-                cmp(self.sortkey(), other.sortkey()))
-
     def __str__(self):
         return "<OpcodeDesc code=%d name=%s at %x>" % (self.index, self.name, id(self))
     
