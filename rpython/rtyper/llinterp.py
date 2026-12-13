@@ -1103,7 +1103,7 @@ class LLFrame(object):
         else:
             assert offset.TYPE == RESTYPE
             value = getattr(addr, str(RESTYPE).lower())[offset.repeat]
-        assert lltype.typeOf(value) == RESTYPE
+        assert lltype._same_type_for_val(RESTYPE, lltype.typeOf(value))
         return value
     op_raw_load.need_result_type = True
 
@@ -1126,8 +1126,8 @@ class LLFrame(object):
         elif isinstance(offset, llmemory.ArrayLengthOffset):
             assert len(addr.ptr) == value  # invalid ArrayLengthOffset
         else:
-            assert offset.TYPE == ARGTYPE
-            getattr(addr, str(ARGTYPE).lower())[offset.repeat] = value
+            assert lltype._same_type_for_val(offset.TYPE, ARGTYPE)
+            getattr(addr, str(offset.TYPE).lower())[offset.repeat] = value
 
     def op_track_alloc_start(self, addr):
         # we don't do tracking at this level

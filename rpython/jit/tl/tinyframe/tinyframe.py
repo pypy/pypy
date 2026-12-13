@@ -80,7 +80,7 @@ class Parser(object):
             for name in unrolling_opcodes:
                 if opcode == name:
                     getattr(self, 'compile_' + name)(args)
-        values = self.functions.values()
+        values = list(self.functions.values())
         sort(values)
         functions = [code for i, code in values]
         assert self.name == 'main'

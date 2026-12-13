@@ -400,7 +400,7 @@ def get_const_ptr_for_unicode(s):
             return _const_ptr_for_unicode[s]
         except KeyError:
             pass
-    if isinstance(s, str):
+    if twothree.PY2 and isinstance(s, str):
         s = twothree.unicode_type(s)
     result = ConstPtr(lltype.cast_opaque_ptr(llmemory.GCREF, llunicode(s)))
     if not we_are_translated():

@@ -90,6 +90,7 @@ class TestRtuple(BaseRtypingTest):
         res = self.interpret(f, [4])
         assert res is False
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode literals are str on Python 3")
     def test_constant_unichar_tuple_contains(self):
         def f(i):
             return twothree.unichr(i) in (u'1', u'9')
@@ -97,6 +98,19 @@ class TestRtuple(BaseRtypingTest):
         assert res is True
         res = self.interpret(f, [50])
         assert res is False
+
+    def test_unichar_tuple_contains_and_roundtrip(self):
+        def f(i):
+            return twothree.unichr(i) in (twothree.unichr(49), twothree.unichr(0x12346))
+        assert self.interpret(f, [49]) is True
+        assert self.interpret(f, [50]) is False
+        assert self.interpret(f, [70]) is False
+        assert self.interpret(f, [0x12346]) is True
+
+        def g(i):
+            t = (twothree.unichr(i),)
+            return ord(t[0])
+        assert self.interpret(g, [0x12346]) == 0x12346
 
     def test_constant_tuple_contains_bug(self):
         def f(i):

@@ -646,10 +646,21 @@ class OptString(Optimization):
             s = varg.get_constant_string_spec(self, mode_string)
         if s is None:
             return False
-        try:
-            u = twothree.unicode_type(s)
-        except UnicodeDecodeError:
-            return False
+        if twothree.PY2:
+            try:
+                u = twothree.unicode_type(s)
+            except UnicodeDecodeError:
+                return False
+        elif we_are_translated():
+            try:
+                u = s.decode('ascii')
+            except UnicodeDecodeError:
+                return False
+        else:
+            for c in s:
+                if ord(c) > 127:
+                    return False
+            u = s
         self.make_constant(op, get_const_ptr_for_unicode(u))
         self.last_emitted_operation = REMOVED
         return True

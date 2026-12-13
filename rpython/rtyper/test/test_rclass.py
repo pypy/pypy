@@ -1166,22 +1166,13 @@ class TestRclass(BaseRtypingTest):
         l = names.index('inst_as_longlong')
         r = names.index('inst_as_reference')
         assert v == 1      # void fields are first
-        if twothree.PY3:
-            # on Python 3, twothree.unichr returns Char (1 byte), not UniChar
-            assert sorted([c, b, u]) == [6, 7, 8]
-            if sys.maxsize == 2147483647:
-                assert sorted([i, r]) == [4, 5]          # 32-bit types
-                assert sorted([d, l]) == [2, 3]          # 64-bit types
-            else:
-                assert sorted([i, r, d, l]) == [2, 3, 4, 5]  # 64-bit types
+        assert sorted([c, b]) == [7, 8]
+        if sys.maxsize == 2147483647:
+            assert sorted([u, i, r]) == [4, 5, 6]        # 32-bit types
+            assert sorted([d, l]) == [2, 3]              # 64-bit types
         else:
-            assert sorted([c, b]) == [7, 8]
-            if sys.maxsize == 2147483647:
-                assert sorted([u, i, r]) == [4, 5, 6]        # 32-bit types
-                assert sorted([d, l]) == [2, 3]              # 64-bit types
-            else:
-                assert sorted([u]) == [6]                    # 32-bit types
-                assert sorted([i, r, d, l]) == [2, 3, 4, 5]  # 64-bit types
+            assert sorted([u]) == [6]                    # 32-bit types
+            assert sorted([i, r, d, l]) == [2, 3, 4, 5]  # 64-bit types
 
 
     def test_iter(self):

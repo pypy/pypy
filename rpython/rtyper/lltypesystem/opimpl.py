@@ -7,6 +7,8 @@ from rpython.tool.sourcetools import func_with_new_name
 from rpython.tool import twothree
 from rpython.tool.twothree import int_types, long_type, unicode_type
 
+_unichar_type = str if twothree.PY3 else unicode_type
+
 # ____________________________________________________________
 # Implementation of the 'canfold' operations
 
@@ -452,7 +454,7 @@ def op_cast_char_to_int(b):
     return ord(b)
 
 def op_cast_unichar_to_int(b):
-    assert type(b) is unicode_type and len(b) == 1
+    assert type(b) is _unichar_type and len(b) == 1
     return ord(b)
 
 def op_cast_int_to_unichar(b):
@@ -499,13 +501,13 @@ def op_convert_longlong_bytes_to_float(a):
 
 
 def op_unichar_eq(x, y):
-    assert isinstance(x, unicode_type) and len(x) == 1
-    assert isinstance(y, unicode_type) and len(y) == 1
+    assert isinstance(x, _unichar_type) and len(x) == 1
+    assert isinstance(y, _unichar_type) and len(y) == 1
     return x == y
 
 def op_unichar_ne(x, y):
-    assert isinstance(x, unicode_type) and len(x) == 1
-    assert isinstance(y, unicode_type) and len(y) == 1
+    assert isinstance(x, _unichar_type) and len(x) == 1
+    assert isinstance(y, _unichar_type) and len(y) == 1
     return x != y
 
 

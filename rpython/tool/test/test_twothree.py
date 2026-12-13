@@ -21,6 +21,13 @@ def test_unicode_type():
             twothree.unicode_type('x')
 
 
+def test_unichr():
+    if twothree.PY3:
+        assert twothree.unichr is not chr
+    assert twothree.unichr(0x1234) == u'\u1234'
+    assert ord(twothree.unichr(0x12346)) == 0x12346
+
+
 def test_str2bytes_bytes2str():
     s = ''.join([chr(i) for i in range(256)])
     b = twothree.str2bytes(s)
@@ -36,8 +43,19 @@ def test_cmp():
     assert twothree.cmp((3, 'a'), (2, 'b')) == 1
 
 
-def test_reload():
-    assert twothree.reload(twothree) is twothree
+def test_reload(tmpdir, monkeypatch):
+    import sys
+    modfile = tmpdir.join('twothree_reload_target.py')
+    modfile.write('X = 1\n')
+    monkeypatch.syspath_prepend(str(tmpdir))
+    import twothree_reload_target
+    try:
+        assert twothree_reload_target.X == 1
+        twothree_reload_target.X = 2
+        assert twothree.reload(twothree_reload_target) is twothree_reload_target
+        assert twothree_reload_target.X == 1
+    finally:
+        sys.modules.pop('twothree_reload_target', None)
 
 
 def test_getargspec():
@@ -123,3 +141,8 @@ def test_get_im_class():
     exec("def exec_m(self):\n    pass\n", ns)
     E = type('E', (object,), ns)
     assert twothree.get_im_class(E.exec_m) is E
+
+    ns2 = {}
+    exec("class F(object):\n    def m(self):\n        pass\n", ns2)
+    F = ns2['F']
+    assert twothree.get_im_class(F.m) is F

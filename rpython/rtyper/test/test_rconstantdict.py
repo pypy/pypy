@@ -30,6 +30,7 @@ class TestRconstantdict(BaseRtypingTest):
         res = self.interpret(func, [4, 25])
         assert res == -44
 
+    @py.test.mark.skipif(twothree.PY3, reason="legacy RPython unicode literals are str on Python 3")
     def test_unichar_dict(self):
         d = {u'a': 5, u'b': 123, u'?': 321}
         def func(i):
@@ -40,6 +41,14 @@ class TestRconstantdict(BaseRtypingTest):
         assert res == 123
         res = self.interpret(func, [63])
         assert res == 321
+
+    def test_unichar_dict_roundtrip(self):
+        def func(i):
+            d = {twothree.unichr(97): 5, twothree.unichr(0x12346): 123}
+            u = twothree.unichr(i)
+            return d[u] + ord(u)
+        assert self.interpret(func, [97]) == 5 + 97
+        assert self.interpret(func, [0x12346]) == 123 + 0x12346
 
     def test_constant_r_dict(self):
         def strange_key_eq(key1, key2):

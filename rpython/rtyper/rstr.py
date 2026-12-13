@@ -561,11 +561,19 @@ class AbstractCharRepr(BaseCharReprMixin, AbstractStringRepr):
 class AbstractUniCharRepr(BaseCharReprMixin, AbstractStringRepr):
 
     def ll_str(self, ch):
-        # xxx suboptimal, maybe
-        return str(unicode_type(ch))
+        from rpython.rtyper.lltypesystem.rstr import mallocstr
+        if ord(ch) > 127:
+            raise UnicodeEncodeError(
+                'ascii', u'', 0, 1, 'character not in ascii range')
+        result = mallocstr(1)
+        result.chars[0] = lltype.cast_primitive(lltype.Char, ch)
+        return result
 
     def ll_unicode(self, ch):
-        return unicode_type(ch)
+        from rpython.rtyper.lltypesystem.rstr import mallocunicode
+        result = mallocunicode(1)
+        result.chars[0] = ch
+        return result
 
 
 class __extend__(annmodel.SomeString):
@@ -775,9 +783,12 @@ def _rtype_compare_template(hop, func):
 class __extend__(AbstractUniCharRepr):
 
     def convert_const(self, value):
-        if isinstance(value, str):
-            value = unicode_type(value)
-        if not isinstance(value, unicode_type) or len(value) != 1:
+        if twothree.PY2:
+            if isinstance(value, str):
+                value = unicode_type(value)
+            if not isinstance(value, unicode_type) or len(value) != 1:
+                raise TyperError("not a unicode character: %r" % (value,))
+        elif not isinstance(value, str) or len(value) != 1:
             raise TyperError("not a unicode character: %r" % (value,))
         return value
 

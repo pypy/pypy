@@ -55,7 +55,8 @@ else:
     unicode_type = _NoUnicode
     basestring_type = str
     buffer_type = memoryview
-    unichr = chr
+    def unichr(i):
+        return chr(i)
     xrange = range
     raw_input = input
 
@@ -109,12 +110,13 @@ def get_im_class(meth):
     path = meth.__qualname__.split('.')[:-1]
     if path and '<locals>' not in path:
         # fast path: follow the qualified name from the defining module
-        cls = sys.modules[meth.__module__]
-        for name in path:
-            cls = getattr(cls, name, None)
-        if (isinstance(cls, type) and
-                any(value is meth for value in vars(cls).values())):
-            return cls
+        cls = sys.modules.get(meth.__module__)
+        if cls is not None:
+            for name in path:
+                cls = getattr(cls, name, None)
+            if (isinstance(cls, type) and
+                    any(value is meth for value in vars(cls).values())):
+                return cls
     # local classes, and functions built elsewhere and stored in a class
     import gc
     found = []

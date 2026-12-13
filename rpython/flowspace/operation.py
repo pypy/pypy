@@ -9,6 +9,7 @@ import types
 from rpython.tool.pairtype import pair, DoubleDispatchRegistry
 from rpython.rlib.unroll import unrolling_iterable, _unroller
 from rpython.tool.sourcetools import compile2
+from rpython.tool import twothree
 from rpython.tool.twothree import builtins, int_types, with_metaclass
 from rpython.flowspace.model import (Constant, WrapException, const, Variable,
                                      SpaceOperation)
@@ -40,9 +41,9 @@ builtins_exceptions = {
     int: [ValueError],
     float: [ValueError],
     chr: [ValueError],
+    twothree.unichr: [ValueError],
 }
 if hasattr(builtins, 'unicode'):
-    builtins_exceptions[builtins.unichr] = [ValueError]
     builtins_exceptions[builtins.unicode] = [UnicodeDecodeError]
 
 
@@ -674,9 +675,13 @@ class CallOp(HLOperation):
         w_callable = self.args[0]
         if isinstance(w_callable, Constant):
             c = w_callable.value
+            try:
+                return builtins_exceptions[c]
+            except (KeyError, TypeError):
+                pass
             if (isinstance(c, _BUILTIN_CALLABLE_TYPES) and
                     c.__module__ in [builtins.__name__, 'exceptions']):
-                return builtins_exceptions.get(c, [])
+                return []
         # *any* exception for non-builtins
         return [Exception]
 

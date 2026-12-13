@@ -10,7 +10,7 @@ from rpython.rtyper import rclass
 from rpython.rtyper.rmodel import Repr
 from rpython.tool.pairtype import pairtype
 from rpython.tool import twothree
-from rpython.tool.twothree import PY2, unicode_type
+from rpython.tool.twothree import unicode_type
 
 
 BUILTIN_TYPER = {}
@@ -196,12 +196,10 @@ def rtype_builtin_chr(hop):
     assert hop.nb_args == 1
     return hop.args_r[0].rtype_chr(hop)
 
+@typer_for(twothree.unichr)
 def rtype_builtin_unichr(hop):
     assert hop.nb_args == 1
     return hop.args_r[0].rtype_unichr(hop)
-
-if PY2:    # on Python 3, twothree.unichr is chr, typed above
-    typer_for(twothree.unichr)(rtype_builtin_unichr)
 
 @typer_for(unicode_type)
 def rtype_builtin_unicode(hop):

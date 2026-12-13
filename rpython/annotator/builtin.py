@@ -122,7 +122,10 @@ def builtin_float(s_obj):
 def builtin_chr(s_int):
     return constpropagate(chr, [s_int], SomeChar())
 
+@analyzer_for(twothree.unichr)
 def builtin_unichr(s_int):
+    if not twothree.PY2:
+        return SomeUnicodeCodePoint()
     return constpropagate(twothree.unichr, [s_int], SomeUnicodeCodePoint())
 
 @analyzer_for(unicode_type)

@@ -1322,7 +1322,7 @@ class IntBound(AbstractInfo):
 
         if not we_are_translated():
             assert (not isinstance(value, long_type) or
-                    type(value) is int and is_valid_int(value))
+                    isinstance(value, int) and is_valid_int(value))
         if not isinstance(value, int):
             if (self.lower == MININT and self.upper == MAXINT):
                 return True # workaround for address as int

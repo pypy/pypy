@@ -1,5 +1,6 @@
 # only for the LLInterpreter.  Don't use directly.
 
+from rpython.rtyper.lltypesystem import lltype
 from rpython.rtyper.lltypesystem.lltype import malloc, free, typeOf
 from rpython.rtyper.lltypesystem.llmemory import weakref_create, weakref_deref
 
@@ -9,7 +10,7 @@ from rpython.rlib.rgc import can_move, collect, enable, disable, isenabled, add_
 
 def setinterior(toplevelcontainer, inneraddr, INNERTYPE, newvalue,
                 offsets=None):
-    assert typeOf(newvalue) == INNERTYPE
+    assert lltype._same_type_for_val(INNERTYPE, typeOf(newvalue))
     # xxx access the address object's ref() directly for performance
     inneraddr.ref()[0] = newvalue
 
