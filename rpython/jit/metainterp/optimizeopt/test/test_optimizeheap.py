@@ -1039,6 +1039,58 @@ class TestOptimizeHeap(BaseTestBasic):
         expected = ops
         self.optimize_loop(ops, expected)
 
+    def test_random_effects_call_invalidates_varindex_cache(self):
+        # no constant index is ever used on these two descrs
+        ops = """
+        [p1, p2, i1]
+        i2 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        p3 = getarrayitem_gc_r(p2, i1, descr=arraydescr2)
+        i4 = call_i(i1, descr=plaincalldescr)
+        i5 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        p6 = getarrayitem_gc_r(p2, i1, descr=arraydescr2)
+        jump(p1, p2, i1, i2, p3, i5, p6)
+        """
+        expected = ops
+        self.optimize_loop(ops, expected)
+
+    def test_random_effects_call_invalidates_varindex_write(self):
+        ops = """
+        [p1, i1, p2]
+        setarrayitem_gc(p1, i1, p2, descr=arraydescr2)
+        i3 = call_i(i1, descr=plaincalldescr)
+        p4 = getarrayitem_gc_r(p1, i1, descr=arraydescr2)
+        jump(p1, i1, p4)
+        """
+        expected = ops
+        self.optimize_loop(ops, expected)
+
+    def test_call_assembler_invalidates_varindex_cache(self):
+        ops = """
+        [p1, i1]
+        i2 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        i3 = call_assembler_i(i1, descr=asmdescr)
+        i4 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        jump(p1, i1, i2, i4)
+        """
+        expected = ops
+        self.optimize_loop(ops, expected)
+
+    def test_nonwriting_call_keeps_varindex_cache(self):
+        ops = """
+        [p1, i1]
+        i2 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        i3 = call_i(i1, descr=nonwritedescr)
+        i4 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        jump(p1, i1, i2, i4)
+        """
+        expected = """
+        [p1, i1]
+        i2 = getarrayitem_gc_i(p1, i1, descr=arraydescr)
+        i3 = call_i(i1, descr=nonwritedescr)
+        jump(p1, i1, i2, i2)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_duplicate_getarrayitem_after_setarrayitem_2(self):
         ops = """
         [p1, p2, p3, i1]
