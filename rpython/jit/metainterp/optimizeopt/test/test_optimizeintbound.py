@@ -73,6 +73,37 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """ % locals()
         self.optimize_loop(ops, expected)
 
+    @pytest.mark.xfail(reason="needs forwarding of proven-equal integer "
+                              "boxes, reverted because of its interaction "
+                              "with the short preamble machinery")
+    @pytest.mark.parametrize("compare,guard", [
+        ("int_eq", "guard_true"),
+        ("int_ne", "guard_false"),
+    ])
+    def test_guarded_int_equality(self, compare, guard):
+        ops = """
+        [i0, i1, i2]
+        i3 = int_add(i0, 3)
+        i4 = %(compare)s(i0, i1)
+        %(guard)s(i4) [i0, i1, i3]
+        i5 = int_le(i2, i0)
+        guard_true(i5) [i0, i1, i3]
+        i6 = int_gt(i2, i1)
+        guard_false(i6) []
+        i7 = int_add(i1, 3)
+        finish(i7)
+        """ % locals()
+        expected = """
+        [i0, i1, i2]
+        i3 = int_add(i0, 3)
+        i4 = %(compare)s(i0, i1)
+        %(guard)s(i4) [i0, i1, i3]
+        i5 = int_le(i2, i1)
+        guard_true(i5) [i0, i1, i3]
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
     def test_xor_preserves_signed_range(self):
         # The top two bits of a word in this interval agree. XOR only
         # changes low bits, so both signed bounds survive.

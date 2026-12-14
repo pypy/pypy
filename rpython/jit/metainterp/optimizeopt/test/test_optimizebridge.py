@@ -1,3 +1,4 @@
+import pytest
 from rpython.jit.metainterp.optimizeopt.test.test_util import (
     BaseTest, convert_old_style_to_targets, FakeJitDriverStaticData)
 from rpython.jit.metainterp import compile
@@ -94,6 +95,44 @@ class TestOptimizeBridge(BaseTest):
         jump(i0, i1, i2, i3)
         """
         self.optimize(loop, bridge, expected)
+
+    @pytest.mark.xfail(reason="needs forwarding of proven-equal integer "
+                              "boxes, reverted because of its interaction "
+                              "with the short preamble machinery")
+    def test_bridge_to_loop_with_equal_integer_inputs(self, monkeypatch):
+        loop = """
+        [i0, i1, i2]
+        i3 = int_eq(i0, i1)
+        guard_true(i3) [i0, i1]
+        i4 = int_ne(i2, 42)
+        guard_true(i4) [i2]
+        i5 = int_sub(i2, 1)
+        jump(i0, i1, i5)
+        """
+        # The optimized label has only one slot for i0 and i1. A bridge
+        # that proved equality can jump there and supply that slot once.
+        bridge = """
+        [i0, i1, i2]
+        i3 = int_eq(i0, i1)
+        guard_true(i3) [i0, i1]
+        jump(i0, i1, i2)
+        """
+        expected = """
+        [i0, i1, i2]
+        i3 = int_eq(i0, i1)
+        guard_true(i3) [i0, i1]
+        jump(i1, i2)
+        """
+        self.optimize(loop, bridge, expected)
+        # Once the retrace budget is spent, unequal inputs must go to
+        # the full preamble with both values intact.
+        monkeypatch.setattr(self.metainterp_sd.warmrunnerdesc.memory_manager,
+                            "retrace_limit", 0)
+        bridge = """
+        [i2]
+        jump(3, 5, i2)
+        """
+        self.optimize(loop, bridge, bridge)
 
     def test_virtual_state_in_bridge(self):
         loop = """
