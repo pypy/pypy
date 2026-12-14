@@ -706,7 +706,7 @@ class Optimizer(Optimization):
             self._last_guard_op = None
         self._really_emitted_operation = op
         self._newoperations.append(op)
-        self._emittedoperations[op] = len(self._newoperations) - 1
+        self._emittedoperations[op] = None
         if self.log_operations_intbounds:
             self.log_operations_intbounds.log_op(op)
 
@@ -779,7 +779,7 @@ class Optimizer(Optimization):
         new_descr = new_op.getdescr()
         new_descr.copy_all_attributes_from(old_descr)
         self._newoperations[old_op_pos] = new_op
-        self._emittedoperations[new_op] = old_op_pos
+        self._emittedoperations[new_op] = None
 
     def store_final_boxes_in_guard(self, op, pendingfields):
         assert pendingfields is not None
