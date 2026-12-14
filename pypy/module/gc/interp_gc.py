@@ -6,7 +6,10 @@ from pypy.module.gc.hook import W_GcCollectStepStats
 
 @unwrap_spec(generation=int)
 def collect(space, generation=0):
-    "Run a full collection.  The optional argument is ignored."
+    """Run a full collection.  The optional argument is ignored.
+
+    Returns 0: unlike CPython, the number of unreachable objects found
+    is not tracked."""
     # First clear the method and the map cache.
     # See test_gc for an example of why.
     from pypy.objspace.std.typeobject import MethodCache
@@ -38,6 +41,7 @@ def collect(space, generation=0):
             rgc.collect()
             _run_finalizers(space)
             _rawrefcount_perform(space)
+    return space.newint(0)
 
 def _run_finalizers(space):
     # if we are running in gc.disable() mode but gc.collect() is called,

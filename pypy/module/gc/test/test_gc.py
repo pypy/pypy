@@ -20,6 +20,14 @@ class AppTestGC(object):
         gc.collect() # mostly a "does not crash" kind of test
         gc.collect(0) # mostly a "does not crash" kind of test
 
+    def test_collect_returns_int(self):
+        import gc
+        # CPython returns the number of unreachable objects found; we
+        # don't track that, but the type must be right
+        assert type(gc.collect()) is int
+        assert type(gc.collect(0)) is int
+        assert gc.collect() >= 0
+
     def test_disable_finalizers(self):
         import gc
 
