@@ -11,7 +11,8 @@ from pypy.module.cpyext.pyobject import make_ref, from_ref, as_pyobj, incref
 from rpython.rtyper.lltypesystem import rffi, lltype
 from pypy.objspace.std import tupleobject
 
-from pypy.module.cpyext.tupleobject import PyTuple_Check, PyTuple_SetItem
+from pypy.module.cpyext.tupleobject import (
+    PyTuple_Check, PyTuple_SetItem, PyTupleObject)
 from pypy.module.cpyext.pyobject import decref
 
 from pypy.module.cpyext.dictobject import PyDict_Check
@@ -157,8 +158,31 @@ def PySequence_DelSlice(space, w_obj, start, end):
     space.delslice(w_obj, space.newint(start), space.newint(end))
     return 0
 
+def _c_tuple_item(space, ref, i, wraparound=False):
+    """Item i of the exact tuple at ref as a new reference, read from the
+    C struct.  NULL if ref is something else or i is out of range.
+
+    A tuple built by C code has no W_TupleObject until it is passed to the
+    interpreter.  Creating one makes the tuple, and so its items, live until
+    the next collection instead of until the tuple is decref'ed.
+    """
+    if not ref:
+        return lltype.nullptr(PyObject.TO)
+    w_type = from_ref(space, rffi.cast(PyObject, ref.c_ob_type))
+    if w_type is not space.w_tuple:
+        return lltype.nullptr(PyObject.TO)
+    size = rffi.cast(PyVarObject, ref).c_ob_size
+    if wraparound and i < 0:
+        i += size
+    if i < 0 or i >= size:
+        return lltype.nullptr(PyObject.TO)
+    py_res = rffi.cast(PyTupleObject, ref).c_ob_item[i]
+    if py_res:
+        incref(space, py_res)
+    return py_res
+
 @cpython_api([rffi.VOIDP, Py_ssize_t], PyObject, result_is_ll=True)
-def PySequence_ITEM(space, w_obj, i):
+def PySequence_ITEM(space, ref, i):
     """Return the ith element of o or NULL on failure. Macro form of
     PySequence_GetItem() but without checking that
     PySequence_Check(o)() is true and without adjustment for negative
@@ -166,6 +190,13 @@ def PySequence_ITEM(space, w_obj, i):
 
     This function used an int type for i. This might require
     changes in your code for properly supporting 64-bit systems."""
+    ref = rffi.cast(PyObject, ref)
+    py_res = _c_tuple_item(space, ref, i)
+    if py_res:
+        return py_res
+    return _sequence_item(space, from_ref(space, ref), i)
+
+def _sequence_item(space, w_obj, i):
     # XXX we should call Py*_GET_ITEM() instead of Py*_GetItem()
     # from here, but we cannot because we are also called from
     # PySequence_GetItem()
@@ -190,11 +221,15 @@ def PySequence_ITEM(space, w_obj, i):
     return make_ref(space, w_ret)
 
 @cpython_api([PyObject, Py_ssize_t], PyObject, result_is_ll=True, abi3=True)
-def PySequence_GetItem(space, w_obj, i):
+def PySequence_GetItem(space, ref, i):
     """Return the ith element of o, or NULL on failure. This is the equivalent of
     the Python expression o[i]."""
-    if w_obj is None:
+    if not ref:
         raise oefmt(space.w_SystemError, "null argument to internal routine")
+    py_res = _c_tuple_item(space, ref, i, wraparound=True)
+    if py_res:
+        return py_res
+    w_obj = from_ref(space, ref)
     if not space.issequence_w(w_obj):
         # Match CPython's messages: a mapping-but-not-sequence gets
         # "X is not a sequence", anything else "does not support indexing".
@@ -210,7 +245,7 @@ def PySequence_GetItem(space, w_obj, i):
             # since this can end up calling space.getitem()
             raise oefmt(space.w_IndexError,
                 "%T index out of range", w_obj)
-    return PySequence_ITEM(space, w_obj, i)
+    return _sequence_item(space, w_obj, i)
 
 @cpython_api([PyObject], PyObject, abi3=True)
 def PySequence_List(space, w_obj):

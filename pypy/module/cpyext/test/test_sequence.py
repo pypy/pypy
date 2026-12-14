@@ -349,6 +349,53 @@ class AppTestSequenceObject(AppTestCpythonExtensionBase):
             )
         ])
 
+    def test_getitem_c_tuple_releases_items(self):
+        # Reading an item of a tuple that only C code has seen must not hand
+        # the tuple to the interpreter: its items would then stay alive
+        # until the next collection, not until the tuple is decref'ed.
+        # Cython reads the arguments of a tp_new call this way.
+        module = self.import_extension('foo', [
+            ("getitem", "METH_O",
+             """
+             PyObject *tup, *item;
+             Py_ssize_t before = Py_REFCNT(args), after;
+             tup = PyTuple_New(1);
+             if (tup == NULL)
+                 return NULL;
+             Py_INCREF(args);
+             PyTuple_SET_ITEM(tup, 0, args);
+             item = PySequence_GetItem(tup, 0);
+             if (item != args) {
+                 Py_XDECREF(item);
+                 Py_DECREF(tup);
+                 PyErr_SetString(PyExc_AssertionError, "wrong item");
+                 return NULL;
+             }
+             Py_DECREF(item);
+             item = PySequence_GetItem(tup, -1);
+             Py_XDECREF(item);
+             item = PySequence_ITEM(tup, 0);
+             Py_XDECREF(item);
+             Py_DECREF(tup);
+             after = Py_REFCNT(args);
+             return PyLong_FromSsize_t(after - before);
+             """),
+            ("getitem_out_of_range", "METH_O",
+             """
+             PyObject *tup = PyTuple_New(1);
+             PyObject *item;
+             if (tup == NULL)
+                 return NULL;
+             Py_INCREF(args);
+             PyTuple_SET_ITEM(tup, 0, args);
+             item = PySequence_GetItem(tup, 1);
+             Py_DECREF(tup);
+             return item;
+             """),
+        ])
+        assert module.getitem(object()) == 0
+        raises(IndexError, module.getitem_out_of_range, object())
+
     def test_fast(self):
         module = self.import_extension('foo', [
             ("test_fast_sequence", "METH_VARARGS",
