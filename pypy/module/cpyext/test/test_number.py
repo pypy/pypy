@@ -8,7 +8,6 @@ from pypy.module.cpyext.number import (
     PyNumber_Multiply, PyNumber_InPlaceMultiply, PyNumber_Absolute,
     PyNumber_Power, PyNumber_InPlacePower)
 from pypy.module.cpyext.longobject import PyLong_CheckExact
-from pypy.module.cpyext.object import PyObject_Size
 
 class TestIterator(BaseApiTest):
     def test_number_long(self, space):
@@ -41,11 +40,11 @@ class TestIterator(BaseApiTest):
 
         w_l = space.newlist([1, 2, 3])
         w_l2 = PyNumber_Multiply(space, w_l, space.wrap(3))
-        assert PyObject_Size(space, w_l2) == 9
-        assert PyObject_Size(space, w_l) == 3
+        assert space.len_w(w_l2) == 9
+        assert space.len_w(w_l) == 3
 
         w_l3 = PyNumber_InPlaceMultiply(space, w_l, space.wrap(3))
-        assert PyObject_Size(space, w_l) == 9
+        assert space.len_w(w_l) == 9
         assert w_l3 is w_l
 
         # unary function

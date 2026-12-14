@@ -53,6 +53,29 @@ def tuple_check_ref(space, ref):
     return (w_type is space.w_tuple or
             space.issubtype_w(w_type, space.w_tuple))
 
+def from_ref_keep_c_tuple(space, ref):
+    """Like from_ref(), for an argument that is only read as a sequence.
+
+    A tuple built by C code has no W_TupleObject until it is passed to the
+    interpreter.  Creating one makes the tuple, and so its items, live until
+    the next collection instead of until the tuple is decref'ed.  So for such
+    a tuple, return an unrelated W_TupleObject with the same items.
+    """
+    if not ref or pyobj_has_w_obj(space, ref):
+        return from_ref(space, ref)
+    w_type = from_ref(space, rffi.cast(PyObject, ref.c_ob_type))
+    if w_type is not space.w_tuple:
+        return from_ref(space, ref)
+    py_tup = rffi.cast(PyTupleObject, ref)
+    length = rffi.cast(PyVarObject, ref).c_ob_size
+    items_w = [None] * length
+    for i in range(length):
+        py_item = py_tup.c_ob_item[i]
+        if not py_item:
+            return from_ref(space, ref)    # reports the NULL item
+        items_w[i] = from_ref(space, py_item)
+    return space.newtuple(items_w)
+
 _BAD_ITEMCOUNT = None    # patched in test_badinternalcall_from_rpy
 
 def tuple_alloc(typedescr, space, w_type, itemcount):
@@ -212,27 +235,3 @@ def _PyTuple_Resize(space, p_ref, newsize):
     finally:
         decref(space, ref)
     return 0
-
-@cpython_api([PyObject, Py_ssize_t, Py_ssize_t], PyObject, abi3=True)
-def PyTuple_GetSlice(space, w_obj, low, high):
-    """Take a slice of the tuple pointed to by p from low to high and return it
-    as a new tuple.
-    """
-    if not space.isinstance_w(w_obj, space.w_tuple):
-        PyErr_BadInternalCall(space)
-    # raw clamp, like CPython's tupleslice(): unlike a Python slice, a
-    # negative index here is not relative to the end.  Both indices must be
-    # clamped into [0, length] so that the RPython slice below stays in
-    # bounds: an unclamped low > length makes the translated list slice
-    # compute a bogus length and raise MemoryError.
-    items_w = space.fixedview(w_obj)
-    length = len(items_w)
-    if low < 0:
-        low = 0
-    elif low > length:
-        low = length
-    if high < low:
-        high = low
-    elif high > length:
-        high = length
-    return space.newtuple(items_w[low:high])

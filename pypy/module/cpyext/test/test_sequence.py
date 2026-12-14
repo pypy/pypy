@@ -3,9 +3,8 @@ from pypy.interpreter.error import OperationError
 from pypy.module.cpyext.test.test_api import BaseApiTest, raises_w
 from pypy.module.cpyext.test.test_cpyext import AppTestCpythonExtensionBase
 from pypy.module.cpyext.sequence import (
-    PySequence_Fast, PySequence_Contains,
-    PySequence_GetItem, PySequence_SetItem, PySequence_DelItem,
-    PySequence_Size, PySequence_Length)
+    PySequence_Contains,
+    PySequence_GetItem, PySequence_SetItem, PySequence_DelItem)
 from pypy.module.cpyext.pyobject import get_w_obj_and_decref, from_ref
 from pypy.module.cpyext.state import State
 import pytest
@@ -16,11 +15,7 @@ class TestSequence(BaseApiTest):
         assert not api.PySequence_Check(space.newdict())
 
     def test_sequence_api(self, space, api):
-        w_tup = space.wrap((1, 2, 3, 4))
-        assert api.PySequence_Fast(w_tup, "message") is w_tup
-
         w_l = space.wrap([1, 2, 3, 4])
-        assert api.PySequence_Fast(w_l, "message") is w_l
 
         py_result = api.PySequence_Fast_GET_ITEM(w_l, 1)
         w_result = from_ref(space, py_result)
@@ -28,21 +23,6 @@ class TestSequence(BaseApiTest):
         assert api.PySequence_Fast_GET_SIZE(w_l) == 4
 
         w_set = space.wrap(set((1, 2, 3, 4)))
-        w_seq = api.PySequence_Fast(w_set, "message")
-        assert space.type(w_seq) is space.w_tuple
-        assert space.len_w(w_seq) == 4
-
-        w_seq = api.PySequence_Tuple(w_set)
-        assert space.type(w_seq) is space.w_tuple
-        assert sorted(space.unwrap(w_seq)) == [1, 2, 3, 4]
-
-        assert PySequence_Size(space, w_l) == 4
-        assert PySequence_Length(space, w_l) == 4
-        with raises_w(space, TypeError):
-            PySequence_Size(space, space.newdict())
-        with raises_w(space, TypeError):
-            PySequence_Length(space, space.newdict())
-
         w_seq = api.PySequence_List(w_set)
         assert space.type(w_seq) is space.w_list
         assert sorted(space.unwrap(w_seq)) == [1, 2, 3, 4]
@@ -113,19 +93,8 @@ class TestSequence(BaseApiTest):
         with raises_w(space, TypeError):
             api.PySequence_InPlaceRepeat(space.wrap(42), 2)
 
-    def test_exception(self, space):
-        message = rffi.str2charp("message")
-        with pytest.raises(OperationError) as excinfo:
-            PySequence_Fast(space, space.wrap(3), message)
-        assert excinfo.value.match(space, space.w_TypeError)
-        assert space.text_w(excinfo.value.get_w_value(space)) == "message"
-        rffi.free_charp(message)
-
     def test_get_slice(self, space, api):
         w_t = space.wrap([1, 2, 3, 4, 5])
-        assert space.unwrap(api.PySequence_GetSlice(w_t, 2, 4)) == [3, 4]
-        assert space.unwrap(api.PySequence_GetSlice(w_t, 1, -1)) == [2, 3, 4]
-
         assert api.PySequence_DelSlice(w_t, 1, 4) == 0
         assert space.eq_w(w_t, space.wrap([1, 5]))
         assert api.PySequence_SetSlice(w_t, 1, 1, space.wrap((3,))) == 0
@@ -134,8 +103,6 @@ class TestSequence(BaseApiTest):
         assert api.PySequence_SetSlice(w_t, 1, 2, None) == 0
         assert space.eq_w(w_t, space.wrap([1, 5]))
         with raises_w(space, SystemError):
-            api.PySequence_GetSlice(None, 0, 1)
-        with raises_w(space, SystemError):
             api.PySequence_SetSlice(None, 0, 1, w_t)
         with raises_w(space, SystemError):
             api.PySequence_DelSlice(None, 0, 1)
@@ -143,9 +110,6 @@ class TestSequence(BaseApiTest):
     def test_get_slice_fast(self, space, api):
         w_t = space.wrap([1, 2, 3, 4, 5])
         api.PyList_GetItem(w_t, 0)  # converts to cpy strategy
-        assert space.unwrap(api.PySequence_GetSlice(w_t, 2, 4)) == [3, 4]
-        assert space.unwrap(api.PySequence_GetSlice(w_t, 1, -1)) == [2, 3, 4]
-
         assert api.PySequence_DelSlice(w_t, 1, 4) == 0
         assert space.eq_w(w_t, space.wrap([1, 5]))
         assert api.PySequence_SetSlice(w_t, 1, 1, space.wrap((3,))) == 0
@@ -509,3 +473,182 @@ class AppTestSequenceObject(AppTestCpythonExtensionBase):
         e = raises(IndexError, module.test_get_item, b'a', -2)
         assert "bytes index out of range" in str(e.value)
         raises(IndexError, module.test_get_item, b'a', 1)
+
+    def test_c_tuple_releases_items(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("sizes", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             ok = ok && PySequence_Size(tup) == 1;
+             ok = ok && PySequence_Length(tup) == 1;
+             return c_tuple_done(tup, args, before, ok);
+             """),
+            ("copies", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *res;
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             res = PySequence_Fast(tup, "not a sequence");
+             ok = ok && res == tup;
+             Py_XDECREF(res);
+             res = PySequence_Tuple(tup);
+             ok = ok && res == tup;
+             Py_XDECREF(res);
+             res = PySequence_List(tup);
+             ok = ok && res != NULL && PyList_GET_SIZE(res) == 1;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, args, before, ok);
+             """),
+            ("slices", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *res;
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             res = PySequence_GetSlice(tup, 0, 1);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 1
+                     && PyTuple_GET_ITEM(res, 0) == args;
+             Py_XDECREF(res);
+             res = PySequence_GetSlice(tup, -1, 5);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 1;
+             Py_XDECREF(res);
+             res = PySequence_GetSlice(tup, 1, 0);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 0;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, args, before, ok);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        assert module.sizes(object()) == 0
+        assert module.copies(object()) == 0
+        assert module.slices(object()) == 0
+
+    def test_sequence_api(self):
+        module = self.import_extension('foo', [
+            ("fast", "METH_O",
+             """
+             return PySequence_Fast(args, "message");
+             """),
+            ("tuple_", "METH_O",
+             """
+             return PySequence_Tuple(args);
+             """),
+            ("size", "METH_O",
+             """
+             Py_ssize_t res = PySequence_Size(args);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromSsize_t(res);
+             """),
+            ("length", "METH_O",
+             """
+             Py_ssize_t res = PySequence_Length(args);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromSsize_t(res);
+             """),
+            ("getslice", "METH_VARARGS",
+             """
+             PyObject *seq;
+             Py_ssize_t i1, i2;
+             if (!PyArg_ParseTuple(args, "Onn", &seq, &i1, &i2))
+                 return NULL;
+             return PySequence_GetSlice(seq, i1, i2);
+             """),
+            ("getslice_cpy_strategy", "METH_VARARGS",
+             """
+             PyObject *seq;
+             Py_ssize_t i1, i2;
+             if (!PyArg_ParseTuple(args, "Onn", &seq, &i1, &i2))
+                 return NULL;
+             if (PyList_GetItem(seq, 0) == NULL)  /* converts the list */
+                 return NULL;
+             return PySequence_GetSlice(seq, i1, i2);
+             """),
+            ("null_args", "METH_NOARGS",
+             """
+             if (PySequence_Size(NULL) != -1 ||
+                     !PyErr_ExceptionMatches(PyExc_SystemError))
+                 return NULL;
+             PyErr_Clear();
+             if (PySequence_Tuple(NULL) != NULL ||
+                     !PyErr_ExceptionMatches(PyExc_SystemError))
+                 return NULL;
+             PyErr_Clear();
+             if (PySequence_Fast(NULL, "message") != NULL ||
+                     !PyErr_ExceptionMatches(PyExc_SystemError))
+                 return NULL;
+             PyErr_Clear();
+             return PySequence_GetSlice(NULL, 0, 1);
+             """),
+        ])
+        tup = (1, 2, 3, 4)
+        lst = [1, 2, 3, 4]
+        assert module.fast(tup) is tup
+        assert module.fast(lst) is lst
+        seq = module.fast(set(lst))
+        assert type(seq) is tuple
+        assert sorted(seq) == lst
+        e = raises(TypeError, module.fast, 3)
+        assert str(e.value) == "message"
+
+        assert module.tuple_(tup) is tup
+        seq = module.tuple_(set(lst))
+        assert type(seq) is tuple
+        assert sorted(seq) == lst
+        raises(TypeError, module.tuple_, 3)
+
+        for size in module.size, module.length:
+            assert size(lst) == 4
+            assert size(tup) == 4
+            assert size("abc") == 3
+            raises(TypeError, size, {})
+            raises(TypeError, size, 3)
+
+        for getslice in module.getslice, module.getslice_cpy_strategy:
+            assert getslice([1, 2, 3, 4, 5], 2, 4) == [3, 4]
+            assert getslice([1, 2, 3, 4, 5], 1, -1) == [2, 3, 4]
+        assert module.getslice((1, 2, 3, 4, 5), 2, 4) == (3, 4)
+        assert module.getslice((1, 2, 3, 4, 5), 1, -1) == (2, 3, 4)
+        assert module.getslice((1, 2, 3, 4, 5), -2, 100) == (4, 5)
+        assert module.getslice("abcde", 1, -1) == "bcd"
+        raises(TypeError, module.getslice, 3, 0, 1)
+        raises(SystemError, module.null_args)

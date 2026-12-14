@@ -20,6 +20,7 @@ from pypy.module.cpyext.api import (
     PyTypeObjectPtr, PyVarObject, PY_SSIZE_T_MAX)
 from pypy.module.cpyext.pyerrors import PyErr_BadArgument, PyErr_BadInternalCall
 from pypy.interpreter.baseobjspace import W_Root
+from pypy.module.cpyext.tupleobject import from_ref_keep_c_tuple
 from pypy.module.cpyext.pyobject import (
     PyObject, PyObjectP, decref, make_ref, from_ref, track_reference,
     make_typedescr, get_typedescr, as_pyobj, pyobj_has_w_obj, BaseCpyTypedescr,
@@ -1259,16 +1260,17 @@ def Py_UNICODE_COPY(space, target, source, length):
         target[i] = source[i]
 
 @cpython_api([PyObject, PyObject], PyObject, abi3=True)
-def PyUnicode_Format(space, w_format, w_args):
+def PyUnicode_Format(space, w_format, py_args):
     """Return a new string object from format and args; this is analogous to
     format % args.  The args argument must be a tuple."""
-    return space.mod(w_format, w_args)
+    return space.mod(w_format, from_ref_keep_c_tuple(space, py_args))
 
 @cpython_api([PyObject, PyObject], PyObject, abi3=True)
-def PyUnicode_Join(space, w_sep, w_seq):
+def PyUnicode_Join(space, w_sep, py_seq):
     """Join a sequence of strings using the given separator and return
     the resulting Unicode string."""
-    return space.call_method(w_sep, 'join', w_seq)
+    return space.call_method(w_sep, 'join',
+                             from_ref_keep_c_tuple(space, py_seq))
 
 @cpython_api([PyObject, PyObject, PyObject, Py_ssize_t], PyObject, abi3=True)
 def PyUnicode_Replace(space, w_str, w_substr, w_replstr, maxcount):

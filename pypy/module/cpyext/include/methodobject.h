@@ -87,6 +87,7 @@ extern "C" {
 #ifdef Py_LIMITED_API
 #define PyCFunction_Check(op) PyObject_TypeCheck((op), &PyCFunction_Type)
 #endif
+PyAPI_FUNC(PyObject *) PyCFunction_Call(PyObject *, PyObject *, PyObject *);
 PyAPI_FUNC(int) PyCFunction_GetFlags(PyObject *);
 PyAPI_FUNC(PyObject *) PyCFunction_GetSelf(PyObject *);
 

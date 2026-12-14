@@ -156,10 +156,8 @@ PyAPI_FUNC(PyObject *) PyObject_CallNoArgs(PyObject *func);
 
    This is the equivalent of the Python expression:
    callable(*args, **kwargs). */
-#ifndef PYPY_VERSION
 PyAPI_FUNC(PyObject *) PyObject_Call(PyObject *callable,
                                      PyObject *args, PyObject *kwargs);
-#endif
 
 /* Call a callable Python object 'callable', with arguments given by the
    tuple 'args'.  If no arguments are needed, then 'args' can be NULL.
@@ -168,10 +166,8 @@ PyAPI_FUNC(PyObject *) PyObject_Call(PyObject *callable,
 
    This is the equivalent of the Python expression:
    callable(*args). */
-#ifndef PYPY_VERSION
 PyAPI_FUNC(PyObject *) PyObject_CallObject(PyObject *callable,
                                            PyObject *args);
-#endif
 
 /* Call a callable Python object, callable, with a variable number of C
    arguments. The C arguments are described using a mkvalue-style format
@@ -280,9 +276,7 @@ PyAPI_FUNC(PyObject *) PyObject_Type(PyObject *o);
    On error, -1 is returned.
 
    This is the equivalent to the Python expression: len(o) */
-#ifndef PYPY_VERSION
 PyAPI_FUNC(Py_ssize_t) PyObject_Size(PyObject *o);
-#endif
 
 
 /* For DLL compatibility */
@@ -292,6 +286,15 @@ PyAPI_FUNC(Py_ssize_t) PyObject_Length(PyObject *o);
 
 
 PyAPI_FUNC(int) PyObject_DelItemString(PyObject *o, const char *key);
+
+/* === Sequence protocol ================================================ */
+
+PyAPI_FUNC(Py_ssize_t) PySequence_Size(PyObject *o);
+PyAPI_FUNC(Py_ssize_t) PySequence_Length(PyObject *o);
+PyAPI_FUNC(PyObject *) PySequence_GetSlice(PyObject *o, Py_ssize_t i1,
+                                           Py_ssize_t i2);
+PyAPI_FUNC(PyObject *) PySequence_Tuple(PyObject *o);
+PyAPI_FUNC(PyObject *) PySequence_Fast(PyObject *o, const char *m);
 
 /* === Number Protocol ================================================== */
 

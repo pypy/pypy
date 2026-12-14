@@ -17,6 +17,7 @@ typedef struct {
 } PyTupleObject;
 
 PyAPI_FUNC(PyObject *) PyTuple_New(Py_ssize_t size);
+PyAPI_FUNC(PyObject *) PyTuple_GetSlice(PyObject *, Py_ssize_t, Py_ssize_t);
 PyAPI_FUNC(void) _Py_tuple_dealloc(PyObject *);
 PyAPI_FUNC(PyObject *) _Py_tuple_new(PyTypeObject *type, PyObject *args, PyObject *kwds);
 

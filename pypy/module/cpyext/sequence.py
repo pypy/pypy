@@ -12,7 +12,7 @@ from rpython.rtyper.lltypesystem import rffi, lltype
 from pypy.objspace.std import tupleobject
 
 from pypy.module.cpyext.tupleobject import (
-    PyTuple_Check, PyTuple_SetItem, PyTupleObject)
+    PyTuple_Check, PyTuple_SetItem, PyTupleObject, from_ref_keep_c_tuple)
 from pypy.module.cpyext.pyobject import decref
 
 from pypy.module.cpyext.dictobject import PyDict_Check
@@ -34,46 +34,15 @@ def PySequence_Check(space, w_obj):
     This function always succeeds."""
     return int(space.issequence_w(w_obj))
 
-@cpython_api([PyObject], Py_ssize_t, error=-1, abi3=True)
-def PySequence_Size(space, w_obj):
-    """
-    Returns the number of objects in sequence o on success, and -1 on failure.
-    For objects that do not provide sequence protocol, this is equivalent to the
-    Python expression len(o)."""
-    if w_obj is None:
-        raise oefmt(space.w_SystemError, "null argument to internal routine")
+# PySequence_Size(), PySequence_Length(), PySequence_Fast(), PySequence_Tuple()
+# and PySequence_GetSlice() are in src/abstract.c
+
+@cpython_api([PyObject], Py_ssize_t, error=-1)
+def _PySequence_Size_slow(space, w_obj):
+    """PySequence_Size() for anything but an exact tuple"""
     if not space.issequence_w(w_obj):
         raise oefmt(space.w_TypeError, "'%T' is not a sequence", w_obj)
     return space.len_w(w_obj)
-
-@cpython_api([PyObject], Py_ssize_t, error=-1, abi3=True)
-def PySequence_Length(space, w_obj):
-    return PySequence_Size(space, w_obj)
-
-@cpython_api([PyObject, CONST_STRING], PyObject, abi3=True)
-def PySequence_Fast(space, w_obj, m):
-    """Returns the sequence o as a tuple, unless it is already a tuple or list, in
-    which case o is returned.  Use PySequence_Fast_GET_ITEM() to access the
-    members of the result.  Returns NULL on failure.  If the object cannot be
-    converted to a sequence, and raises a TypeError, raise a new TypeError with
-    m as the message text. If the conversion otherwise, fails, reraise the
-    original exception"""
-    if w_obj is None:
-        raise oefmt(space.w_SystemError, "null argument to internal routine")
-    if isinstance(w_obj, tupleobject.W_AbstractTupleObject):
-        return w_obj   # CCC avoid the double conversion that occurs here
-    if isinstance(w_obj, W_ListObject):
-        # note: we used to call w_obj.convert_to_cpy_strategy() here,
-        # but we really have to call it from PySequence_Fast_GET_ITEM()
-        # because some people never call PySequence_Fast() if they know
-        # the object is a list.
-        return w_obj
-    try:
-        return tupleobject.W_TupleObject(space.fixedview(w_obj))
-    except OperationError as e:
-        if e.match(space, space.w_TypeError):
-            raise OperationError(space.w_TypeError, space.newtext(rffi.charp2str(m)))
-        raise e
 
 # CCC this should be written as a C macro, at least for the tuple case
 @cpython_api([rffi.VOIDP, Py_ssize_t], PyObject, result_is_ll=True)
@@ -128,14 +97,6 @@ def PySequence_Fast_ITEMS(space, py_obj):
         assert isinstance(w_obj, W_ListObject)
         storage = get_list_storage(space, w_obj)
         return rffi.cast(PyObjectP, storage._elems)
-
-@cpython_api([PyObject, Py_ssize_t, Py_ssize_t], PyObject, abi3=True)
-def PySequence_GetSlice(space, w_obj, start, end):
-    """Return the slice of sequence object o between i1 and i2, or NULL on
-    failure. This is the equivalent of the Python expression o[i1:i2]."""
-    if w_obj is None:
-        raise oefmt(space.w_SystemError, "null argument to internal routine")
-    return space.getslice(w_obj, space.newint(start), space.newint(end))
 
 @cpython_api([PyObject, Py_ssize_t, Py_ssize_t, PyObject], rffi.INT_real, error=-1, abi3=True)
 def PySequence_SetSlice(space, w_obj, start, end, w_value):
@@ -238,7 +199,7 @@ def PySequence_GetItem(space, ref, i):
         raise oefmt(space.w_TypeError,
                     "'%T' object does not support indexing", w_obj)
     if i < 0:
-        l = PySequence_Length(space, w_obj)
+        l = space.len_w(w_obj)
         i += l
         if i < 0:
             # Prevent things like 'abc'[-4] from turning into 'abc'[-1]
@@ -248,22 +209,13 @@ def PySequence_GetItem(space, ref, i):
     return _sequence_item(space, w_obj, i)
 
 @cpython_api([PyObject], PyObject, abi3=True)
-def PySequence_List(space, w_obj):
+def PySequence_List(space, ref):
     """Return a list object with the same contents as the arbitrary sequence o.  The
     returned list is guaranteed to be new."""
-    if w_obj is None:
+    if not ref:
         raise oefmt(space.w_SystemError, "null argument to internal routine")
+    w_obj = from_ref_keep_c_tuple(space, ref)
     return space.call_function(space.w_list, w_obj)
-
-@cpython_api([PyObject], PyObject, abi3=True)
-def PySequence_Tuple(space, w_obj):
-    """Return a tuple object with the same contents as the arbitrary sequence o or
-    NULL on failure.  If o is a tuple, a new reference will be returned,
-    otherwise a tuple will be constructed with the appropriate contents.  This is
-    equivalent to the Python expression tuple(o)."""
-    if w_obj is None:
-        raise oefmt(space.w_SystemError, "null argument to internal routine")
-    return space.call_function(space.w_tuple, w_obj)
 
 @cpython_api([PyObject, PyObject], PyObject, abi3=True)
 def PySequence_Concat(space, w_o1, w_o2):

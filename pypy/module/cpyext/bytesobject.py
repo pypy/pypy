@@ -5,6 +5,7 @@ from pypy.module.cpyext.api import (
     PyVarObjectFields, Py_ssize_t, CONST_STRING, CANNOT_FAIL, slot_function,
     PyVarObject, PY_SSIZE_T_MAX, cts)
 from pypy.module.cpyext.pyerrors import PyErr_BadArgument
+from pypy.module.cpyext.tupleobject import from_ref_keep_c_tuple
 from pypy.module.cpyext.pyobject import (
     PyObject, PyObjectP, decref, make_ref, from_ref, track_reference,
     make_typedescr, get_typedescr, as_pyobj, get_w_obj_and_decref,
@@ -269,8 +270,9 @@ def PyBytes_ConcatAndDel(space, ref, w_newpart):
         decref(space, as_pyobj(space, w_newpart))
 
 @cpython_api([PyObject, PyObject], PyObject)
-def _PyBytes_Join(space, w_sep, w_seq):
-    return space.call_method(w_sep, 'join', w_seq)
+def _PyBytes_Join(space, w_sep, py_seq):
+    return space.call_method(w_sep, 'join',
+                             from_ref_keep_c_tuple(space, py_seq))
 
 @cpython_api([PyObject], PyObject, abi3=True)
 def PyBytes_FromObject(space, w_obj):

@@ -27,7 +27,7 @@ class TestIterator(BaseApiTest):
 
     def test_reversed(self, space, api):
         arg = space.wrap([1, 2, 3])
-        rev = api.PyObject_Call(api.PyReversed_Type, space.newtuple([arg]), None)
+        rev = space.call_function(api.PyReversed_Type, arg)
         app_rev = [space.int_w(x) for x in space.listview(rev)]
         assert app_rev == [3, 2, 1]
 
