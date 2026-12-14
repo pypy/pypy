@@ -756,7 +756,7 @@ class W_UnicodeObject(W_Root):
 
         if type(w_iterable) is W_ListObject or (isinstance(w_iterable, W_ListObject) and
                                                 space._uses_list_iter(w_iterable)):
-            self._join_from_list(space, w_iterable)
+            return self._join_from_list(space, w_iterable)
         return self._join_from_iterable(space, w_iterable)
 
     def _join_return_one(self, space, w_obj):
