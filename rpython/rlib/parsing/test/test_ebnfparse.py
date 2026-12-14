@@ -479,3 +479,114 @@ foo: "A"?;
 """
     excinfo = py.test.raises(ValueError, parse_ebnf, grammar)
     assert "foo" in str(excinfo.value)
+
+def _check_ignored_enclosed(grammar, expected_children, valid_inputs,
+                            invalid_inputs):
+    """Verify parse_ebnf and ToAST keep only expected_children for grammar."""
+    regexs, rules, ToAST = parse_ebnf(grammar)
+    parse = make_parse_function(regexs, rules, eof=True)
+    for s in valid_inputs:
+        t = ToAST().transform(parse(s))
+        assert t.symbol == "test"
+        assert [c.additional_info for c in t.children] == expected_children
+    for s in invalid_inputs:
+        py.test.raises(ParseError, parse, s)
+
+def test_ignore_plus():
+    _check_ignored_enclosed(
+        """
+IGNORE: " ";
+test: ["foo"+] "bar";
+        """,
+        ["bar"],
+        ["foo bar", "foo foo bar"],
+        ["bar", "foo"],
+    )
+
+def test_ignore_star_and_questionmark():
+    _check_ignored_enclosed(
+        """
+IGNORE: " ";
+test: ["foo"*] "bar";
+        """,
+        ["bar"],
+        ["bar", "foo bar", "foo foo bar"],
+        ["foo"],
+    )
+    _check_ignored_enclosed(
+        """
+IGNORE: " ";
+test: ["foo"?] "bar";
+        """,
+        ["bar"],
+        ["bar", "foo bar"],
+        ["foo foo bar", "foo"],
+    )
+
+def test_ignore_nested_enclosed():
+    cases = [
+        (
+            """
+IGNORE: " ";
+test: [("a" "b")+] "c";
+            """,
+            ["c"],
+            ["a b c", "a b a b c"],
+            ["c", "a c", "a b a c"],
+        ),
+        (
+            """
+IGNORE: " ";
+test: [("a"+)+] "c";
+            """,
+            ["c"],
+            ["a c", "a a c", "a a a c"],
+            ["c"],
+        ),
+        (
+            """
+IGNORE: " ";
+test: ["a" "b"+] "c";
+            """,
+            ["c"],
+            ["a b c", "a b b c"],
+            ["c", "a c", "b c"],
+        ),
+        (
+            """
+IGNORE: " ";
+test: [>sub<] "c";
+sub: "a" "b";
+            """,
+            ["c"],
+            ["a b c"],
+            ["c", "a c"],
+        ),
+        (
+            """
+IGNORE: " ";
+test: "x" ["foo"+] "y";
+            """,
+            ["x", "y"],
+            ["x foo y", "x foo foo y"],
+            ["x y"],
+        ),
+    ]
+    for grammar, expected_children, valid_inputs, invalid_inputs in cases:
+        _check_ignored_enclosed(
+            grammar, expected_children, valid_inputs, invalid_inputs)
+
+def test_contradictory_enclosed():
+    contradictory = [
+        """
+IGNORE: " ";
+test: [<"foo">] "bar";
+        """,
+        """
+IGNORE: " ";
+test: >["foo"] sub< "bar";
+sub: "a" "b";
+        """,
+    ]
+    for grammar in contradictory:
+        py.test.raises(AssertionError, parse_ebnf, grammar)
