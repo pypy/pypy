@@ -717,6 +717,18 @@ def test_signext_bound_examples():
     assert str(negative.signext_bound(1)) == '(-127 <= 0b1...1??????1 <= -1)'
     assert str(odd.signext_bound(1)) == '(-127 <= 0b?...?1 <= 127)'
 
+def test_signext_bound_interval_examples():
+    # An interval inside the narrow range is preserved exactly.
+    b = IntBound(3, 10).signext_bound(1)
+    assert b.lower == 3 and b.upper == 10
+    # An interval that stays short maps monotonically even when truncation
+    # wraps it around.
+    b = IntBound(200, 300).signext_bound(1)
+    assert b.lower == -56 and b.upper == 44
+    # Crossing the wraparound at 127/128 gives the full range.
+    b = IntBound(100, 300).signext_bound(1)
+    assert b.lower == -128 and b.upper == 127
+
 def test_force_ge_zero_bound():
     assert str(IntBound(MININT, -1).force_ge_zero_bound()) == '(0)'
     assert str(IntBound(-5, 0).force_ge_zero_bound()) == '(0)'

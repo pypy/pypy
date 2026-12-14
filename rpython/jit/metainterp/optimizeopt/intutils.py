@@ -1304,6 +1304,15 @@ class IntBound(AbstractInfo):
         # Each extension bit copies the source sign bit, including its knownness.
         tvalue = self._signext_uint(self.tvalue, numbytes)
         tmask = self._signext_uint(self.tmask, numbytes)
+        slower = int_signext(self.lower, numbytes)
+        supper = int_signext(self.upper, numbytes)
+        if (slower <= supper and
+                r_uint(self.upper) - r_uint(self.lower) < (r_uint(1) << numbits)):
+            # The interval is short enough to cross at most one truncation
+            # wraparound, and ordered extended endpoints rule that one out,
+            # so sign extension maps the interval monotonically. Proven by
+            # test_prove_signext_bound_logic.
+            return self.new(slower, supper, tvalue, tmask)
         return self.new(-signbit, signbit - 1, tvalue, tmask)
 
     def force_ge_zero_bound(self):

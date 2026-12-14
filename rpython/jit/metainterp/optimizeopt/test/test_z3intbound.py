@@ -728,6 +728,22 @@ class Z3IntBound(IntBound):
     def get_constant_int(self):
         unknown = z3.FreshConst(z3.BitVecSort(LONG_BIT), 'get_constant_int')
         return z3.If(self.is_constant(), self.lower, unknown)
+
+    def signext_bound(self, numbytes):
+        numbits = numbytes * 8
+        if numbits == LONG_BIT:
+            return self.clone()
+        signbit = BitVecVal(1 << (numbits - 1))
+        tvalue = self._signext_uint(self.tvalue, numbytes)
+        tmask = self._signext_uint(self.tmask, numbytes)
+        slower = self._signext_uint(self.lower, numbytes)
+        supper = self._signext_uint(self.upper, numbytes)
+        monotonic = z3.And(slower <= supper,
+                           z3.ULT(self.upper - self.lower,
+                                  BitVecVal(1) << numbits))
+        return Z3IntBound(z3.If(monotonic, slower, -signbit),
+                          z3.If(monotonic, supper, signbit - 1),
+                          tvalue, tmask)
     # ____________________________________________________________
 
     def z3_formula(self, variable=None, must_be_minimal=False):
