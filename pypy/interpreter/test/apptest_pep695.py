@@ -637,3 +637,11 @@ def test_type_params_of_a_static_type():
         assert str(exc.value) == (
             "cannot set '__type_params__' attribute of immutable type 'int'")
     assert int.__type_params__ == ()
+
+
+def test_bound_names_later_private_type_param():
+    # the bound cannot see the mangled __U; this used to crash
+    class C[T: __U, __U]:
+        pass
+    with raises(SystemError):
+        C.__type_params__[0].__bound__
