@@ -5609,6 +5609,30 @@ class TestComplexIntOpts(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_mul_ovf_always_overflows_guard_overflow(self):
+        # Every product of the two ranges overflows, so GUARD_NO_OVERFLOW
+        # could never succeed, but the trace through GUARD_OVERFLOW is still
+        # valid. The saturated interval [MAXINT, MAXINT] contradicts the known
+        # bits of the wrapped products; mul_bound_no_overflow must not combine
+        # them into an empty IntBound and raise InvalidLoop.
+        lo = 2 ** 40
+        hi = 2 ** 40 + 1
+        ops = """
+        [i0, i1]
+        i2 = int_ge(i0, %(lo)d)
+        guard_true(i2) []
+        i3 = int_le(i0, %(hi)d)
+        guard_true(i3) []
+        i4 = int_ge(i1, %(lo)d)
+        guard_true(i4) []
+        i5 = int_le(i1, %(hi)d)
+        guard_true(i5) []
+        i6 = int_mul_ovf(i0, i1)
+        guard_overflow() []
+        finish(i0)
+        """ % locals()
+        self.optimize_loop(ops, ops)
+
     def test_mul_ovf_backwards_odd_sparse_mask(self):
         ops = """
         [i0]
