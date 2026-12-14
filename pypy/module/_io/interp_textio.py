@@ -865,7 +865,10 @@ class W_TextIOWrapper(W_TextIOBase):
         if not self.w_decoder:
             self._unsupportedoperation(space, "not readable")
 
-        if self.telling:
+        # flush() from another thread can change self.telling during the
+        # read below
+        telling = self.telling
+        if telling:
             # To prepare for tell(), we need to snapshot a point in the file
             # where the decoder's input buffer is empty.
             w_decoder = self.w_decoder
@@ -922,7 +925,7 @@ class W_TextIOWrapper(W_TextIOBase):
         else:
             self.b2cratio = 0.0
 
-        if self.telling:
+        if telling:
             # At the snapshot point, len(dec_buffer) bytes before the read,
             # the next input to be decoded is dec_buffer + input_chunk.
             next_input = dec_buffer + input_buf.as_str()

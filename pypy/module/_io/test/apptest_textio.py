@@ -903,3 +903,15 @@ def test_concurrent_next_at_eof(tempfile):
         assert time.time() < deadline, "worker threads hung (see issue 5575)"
         time.sleep(0.001)
     f.close()
+
+@pytest.mark.pypy_only
+def test_flush_during_iteration():
+    # another thread, e.g. the flush of all files at exit, can call flush()
+    # while the iterating thread is inside read1(). CPython 3.12 returns []
+    class Buf(_io.BytesIO):
+        def read1(self, size=-1):
+            txt.flush()
+            return _io.BytesIO.read1(self, size)
+
+    txt = _io.TextIOWrapper(Buf(b"a\nb\n"), encoding="ascii")
+    assert list(txt) == ["a\n", "b\n"]
