@@ -130,17 +130,32 @@ def idna_converter(space, w_host):
     return s
 
 
+def _check_ip_address_is_tuple(space, w_address, family_name, caller):
+    # like CPython's getsockaddrarg(): AF_INET and AF_INET6 addresses must
+    # be tuples; a str or a list is not unpacked
+    if not space.isinstance_w(w_address, space.w_tuple):
+        raise oefmt(space.w_TypeError,
+                    "%s(): %s address must be tuple, not %T",
+                    caller, family_name, w_address)
+
+
 # XXX Hack to seperate rpython and pypy
-def addr_from_object(family, fd, space, w_address):
+def addr_from_object(family, fd, space, w_address, caller):
+    # 'caller' is the name of the socket method, used in error messages
     family = widen(family)
     if family == rsocket.AF_INET:
-        w_host, w_port = space.unpackiterable(w_address, 2)
+        _check_ip_address_is_tuple(space, w_address, "AF_INET", caller)
+        if space.len_w(w_address) != 2:
+            raise oefmt(space.w_TypeError,
+                        "AF_INET address must be a pair (host, port)")
+        w_host, w_port = space.fixedview(w_address, 2)
         host = idna_converter(space, w_host)
         port = space.int_w(w_port)
         port = make_ushort_port(space, port)
         return rsocket.INETAddress(host, port)
     elif family == rsocket.AF_INET6:
-        pieces_w = space.unpackiterable(w_address)
+        _check_ip_address_is_tuple(space, w_address, "AF_INET6", caller)
+        pieces_w = space.fixedview(w_address)
         if not (2 <= len(pieces_w) <= 4):
             raise oefmt(space.w_TypeError,
                         "AF_INET6 address must be a tuple of length 2 "
@@ -382,9 +397,9 @@ class W_Socket(W_Root):
 
     # convert an app-level object into an Address
     # based on the current socket's family
-    def addr_from_object(self, space, w_address):
+    def addr_from_object(self, space, w_address, caller):
         fd = widen(self.sock.fd)
-        return addr_from_object(self.sock.family, fd, space, w_address)
+        return addr_from_object(self.sock.family, fd, space, w_address, caller)
 
     def bind_w(self, space, w_addr):
         """bind(address)
@@ -395,7 +410,7 @@ class W_Socket(W_Root):
         """
         space.audit("socket.bind", [self, w_addr])
         try:
-            self.sock.bind(self.addr_from_object(space, w_addr))
+            self.sock.bind(self.addr_from_object(space, w_addr, "bind"))
         except SocketError as e:
             raise converted_error(space, e)
 
@@ -419,7 +434,8 @@ class W_Socket(W_Root):
         space.audit("socket.connect", [self, w_addr])
         while True:
             try:
-                self.sock.connect(self.addr_from_object(space, w_addr))
+                self.sock.connect(
+                    self.addr_from_object(space, w_addr, "connect"))
                 break
             except SocketError as e:
                 converted_error(space, e, eintr_retry=True)
@@ -431,7 +447,7 @@ class W_Socket(W_Root):
         instead of raising an exception when an error occurs.
         """
         try:
-            addr = self.addr_from_object(space, w_addr)
+            addr = self.addr_from_object(space, w_addr, "connect_ex")
         except SocketError as e:
             raise converted_error(space, e)
         space.audit("socket.connect", [self, w_addr])
@@ -765,7 +781,7 @@ class W_Socket(W_Root):
         space.audit("socket.sendto", [self, w_addr])
         while True:
             try:
-                addr = self.addr_from_object(space, w_addr)
+                addr = self.addr_from_object(space, w_addr, "sendto")
                 count = self.sock.sendto(data, len(data), flags, addr)
                 break
             except SocketError as e:
@@ -797,7 +813,8 @@ class W_Socket(W_Root):
             try:
                 address = None
                 if not space.is_none(w_address):
-                    address = self.addr_from_object(space, w_address)
+                    address = self.addr_from_object(space, w_address,
+                                                    "sendmsg")
 
                 # find data's type in the ObjectSpace and get a list of string out of it.
                 from pypy.interpreter.py_buffer import py_buffer_as_str

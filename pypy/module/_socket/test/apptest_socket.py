@@ -160,6 +160,35 @@ def test_socket_connect_typeerrors():
     finally:
         s.close()
 
+def test_inet_address_must_be_tuple():
+    # same messages as CPython, which names the calling method
+    import _socket
+    s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM, 0)
+    s6 = _socket.socket(_socket.AF_INET6, _socket.SOCK_STREAM, 0)
+    try:
+        for name, args in [("bind", ()), ("connect", ()), ("connect_ex", ()),
+                           ("sendto", (b"x",))]:
+            for sock, family in [(s, "AF_INET"), (s6, "AF_INET6")]:
+                meth = getattr(sock, name)
+                for addr, tname in [("localhost", "str"),
+                                    (["127.0.0.1", 0], "list")]:
+                    exc = pytest.raises(TypeError, meth, *(args + (addr,)))
+                    assert str(exc.value) == (
+                        "%s(): %s address must be tuple, not %s"
+                        % (name, family, tname))
+        # sendto() has a 3 argument form too
+        exc = pytest.raises(TypeError, s.sendto, b"x", 0, "localhost")
+        assert str(exc.value) == (
+            "sendto(): AF_INET address must be tuple, not str")
+        # a tuple of the wrong length is a TypeError, not a ValueError
+        for addr in [("127.0.0.1",), ("127.0.0.1", 0, 0), ()]:
+            exc = pytest.raises(TypeError, s.bind, addr)
+            assert str(exc.value) == (
+                "AF_INET address must be a pair (host, port)")
+    finally:
+        s.close()
+        s6.close()
+
 def test_bigport():
     import _socket
     s = _socket.socket()
