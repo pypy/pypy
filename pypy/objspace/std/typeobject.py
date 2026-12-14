@@ -1009,10 +1009,13 @@ def _create_new_type(space, w_typetype, w_name, w_bases, w_dict, __args__):
         dict_w[key] = space.getitem(w_dict, w_key)
     w_type = space.allocate_instance(W_TypeObject, w_typetype)
 
-    # store the w_type in __classcell__
+    # set __class__ now: a custom mro() can call methods that use it
     w_classcell = dict_w.get("__classcell__", None)
+    classcell = None
     if w_classcell:
-        _store_type_in_classcell(space, w_type, w_classcell, dict_w)
+        classcell = _check_classcell(space, w_classcell)
+        del dict_w['__classcell__']
+        classcell.set(w_type)
 
     # PEP 695: __classdictcell__ holds the cell that annotation scopes use to
     # resolve names against the class namespace.  While the class body runs it
@@ -1025,8 +1028,14 @@ def _create_new_type(space, w_typetype, w_name, w_bases, w_dict, __args__):
         classdictcell = _check_classdictcell(space, w_classdictcell)
         del dict_w['__classdictcell__']
 
-    W_TypeObject.__init__(w_type, space, name, bases_w or [space.w_object],
-                          dict_w, is_heaptype=True)
+    try:
+        W_TypeObject.__init__(w_type, space, name, bases_w or [space.w_object],
+                              dict_w, is_heaptype=True)
+    except OperationError:
+        # don't leave the half-built type in __class__
+        if classcell is not None:
+            classcell.delete()
+        raise
 
     # Repoint the cell at the live mapping used by the finished type.
     if classdictcell is not None:
@@ -1038,15 +1047,13 @@ def _create_new_type(space, w_typetype, w_name, w_bases, w_dict, __args__):
     _init_subclass(space, w_type, __args__)
     return w_type
 
-def _store_type_in_classcell(space, w_type, w_classcell, dict_w):
+def _check_classcell(space, w_classcell):
     from pypy.interpreter.nestedscope import Cell
-    if isinstance(w_classcell, Cell):
-        w_classcell.set(w_type)
-    else:
+    if not isinstance(w_classcell, Cell):
         raise oefmt(space.w_TypeError,
                     "__classcell__ must be a nonlocal cell, not %R",
                     space.type(w_classcell))
-    del dict_w['__classcell__']
+    return w_classcell
 
 def _check_classdictcell(space, w_classdictcell):
     from pypy.interpreter.nestedscope import Cell
