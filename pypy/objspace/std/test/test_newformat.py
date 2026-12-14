@@ -563,3 +563,26 @@ class AppTestInternalMethods:
         with raises(ValueError) as e:
             format(0, 'z')
         assert e.value.args[0].startswith("Negative zero coercion (z)")
+
+    def test_error_messages(self):
+        # gh-5311
+        for value, spec, msg in [
+            (123, "\x81", "Unknown format code '\\x81' for object of type 'int'"),
+            (123, "10\x81", "Unknown format code '\\x81' for object of type 'int'"),
+            (123, "€", "Unknown format code '\\x20ac' for object of type 'int'"),
+            (1.5, "\x81", "Unknown format code '\\x81' for object of type 'float'"),
+            (1j, "\x81", "Unknown format code '\\x81' for object of type 'complex'"),
+            ("s", "\x81", "Unknown format code '\\x81' for object of type 'str'"),
+            (123, ",\xa0", "Cannot specify ',' with '\\xa0'."),
+            (123, "_€", "Cannot specify '_' with '\\x20ac'."),
+            (1.5, ",\xa0", "Cannot specify ',' with '\\xa0'."),
+            (123, "d\x81", "Invalid format specifier 'd\x81' for object of type 'int'"),
+            (123, "zd", "Negative zero coercion (z) not allowed in integer format specifier"),
+            (123, "z", "Negative zero coercion (z) not allowed in integer format specifier"),
+            ("s", "zs", "Negative zero coercion (z) not allowed in string format specifier"),
+            (123, ".d", "Format specifier missing precision"),
+            (1.5, ".f", "Format specifier missing precision"),
+        ]:
+            with raises(ValueError) as e:
+                format(value, spec)
+            assert str(e.value) == msg
