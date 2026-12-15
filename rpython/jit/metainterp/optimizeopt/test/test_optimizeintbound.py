@@ -106,9 +106,9 @@ class TestOptimizeIntBounds(BaseTestBasic):
         self.optimize_loop(ops, expected)
 
     def test_order_narrowing_folds_later_constant_comparison(self):
-        # the ring proves i0 < i1 from le and ne; only the re-triggered
+        # the ordering proves i0 < i1 from le and ne; only the re-triggered
         # interval update (i0 <= 99) can fold the final constant
-        # comparison, the ring itself knows nothing about constants
+        # comparison, the ordering itself knows nothing about constants
         ops = """
         [i0, i1]
         i2 = int_le(i1, 100)
@@ -136,7 +136,7 @@ class TestOptimizeIntBounds(BaseTestBasic):
     def test_contradictory_order_guards_fail_the_loop(self):
         # int_le and int_ne together mean strict int_lt, so the int_ge
         # guard can never pass. No single earlier comparison implies the
-        # contradiction: it only appears when the ordering ring narrows
+        # contradiction: it only appears when the ordering narrows
         # le and ne to lt, and the settled ge then empties the pair's mask.
         ops = """
         [i0, i1]

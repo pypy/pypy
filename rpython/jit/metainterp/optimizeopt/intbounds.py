@@ -71,14 +71,14 @@ class OptIntBounds(Optimization):
         box2 = get_box_replacement(box2)
         if box1.is_constant() or box2.is_constant() or box1 is box2:
             # facts involving a constant live in the boxes' bounds; a pair
-            # of identical boxes never needs the ring either
+            # of identical boxes never needs the ordering either
             return
         newmask, changed = self.orderings.intersect(box1, box2, mask)
         if newmask == 0:
             raise InvalidLoop("contradictory order facts about an integer "
                               "pair: unreachable trace")
         if changed and newmask != mask:
-            # the ring combined this fact with an earlier one into
+            # the ordering combined this fact with an earlier one into
             # something stronger than either (e.g. le and ne into lt):
             # apply the interval projections of the combined fact
             self._propagate_order_to_bounds(box1, box2, newmask)
@@ -86,7 +86,7 @@ class OptIntBounds(Optimization):
     def _propagate_order_to_bounds(self, box1, box2, mask):
         """Re-trigger the bound updates for a narrowed ordering mask, by
         dispatching back to the make_* helpers. Terminates: the helpers
-        re-enter intersect_order, but the ring already stores the narrowed
+        re-enter intersect_order, but the ordering already stores the narrowed
         mask, so the stored mask cannot change again and no further
         narrowing fires; the helpers' own interval updates are
         change-gated as always. A single state can imply both a signed

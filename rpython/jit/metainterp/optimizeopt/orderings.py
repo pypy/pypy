@@ -179,7 +179,7 @@ class OrderingRing(object):
 
     def get_mask(self, a, b):
         """The pair's mask, oriented to the order (a, b); UNKNOWN when
-        the pair is not in the ring."""
+        nothing was recorded about the pair."""
         if self.occupancy == 0:
             return UNKNOWN
         swap = compute_identity_hash(a) > compute_identity_hash(b)

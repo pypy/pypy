@@ -234,7 +234,7 @@ class TestOrderingRing(object):
 
 
 class TestRingBoundsInteraction(object):
-    """White-box tests for how OptIntBounds combines the ordering ring
+    """White-box tests for how OptIntBounds combines the ordering
     with the interval bounds: facts are stored as given; what the bounds
     imply about a pair is intersected at query time (_order_mask); and a
     narrowing intersect re-triggers the interval updates of the combined
@@ -272,7 +272,7 @@ class TestRingBoundsInteraction(object):
     def test_order_fact_combines_with_implied_le_to_lt(self):
         from rpython.jit.metainterp.optimizeopt import intbounds
         opt, i0, i1 = self.make_optimizer((0, 10), (10, 20))
-        # the bounds imply i0 <= i1, which never reaches the ring (the
+        # the bounds imply i0 <= i1, which never reaches the ordering (the
         # rules fold such a comparison before its guard settles); a
         # settled int_ne combines with it at query time to strict signed
         # and unsigned less-than
@@ -289,7 +289,7 @@ class TestRingBoundsInteraction(object):
         opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
         # le alone changes no interval here
         assert opt.getintbound(i0).upper == 10
-        # ne narrows the ring's mask to strict lt, which must re-trigger
+        # ne narrows the ordering's mask to strict lt, which must re-trigger
         # the interval updates of make_int_lt
         opt.intersect_order(i0, i1, intbounds.TM_INT_NE)
         assert opt.orderings.get_mask(i0, i1) == o.LT_ULT | o.LT_UGT
