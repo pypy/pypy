@@ -549,6 +549,13 @@ class IntBound(AbstractInfo):
         """
         return 0 <= self.lower
 
+    def known_negative(self):
+        """
+        Returns `True` if this abstract integer only contains numbers smaller
+        than `0` (zero).
+        """
+        return self.upper < 0
+
     def make_unsigned_le(self, other):
         if other.known_nonnegative():
             return self.intersect_const(0, other.upper)

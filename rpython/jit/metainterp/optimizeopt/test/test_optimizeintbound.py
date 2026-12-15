@@ -3,6 +3,7 @@ import pytest
 from rpython.jit.metainterp.optimizeopt.test.test_optimizebasic import BaseTestBasic
 from rpython.jit.metainterp.optimizeopt.intutils import MININT, MAXINT
 from rpython.jit.metainterp.optimizeopt.intdiv import magic_numbers
+from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.rlib.rarithmetic import intmask, LONG_BIT
 
 
@@ -102,6 +103,89 @@ class TestOptimizeIntBounds(BaseTestBasic):
         guard_true(i5) [i0, i1, i3]
         finish(i3)
         """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def _make_whitebox_optimizer(self, range0, range1):
+        # white-box setup for the interaction of the ordering ring with
+        # the bounds: settling stores a fact as given, and what the bounds
+        # imply about the pair is intersected at query time (_order_mask)
+        from rpython.jit.metainterp.resoperation import InputArgInt
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt = intbounds.OptIntBounds()
+        i0, i1 = InputArgInt(), InputArgInt()
+        opt.getintbound(i0).intersect_const(*range0)
+        opt.getintbound(i1).intersect_const(*range1)
+        return opt, i0, i1
+
+    def _query_order_mask(self, opt, i0, i1):
+        return opt._order_mask(
+            i0, opt.getintbound(i0), i1, opt.getintbound(i1))
+
+    def test_order_fact_narrowed_by_bounds_at_query_time(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds, orderings
+        opt, i0, i1 = self._make_whitebox_optimizer((0, 10), (0, 10))
+        # a settled int_le is stored as given...
+        opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
+        assert opt.orderings.get_mask(i0, i1) == intbounds.TM_INT_LE
+        # ...but both operands are nonnegative, so a query sees only EQ
+        # and LT_ULT
+        assert self._query_order_mask(opt, i0, i1) == \
+            orderings.EQ | orderings.LT_ULT
+
+    def test_order_fact_combines_with_implied_le_to_lt(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds, orderings
+        opt, i0, i1 = self._make_whitebox_optimizer((0, 10), (10, 20))
+        # the bounds imply i0 <= i1, which never reaches the ring (the
+        # rules fold such a comparison before its guard settles); a
+        # settled int_ne combines with it at query time to strict signed
+        # and unsigned less-than
+        opt.intersect_order(i0, i1, intbounds.TM_INT_NE)
+        assert self._query_order_mask(opt, i0, i1) == orderings.LT_ULT
+        b0 = opt.getintbound(i0)
+        b1 = opt.getintbound(i1)
+        assert opt.known_lt(i0, b0, i1, b1)
+        assert opt.known_unsigned_lt(i0, b0, i1, b1)
+
+    def test_contradictory_order_guards_fail_the_loop(self):
+        # int_le and int_ne together mean strict int_lt, so the int_ge
+        # guard can never pass. No single earlier comparison implies the
+        # contradiction: it only appears when the ordering ring narrows
+        # le and ne to lt, and the settled ge then empties the pair's mask.
+        ops = """
+        [i0, i1]
+        i2 = int_le(i0, i1)
+        guard_true(i2) []
+        i3 = int_ne(i0, i1)
+        guard_true(i3) []
+        i4 = int_ge(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        pytest.raises(InvalidLoop, self.optimize_loop, ops, ops)
+
+    def test_unsigned_comparison_implied_by_signed(self):
+        # the bounds-check pattern: i0 >= 0 and i0 < i1 prove
+        # uint_lt(i0, i1). The guarded signed order leaves the states
+        # {LT_ULT, LT_UGT}, and the nonnegative i0 rules out LT_UGT,
+        # so only the state satisfying uint_lt remains.
+        ops = """
+        [i0, i1]
+        i2 = int_ge(i0, 0)
+        guard_true(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        i4 = uint_lt(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_ge(i0, 0)
+        guard_true(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        finish(i0)
+        """
         self.optimize_loop(ops, expected)
 
     def test_xor_preserves_signed_range(self):

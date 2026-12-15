@@ -9,6 +9,7 @@ from rpython.jit.metainterp.optimizeopt.info import getptrinfo
 from rpython.jit.metainterp.resoperation import rop
 from rpython.jit.metainterp.optimizeopt import vstring
 from rpython.jit.metainterp.optimizeopt import autogenintrules
+from rpython.jit.metainterp.optimizeopt import orderings
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.rlib.rarithmetic import intmask, r_uint
 from rpython.rlib.debug import debug_print
@@ -35,10 +36,72 @@ def safe_signed_subtraction(a, b):
 def safe_signed_negation(a):
     return safe_signed_subtraction(0, a)
 
+TM_INT_LT = orderings.TRUE_MASKS['int_lt']
+TM_INT_LE = orderings.TRUE_MASKS['int_le']
+TM_INT_EQ = orderings.TRUE_MASKS['int_eq']
+TM_INT_NE = orderings.TRUE_MASKS['int_ne']
+TM_INT_GT = orderings.TRUE_MASKS['int_gt']
+TM_INT_GE = orderings.TRUE_MASKS['int_ge']
+TM_UINT_LT = orderings.TRUE_MASKS['uint_lt']
+TM_UINT_LE = orderings.TRUE_MASKS['uint_le']
+TM_UINT_GT = orderings.TRUE_MASKS['uint_gt']
+TM_UINT_GE = orderings.TRUE_MASKS['uint_ge']
+
 
 class OptIntBounds(Optimization):
     """Keeps track of the bounds placed on integers by guards and remove
        redundant guards"""
+
+    def __init__(self):
+        self.orderings = orderings.OrderingRing()
+
+    def optimize_LABEL(self, op):
+        # ordering facts are only used within one trace segment
+        self.orderings.clear()
+        return self.emit(op)
+
+    def intersect_order(self, box1, box2, mask):
+        """Record a settled ordering fact about the pair (box1, box2).
+        The fact is stored as given: what the bounds imply about the pair
+        is intersected at query time (_order_mask), so the common settle
+        path does no bounds work. A fact the bounds already imply mostly
+        never gets here anyway, because the rules fold its comparison to
+        a constant and the guard disappears."""
+        box1 = get_box_replacement(box1)
+        box2 = get_box_replacement(box2)
+        if box1.is_constant() or box2.is_constant() or box1 is box2:
+            # facts involving a constant live in the boxes' bounds; a pair
+            # of identical boxes never needs the ring either
+            return
+        mask = self.orderings.intersect(box1, box2, mask)
+        if mask == 0:
+            raise InvalidLoop("contradictory order facts about an integer "
+                              "pair: unreachable trace")
+
+    def _mask_from_bounds(self, bound0, bound1):
+        """The pairwise order knowledge that the two bounds already imply:
+        sign knowledge couples the signed and unsigned order, and the
+        nonstrict orders compose with inequality to the strict ones."""
+        mask = orderings.mask_from_signs(
+            not bound0.known_negative(), not bound0.known_nonnegative(),
+            not bound1.known_negative(), not bound1.known_nonnegative())
+        if bound0.known_le(bound1):
+            mask &= TM_INT_LE
+        if bound0.known_ge(bound1):
+            mask &= TM_INT_GE
+        if bound0.known_unsigned_le(bound1):
+            mask &= TM_UINT_LE
+        if bound0.known_unsigned_ge(bound1):
+            mask &= TM_UINT_GE
+        if bound0.known_ne(bound1):
+            mask &= TM_INT_NE
+        return mask
+
+    def _order_mask(self, box0, bound0, box1, bound1):
+        mask = self.orderings.get_mask(box0, box1)
+        if mask == orderings.UNKNOWN:
+            return mask
+        return mask & self._mask_from_bounds(bound0, bound1)
 
     @objectmodel.specialize.arg(2)
     def _emit_generated(self, op, opnum):
@@ -478,6 +541,7 @@ class OptIntBounds(Optimization):
                 lenbound.make_gt_const(intbound.lower)
 
     def make_int_lt(self, box1, box2):
+        self.intersect_order(box1, box2, TM_INT_LT)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_lt(b2):
@@ -486,6 +550,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(box2)
 
     def make_int_le(self, box1, box2):
+        self.intersect_order(box1, box2, TM_INT_LE)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_le(b2):
@@ -500,6 +565,7 @@ class OptIntBounds(Optimization):
         self.make_int_le(box2, box1)
 
     def make_unsigned_lt(self, box1, box2):
+        self.intersect_order(box1, box2, TM_UINT_LT)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_unsigned_lt(b2):
@@ -508,6 +574,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(box2)
 
     def make_unsigned_le(self, box1, box2):
+        self.intersect_order(box1, box2, TM_UINT_LE)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_unsigned_le(b2):
@@ -572,6 +639,7 @@ class OptIntBounds(Optimization):
             self.make_ne(op.getarg(0), op.getarg(1))
 
     def make_eq(self, arg0, arg1):
+        self.intersect_order(arg0, arg1, TM_INT_EQ)
         b0 = self.getintbound(arg0)
         b1 = self.getintbound(arg1)
         if b0.intersect(b1):
@@ -580,6 +648,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(arg1)
 
     def make_ne(self, arg0, arg1):
+        self.intersect_order(arg0, arg1, TM_INT_NE)
         b0 = self.getintbound(arg0)
         b1 = self.getintbound(arg1)
         if b1.is_constant():
@@ -731,37 +800,60 @@ class OptIntBounds(Optimization):
 
     # Oracle checks used by the generated rules. The rules spell them like
     # IntBound methods, but the generated code calls these, passing the
-    # argument boxes as well as their bounds, so an implementation may
-    # consult optimizer state beyond the bounds. The proofs rely only on
+    # argument boxes as well as their bounds: they consult the bounds
+    # first, then the recorded ordering facts about the pair, intersected
+    # with the sign knowledge from the bounds. The proofs rely only on
     # the guarantee that a true result implies the comparison of the
     # operand values (see comparison_contract in ruleopt/proof.py).
 
+    def _order_implies(self, box0, bound0, box1, bound1, true_mask):
+        mask = self._order_mask(box0, bound0, box1, bound1)
+        return orderings.known_result(mask, true_mask) == orderings.KNOWN_TRUE
+
     def known_lt(self, box0, bound0, box1, bound1):
-        return bound0.known_lt(bound1)
+        if bound0.known_lt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_LT)
 
     def known_le(self, box0, bound0, box1, bound1):
-        return bound0.known_le(bound1)
+        if bound0.known_le(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_LE)
 
     def known_gt(self, box0, bound0, box1, bound1):
-        return bound0.known_gt(bound1)
+        if bound0.known_gt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_GT)
 
     def known_ge(self, box0, bound0, box1, bound1):
-        return bound0.known_ge(bound1)
+        if bound0.known_ge(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_GE)
 
     def known_ne(self, box0, bound0, box1, bound1):
-        return bound0.known_ne(bound1)
+        if bound0.known_ne(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_NE)
 
     def known_unsigned_lt(self, box0, bound0, box1, bound1):
-        return bound0.known_unsigned_lt(bound1)
+        if bound0.known_unsigned_lt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_LT)
 
     def known_unsigned_le(self, box0, bound0, box1, bound1):
-        return bound0.known_unsigned_le(bound1)
+        if bound0.known_unsigned_le(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_LE)
 
     def known_unsigned_gt(self, box0, bound0, box1, bound1):
-        return bound0.known_unsigned_gt(bound1)
+        if bound0.known_unsigned_gt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_GT)
 
     def known_unsigned_ge(self, box0, bound0, box1, bound1):
-        return bound0.known_unsigned_ge(bound1)
+        if bound0.known_unsigned_ge(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_GE)
 
     objectmodel.import_from_mixin(autogenintrules.OptIntAutoGenerated)
 
