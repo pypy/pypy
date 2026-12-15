@@ -5772,3 +5772,29 @@ class TestComplexIntOpts(BaseTestBasic):
         jump()
         """
         self.optimize_loop(ops, ops) # used to crash
+
+    def test_range_check_pattern_folds_unsigned_bounds_check(self):
+        # the spellings that list indexing produces in real traces: the
+        # nonnegativity check is int_lt(i, 0)/guard_false, the range
+        # check int_lt(i, n)/guard_true, and ll_getitem's unsigned
+        # bounds check uint_ge(i, n)/guard_false must then fold: the
+        # ordering holds i < n and the bounds make both nonnegative
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        i4 = uint_ge(i0, i1)
+        guard_false(i4) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
