@@ -92,25 +92,6 @@ class TestTupleObject(BaseApiTest):
                                                    space.wrap(43)]))
         decref(space, py_tuple)
 
-    def test_getslice(self, space, api):
-        w_tuple = space.newtuple([space.wrap(i) for i in range(10)])
-        w_slice = api.PyTuple_GetSlice(w_tuple, 3, 7)
-        assert space.eq_w(w_slice,
-                          space.newtuple([space.wrap(i) for i in range(3, 7)]))
-        # a negative index is clamped to 0, not relative to the end
-        # (unlike Python slicing)
-        w_slice = api.PyTuple_GetSlice(w_tuple, 3, -3)
-        assert space.eq_w(w_slice, space.newtuple([]))
-
-        # low beyond the length must clamp to an empty tuple, not run off the
-        # end of the underlying list (which raised MemoryError once translated)
-        w_short = space.newtuple([space.wrap(1)])
-        assert space.eq_w(api.PyTuple_GetSlice(w_short, 2, 1), space.newtuple([]))
-        assert space.eq_w(api.PyTuple_GetSlice(w_short, 5, 10), space.newtuple([]))
-
-        with raises_w(space, SystemError):
-            api.PyTuple_GetSlice(space.newlist([]), 0, 0)
-
 
 class AppTestTuple(AppTestCpythonExtensionBase):
     def test_slice_and_refcount(self):
@@ -227,9 +208,10 @@ class AppTestTuple(AppTestCpythonExtensionBase):
                     Py_DECREF(tuple);
                     return NULL;
                 }
-                /* Do something that uses the tuple, but does not incref */
-                t2 = PyTuple_GetSlice(tuple, 0, 1);
-                Py_DECREF(t2);
+                /* Do something that passes the tuple to the interpreter,
+                   but does not incref */
+                t2 = PyObject_Repr(tuple);
+                Py_XDECREF(t2);
                 res = PyTuple_SetItem(tuple, 0, one);
                 if (res != 0)
                 {
@@ -288,3 +270,75 @@ class AppTestTuple(AppTestCpythonExtensionBase):
         assert len(s) == 3
         assert len(s) == 3
 
+    def test_getslice(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("getslice", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *res;
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             res = PyTuple_GetSlice(tup, 0, 1);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 1
+                     && PyTuple_GET_ITEM(res, 0) == args;
+             Py_XDECREF(res);
+             res = PyTuple_GetSlice(tup, -5, 5);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 1;
+             Py_XDECREF(res);
+             res = PyTuple_GetSlice(tup, 5, 0);
+             ok = ok && res != NULL && PyTuple_GET_SIZE(res) == 0;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, args, before, ok);
+             """),
+            ("getslice_of", "METH_VARARGS",
+             """
+             PyObject *tup;
+             Py_ssize_t low, high;
+             if (!PyArg_ParseTuple(args, "Onn", &tup, &low, &high))
+                 return NULL;
+             return PyTuple_GetSlice(tup, low, high);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        assert module.getslice(object()) == 0
+        t = tuple(range(10))
+        assert module.getslice_of(t, 3, 7) == (3, 4, 5, 6)
+        # a negative index is clamped to 0, not relative to the end
+        # (unlike Python slicing)
+        assert module.getslice_of(t, 3, -3) == ()
+        assert module.getslice_of(t, -3, 2) == (0, 1)
+        # low beyond the length must clamp to an empty tuple
+        assert module.getslice_of((1,), 2, 1) == ()
+        assert module.getslice_of((1,), 5, 10) == ()
+        raises(SystemError, module.getslice_of, [], 0, 0)

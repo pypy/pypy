@@ -3,6 +3,7 @@ from rpython.rtyper.lltypesystem import rffi, lltype
 from pypy.module.cpyext.api import (
     cpython_api, Py_ssize_t, Py_ssize_tP, CANNOT_FAIL, build_type_checkers,
     PyObjectFields, cpython_struct, bootstrap_function, slot_function)
+from pypy.module.cpyext.tupleobject import from_ref_keep_c_tuple
 from pypy.module.cpyext.pyobject import (PyObject, PyObjectP,
     make_ref, from_ref, as_pyobj, create_ref, make_typedescr, incref, decref)
 from pypy.module.cpyext.object import _dealloc
@@ -64,12 +65,13 @@ def PyAnySet_CheckExact(space, w_obj):
             space.is_w(w_obj_type, space.gettypefor(W_FrozensetObject)))
 
 @cpython_api([PyObject], PyObject, abi3=True)
-def PySet_New(space, w_iterable):
+def PySet_New(space, py_iterable):
     """Return a new set containing objects returned by the iterable.  The
     iterable may be NULL to create a new empty set.  Return the new set on
     success or NULL on failure.  Raise TypeError if iterable is not
     actually iterable.  The constructor is also useful for copying a set
     (c=set(s))."""
+    w_iterable = from_ref_keep_c_tuple(space, py_iterable)
     if w_iterable is None:
         return space.call_function(space.w_set)
     else:
@@ -155,7 +157,7 @@ def PySet_Contains(space, w_obj, w_key):
     return space.int_w(w_res)
 
 @cpython_api([PyObject], PyObject, abi3=True)
-def PyFrozenSet_New(space, w_iterable):
+def PyFrozenSet_New(space, py_iterable):
     """Return a new frozenset containing objects returned by the iterable.
     The iterable may be NULL to create a new empty frozenset.  Return the new
     set on success or NULL on failure.  Raise TypeError if iterable is
@@ -164,6 +166,7 @@ def PyFrozenSet_New(space, w_iterable):
     Now guaranteed to return a brand-new frozenset.  Formerly,
     frozensets of zero-length were a singleton.  This got in the way of
     building-up new frozensets with PySet_Add()."""
+    w_iterable = from_ref_keep_c_tuple(space, py_iterable)
     if w_iterable is None:
         return space.call_function(space.w_frozenset)
     else:

@@ -4,6 +4,7 @@ from rpython.rtyper.lltypesystem import rffi, lltype
 from pypy.module.cpyext.api import (cpython_api, CANNOT_FAIL, Py_ssize_t,
                                     build_type_checkers_flags)
 from pypy.module.cpyext.pyerrors import PyErr_BadInternalCall
+from pypy.module.cpyext.tupleobject import from_ref_keep_c_tuple
 from pypy.module.cpyext.pyobject import decref, incref, PyObject, make_ref
 from pypy.objspace.std.listobject import W_ListObject
 from pypy.interpreter.error import oefmt
@@ -160,7 +161,7 @@ def PyList_GetSlice(space, w_list, low, high):
     return space.getslice(w_list, w_start, w_stop)
 
 @cpython_api([PyObject, Py_ssize_t, Py_ssize_t, PyObject], rffi.INT_real, error=-1, abi3=True)
-def PyList_SetSlice(space, w_list, low, high, w_sequence):
+def PyList_SetSlice(space, w_list, low, high, py_sequence):
     """Set the slice of list between low and high to the contents of
     itemlist.  Analogous to list[low:high] = itemlist. The itemlist may
     be NULL, indicating the assignment of an empty list (slice deletion).
@@ -170,14 +171,16 @@ def PyList_SetSlice(space, w_list, low, high, w_sequence):
         PyErr_BadInternalCall(space)
     w_start = space.newint(low)
     w_stop = space.newint(high)
-    if w_sequence:
+    if py_sequence:
+        w_sequence = from_ref_keep_c_tuple(space, py_sequence)
         space.setslice(w_list, w_start, w_stop, w_sequence)
     else:
         space.delslice(w_list, w_start, w_stop)
     return 0
 
 @cpython_api([PyObject, PyObject], PyObject)
-def _PyList_Extend(space, w_list, w_iterable):
+def _PyList_Extend(space, w_list, py_iterable):
     if not isinstance(w_list, W_ListObject):
         PyErr_BadInternalCall(space)
+    w_iterable = from_ref_keep_c_tuple(space, py_iterable)
     return space.call_method(space.w_list, "extend", w_list, w_iterable)

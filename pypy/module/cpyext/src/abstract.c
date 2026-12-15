@@ -20,7 +20,126 @@ null_error(void)
     return NULL;
 }
 
+/* A tuple built by C code has no W_TupleObject until it is passed to the
+   interpreter.  Creating one makes the tuple, and so its items, live until
+   the next collection instead of until the tuple is decref'ed.  So the
+   functions below answer for an exact tuple from the C struct, and only hand
+   other objects to the interpreter. */
+
 /* Operations on any object */
+
+Py_ssize_t
+PyObject_Size(PyObject *o)
+{
+    if (o == NULL) {
+        null_error();
+        return -1;
+    }
+    if (PyTuple_CheckExact(o))
+        return PyTuple_GET_SIZE(o);
+    return _PyObject_Size_slow(o);
+}
+
+int
+PyObject_IsTrue(PyObject *v)
+{
+    if (v == Py_True)
+        return 1;
+    if (v == Py_False || v == Py_None)
+        return 0;
+    if (v != NULL && PyTuple_CheckExact(v))
+        return PyTuple_GET_SIZE(v) != 0;
+    return _PyObject_IsTrue_slow(v);
+}
+
+int
+PyObject_Not(PyObject *v)
+{
+    int res = PyObject_IsTrue(v);
+    if (res < 0)
+        return res;
+    return res == 0;
+}
+
+/* Operations on sequences */
+
+Py_ssize_t
+PySequence_Size(PyObject *s)
+{
+    if (s == NULL) {
+        null_error();
+        return -1;
+    }
+    if (PyTuple_CheckExact(s))
+        return PyTuple_GET_SIZE(s);
+    return _PySequence_Size_slow(s);
+}
+
+Py_ssize_t
+PySequence_Length(PyObject *s)
+{
+    return PySequence_Size(s);
+}
+
+PyObject *
+PySequence_GetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)
+{
+    PyObject *start, *stop, *slice, *res;
+
+    if (s == NULL)
+        return null_error();
+    if (PyTuple_CheckExact(s)) {
+        /* s[i1:i2] */
+        PySlice_AdjustIndices(PyTuple_GET_SIZE(s), &i1, &i2, 1);
+        return PyTuple_GetSlice(s, i1, i2);
+    }
+    start = PyLong_FromSsize_t(i1);
+    if (start == NULL)
+        return NULL;
+    stop = PyLong_FromSsize_t(i2);
+    if (stop == NULL) {
+        Py_DECREF(start);
+        return NULL;
+    }
+    slice = PySlice_New(start, stop, NULL);
+    Py_DECREF(start);
+    Py_DECREF(stop);
+    if (slice == NULL)
+        return NULL;
+    res = PyObject_GetItem(s, slice);
+    Py_DECREF(slice);
+    return res;
+}
+
+PyObject *
+PySequence_Tuple(PyObject *v)
+{
+    if (v == NULL)
+        return null_error();
+    if (PyTuple_CheckExact(v)) {
+        Py_INCREF(v);
+        return v;
+    }
+    return PyObject_CallOneArg((PyObject *)&PyTuple_Type, v);
+}
+
+PyObject *
+PySequence_Fast(PyObject *v, const char *m)
+{
+    PyObject *res;
+
+    if (v == NULL)
+        return null_error();
+    /* PySequence_Fast_GET_ITEM() and friends also work on subclasses */
+    if (PyTuple_Check(v) || PyList_Check(v)) {
+        Py_INCREF(v);
+        return v;
+    }
+    res = PySequence_Tuple(v);
+    if (res == NULL && PyErr_ExceptionMatches(PyExc_TypeError))
+        PyErr_SetString(PyExc_TypeError, m);
+    return res;
+}
 
 int
 PyObject_DelItemString(PyObject *o, const char *key)

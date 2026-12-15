@@ -699,6 +699,10 @@ SYMBOLS_C_ABI3 = [
     'PySlice_AdjustIndices', '_Py_tuple_dealloc', '_Py_subtype_dealloc',
     'PyObject_GC_IsFinalized',
     '_Py_get_PyOS_InputHook', '_Py_tuple_new', 'PyCapsule_Type',
+    'PyObject_Call', 'PyObject_CallObject', 'PyEval_CallObjectWithKeywords',
+    'PyCFunction_Call', 'PyObject_Size', 'PyObject_IsTrue', 'PyObject_Not',
+    'PySequence_Size', 'PySequence_Length', 'PySequence_GetSlice',
+    'PySequence_Tuple', 'PySequence_Fast', 'PyTuple_GetSlice',
 ]
 if sys.platform == "win32":
     SYMBOLS_C.append('Py_LegacyWindowsStdioFlag')

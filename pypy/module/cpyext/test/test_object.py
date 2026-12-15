@@ -7,36 +7,13 @@ from pypy.module.cpyext.pyobject import get_w_obj_and_decref
 from pypy.module.cpyext.api import (
     Py_LT, Py_LE, Py_NE, Py_EQ, Py_GE, Py_GT, INTP_real)
 from pypy.module.cpyext.object import (
-    PyObject_IsTrue, PyObject_Not, PyObject_GetAttrString,
+    PyObject_GetAttrString,
     PyObject_GetAttr, PyObject_GetItem, PyObject_SetAttrString,
     PyObject_SetAttr,
     PyObject_IsInstance, PyObject_IsSubclass, PyObject_AsFileDescriptor,
     PyObject_Hash)
 
 class TestObject(BaseApiTest):
-    def test_IsTrue(self, space, api):
-        assert api.PyObject_IsTrue(space.wrap(1.0)) == 1
-        assert api.PyObject_IsTrue(space.wrap(False)) == 0
-        assert api.PyObject_IsTrue(space.wrap(0)) == 0
-
-    def test_Not(self, space, api):
-        assert api.PyObject_Not(space.wrap(False)) == 1
-        assert api.PyObject_Not(space.wrap(0)) == 1
-        assert api.PyObject_Not(space.wrap(True)) == 0
-        assert api.PyObject_Not(space.wrap(3.14)) == 0
-
-    def test_exception(self, space, api):
-        w_obj = space.appexec([], """():
-            class C:
-                def __bool__(self):
-                    raise ValueError
-            return C()""")
-
-        with raises_w(space, ValueError):
-            PyObject_IsTrue(space, w_obj)
-        with raises_w(space, ValueError):
-            PyObject_Not(space, w_obj)
-
     def test_HasAttr(self, space, api):
         hasattr_ = lambda w_obj, name: api.PyObject_HasAttr(w_obj,
                                                             space.wrap(name))
@@ -115,11 +92,6 @@ class TestObject(BaseApiTest):
             api.PyObject_SetItem(None, space.wrap("key"), space.wrap(1))
         with raises_w(space, SystemError):
             api.PyObject_DelItem(None, space.wrap("key"))
-
-    def test_size(self, space, api):
-        assert api.PyObject_Size(space.newlist([space.w_None])) == 1
-        with raises_w(space, SystemError):
-            api.PyObject_Size(None)
 
     def test_callable_check(self, space, api):
         assert api.PyCallable_Check(space.w_int) == 1
@@ -868,6 +840,108 @@ class AppTestObject(AppTestCpythonExtensionBase):
         assert module.is_same(x, object()) == 0
         assert module.is_same(None, None) == 1
         assert module.is_same(None, x) == 0
+
+    def test_c_tuple_releases_items(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("truth", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *empty = PyTuple_New(0);
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             ok = ok && PyObject_Size(tup) == 1;
+             ok = ok && PyObject_Length(tup) == 1;
+             ok = ok && PyObject_IsTrue(tup) == 1;
+             ok = ok && PyObject_Not(tup) == 0;
+             ok = ok && empty != NULL && PyObject_IsTrue(empty) == 0;
+             ok = ok && empty != NULL && PyObject_Not(empty) == 1;
+             Py_XDECREF(empty);
+             return c_tuple_done(tup, args, before, ok);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        assert module.truth(object()) == 0
+
+    def test_truth_and_size(self):
+        module = self.import_extension('foo', [
+            ("is_true", "METH_O",
+             """
+             int res = PyObject_IsTrue(args);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromLong(res);
+             """),
+            ("not_", "METH_O",
+             """
+             int res = PyObject_Not(args);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromLong(res);
+             """),
+            ("size", "METH_O",
+             """
+             Py_ssize_t res = PyObject_Size(args);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromSsize_t(res);
+             """),
+            ("size_null", "METH_NOARGS",
+             """
+             Py_ssize_t res = PyObject_Size(NULL);
+             if (res < 0)
+                 return NULL;
+             return PyLong_FromSsize_t(res);
+             """),
+        ])
+        for obj in [1.0, True, 3.14, (0,), [0], "a", object()]:
+            assert module.is_true(obj) == 1
+            assert module.not_(obj) == 0
+        for obj in [False, 0, None, (), [], ""]:
+            assert module.is_true(obj) == 0
+            assert module.not_(obj) == 1
+        class C:
+            def __bool__(self):
+                raise ValueError
+        raises(ValueError, module.is_true, C())
+        raises(ValueError, module.not_, C())
+
+        assert module.size([None]) == 1
+        assert module.size((1, 2)) == 2
+        assert module.size({1: 2}) == 1
+        raises(TypeError, module.size, 5)
+        raises(SystemError, module.size_null)
+
 
 class AppTestPyBufferObject(AppTestCpythonExtensionBase):
     """

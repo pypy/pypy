@@ -3,6 +3,63 @@
 
 #define _PyTuple_ITEMS PySequence_Fast_ITEMS
 
+/* PyObject_Call() and its variants pass the items of the argument tuple on
+   from the C struct.  A tuple built by C code has no W_TupleObject until it
+   is passed to the interpreter.  Creating one makes the tuple, and so the
+   arguments, live until the next collection instead of until the tuple is
+   decref'ed. */
+
+PyObject *
+PyObject_Call(PyObject *callable, PyObject *args, PyObject *kwargs)
+{
+    PyObject *res, *tuple = NULL;
+    PyObject **items = NULL;
+    Py_ssize_t nargs = 0;
+
+    if (callable == NULL) {
+        if (!PyErr_Occurred())
+            PyErr_SetString(PyExc_SystemError,
+                            "null argument to internal routine");
+        return NULL;
+    }
+    if (args != NULL) {
+        if (!PyTuple_Check(args)) {
+            /* CPython requires a tuple, PyPy always took any iterable */
+            tuple = PySequence_Tuple(args);
+            if (tuple == NULL)
+                return NULL;
+            args = tuple;
+        }
+        items = ((PyTupleObject *)args)->ob_item;
+        nargs = PyTuple_GET_SIZE(args);
+    }
+    if (kwargs == NULL)
+        res = PyObject_Vectorcall(callable, items, nargs, NULL);
+    else
+        res = PyObject_VectorcallDict(callable, items, nargs, kwargs);
+    Py_XDECREF(tuple);
+    return res;
+}
+
+PyObject *
+PyObject_CallObject(PyObject *callable, PyObject *args)
+{
+    return PyObject_Call(callable, args, NULL);
+}
+
+PyObject *
+PyEval_CallObjectWithKeywords(PyObject *callable, PyObject *args,
+                              PyObject *kwargs)
+{
+    return PyObject_Call(callable, args, kwargs);
+}
+
+PyObject *
+PyCFunction_Call(PyObject *callable, PyObject *args, PyObject *kwargs)
+{
+    return PyObject_Call(callable, args, kwargs);
+}
+
 PyObject*
 _Py_CheckFunctionResult(PyObject *callable, PyObject *result, const char *where)
 {

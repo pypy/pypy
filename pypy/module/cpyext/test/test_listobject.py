@@ -377,3 +377,58 @@ class AppTestListObject(AppTestCpythonExtensionBase):
                 return PyLong_FromSsize_t(0);
              """)])
         assert module.test_refcount_diff(["first"], ["second"]) == 0
+
+    def test_c_tuple_releases_items(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("fill", "METH_O",
+             """
+             Py_ssize_t before = Py_REFCNT(args);
+             int ok = 1;
+             PyObject *res, *lst = PyList_New(0);
+             PyObject *tup = c_tuple(args);
+             if (tup == NULL)
+                 return NULL;
+             if (lst == NULL) {
+                 Py_DECREF(tup);
+                 return NULL;
+             }
+             ok = ok && PyList_SetSlice(lst, 0, 0, tup) == 0;
+             ok = ok && PyList_GET_SIZE(lst) == 1;
+             res = _PyList_Extend(lst, tup);
+             ok = ok && res == Py_None && PyList_GET_SIZE(lst) == 2;
+             Py_XDECREF(res);
+             Py_DECREF(lst);
+             return c_tuple_done(tup, args, before, ok);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        assert module.fill(object()) == 0

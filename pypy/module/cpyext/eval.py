@@ -25,10 +25,6 @@ PyCF_MASK = (consts.CO_FUTURE_DIVISION |
              consts.CO_FUTURE_PRINT_FUNCTION |
              consts.CO_FUTURE_UNICODE_LITERALS)
 
-@cpython_api([PyObject, PyObject, PyObject], PyObject, abi3=True)
-def PyEval_CallObjectWithKeywords(space, w_obj, w_arg, w_kwds):
-    return space.call(w_obj, w_arg, w_kwds)
-
 @cpython_api([], PyObject, result_borrowed=True, abi3=True)
 def PyEval_GetBuiltins(space):
     """Return a dictionary of the builtins in the current execution
@@ -122,15 +118,8 @@ def PyEval_EvalCodeEx(space, w_co, w_globals, w_locals, args, argcount,
         keywords_w = [from_ref(space, kws[2 * i + 1]) for i in range(kwcount)]
     return func.call_args(Arguments(space, args_w, keyword_names_w, keywords_w))
 
-@cpython_api([PyObject, PyObject], PyObject, abi3=True)
-def PyObject_CallObject(space, w_obj, w_arg):
-    """
-    Call a callable Python object callable_object, with arguments given by the
-    tuple args.  If no arguments are needed, then args may be NULL.  Returns
-    the result of the call on success, or NULL on failure.  This is the equivalent
-    of the Python expression apply(callable_object, args) or
-    callable_object(*args)."""
-    return space.call(w_obj, w_arg)
+# PyObject_Call(), PyObject_CallObject(), PyEval_CallObjectWithKeywords() and
+# PyCFunction_Call() are in src/call.c
 
 @cpython_api([PyObject], PyObject, abi3=True)
 def PyObject_CallNoArgs(space, w_obj):
@@ -149,22 +138,6 @@ def PyObject_CallMethodNoArgs(space, w_self, w_name):
 def PyObject_CallMethodOneArg(space, w_self, w_name, w_arg):
     name = space.text_w(w_name)
     return space.call_method(w_self, name, w_arg)
-
-@cpython_api([PyObject, PyObject, PyObject], PyObject, abi3=True)
-def PyObject_Call(space, w_obj, w_args, w_kw):
-    """
-    Call a callable Python object, with arguments given by the
-    tuple args, and named arguments given by the dictionary kw. If no named
-    arguments are needed, kw may be NULL. args must not be NULL, use an
-    empty tuple if no arguments are needed. Returns the result of the call on
-    success, or NULL on failure.  This is the equivalent of the Python expression
-    apply(callable_object, args, kw) or callable_object(*args, **kw)."""
-    return space.call(w_obj, w_args, w_kw)
-
-
-@cpython_api([PyObject, PyObject, PyObject], PyObject, abi3=True)
-def PyCFunction_Call(space, w_obj, w_args, w_kw):
-    return space.call(w_obj, w_args, w_kw)
 
 # These constants are also defined in include/eval.h
 Py_single_input = 256

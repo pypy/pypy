@@ -4,11 +4,11 @@ import pytest
 from rpython.rtyper.lltypesystem import rffi, lltype
 from pypy.module.cpyext.test.test_cpyext import AppTestCpythonExtensionBase
 from pypy.module.cpyext.test.test_api import BaseApiTest, raises_w
-from pypy.module.cpyext.object import PyObject_Size, PyObject_GetItem
+from pypy.module.cpyext.object import PyObject_GetItem
 from pypy.module.cpyext.pythonrun import Py_AtExit
 from pypy.module.cpyext.eval import (
     Py_single_input, Py_file_input, Py_eval_input, PyCompilerFlags,
-    PyEval_CallObjectWithKeywords, PyObject_CallObject, PyEval_EvalCode,
+    PyEval_EvalCode,
     PyRun_String, PyRun_StringFlags, PyRun_File,
     PyEval_GetLocals, PyEval_GetGlobals,
     _PyEval_SliceIndex)
@@ -21,60 +21,6 @@ from pypy.interpreter.astcompiler import consts
 from rpython.tool.udir import udir
 
 class TestEval(BaseApiTest):
-    def test_eval(self, space):
-        w_l, w_f = space.fixedview(space.appexec([], """():
-        l = []
-        def f(arg1, arg2):
-            l.append(arg1)
-            l.append(arg2)
-            return len(l)
-        return l, f
-        """))
-
-        w_t = space.newtuple([space.wrap(1), space.wrap(2)])
-        w_res = PyEval_CallObjectWithKeywords(space, w_f, w_t, None)
-        assert space.int_w(w_res) == 2
-        assert space.len_w(w_l) == 2
-        w_f = space.appexec([], """():
-            def f(*args, **kwds):
-                assert isinstance(kwds, dict)
-                assert 'xyz' in kwds
-                return len(kwds) + len(args) * 10
-            return f
-            """)
-        w_t = space.newtuple([space.w_None, space.w_None])
-        w_d = space.newdict()
-        space.setitem(w_d, space.wrap("xyz"), space.wrap(3))
-        w_res = PyEval_CallObjectWithKeywords(space, w_f, w_t, w_d)
-        assert space.int_w(w_res) == 21
-
-    def test_call_object(self, space):
-        w_l, w_f = space.fixedview(space.appexec([], """():
-        l = []
-        def f(arg1, arg2):
-            l.append(arg1)
-            l.append(arg2)
-            return len(l)
-        return l, f
-        """))
-
-        w_t = space.newtuple([space.wrap(1), space.wrap(2)])
-        w_res = PyObject_CallObject(space, w_f, w_t)
-        assert space.int_w(w_res) == 2
-        assert space.len_w(w_l) == 2
-
-        w_f = space.appexec([], """():
-            def f(*args):
-                assert isinstance(args, tuple)
-                return len(args) + 8
-            return f
-            """)
-
-        w_t = space.newtuple([space.wrap(1), space.wrap(2)])
-        w_res = PyObject_CallObject(space, w_f, w_t)
-
-        assert space.int_w(w_res) == 10
-
     def test_evalcode(self, space):
         w_f = space.appexec([], """():
             def f(*args):
@@ -104,7 +50,7 @@ class TestEval(BaseApiTest):
         assert 42 * 43 == space.unwrap(
             run("42 * 43", Py_eval_input, w_globals, w_globals))
         # __builtins__ is added
-        assert PyObject_Size(space, w_globals) == 1
+        assert space.len_w(w_globals) == 1
 
         assert run("a = 42 * 43", Py_single_input,
                    w_globals, w_globals) == space.w_None
@@ -787,4 +733,158 @@ class AppTestCall(AppTestCpythonExtensionBase):
         result = eval("cpybuiltins()", d, d)
         assert len(result) == len(builtins)
 
+    def test_call_c_tuple_releases_items(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("call", "METH_VARARGS",
+             """
+             Py_ssize_t before = Py_REFCNT(PyTuple_GET_ITEM(args, 1));
+             int ok = 1;
+             PyObject *res, *func = PyTuple_GET_ITEM(args, 0);
+             PyObject *tup = c_tuple(PyTuple_GET_ITEM(args, 1));
+             if (tup == NULL)
+                 return NULL;
+             res = PyObject_Call(func, tup, NULL);
+             ok = ok && res == PyTuple_GET_ITEM(args, 1);
+             Py_XDECREF(res);
+             res = PyObject_CallObject(func, tup);
+             ok = ok && res == PyTuple_GET_ITEM(args, 1);
+             Py_XDECREF(res);
+             res = PyEval_CallObjectWithKeywords(func, tup, NULL);
+             ok = ok && res == PyTuple_GET_ITEM(args, 1);
+             Py_XDECREF(res);
+             res = PyCFunction_Call(func, tup, NULL);
+             ok = ok && res == PyTuple_GET_ITEM(args, 1);
+             Py_XDECREF(res);
+             return c_tuple_done(tup, PyTuple_GET_ITEM(args, 1), before, ok);
+             """),
+            ("call_kw", "METH_VARARGS",
+             """
+             Py_ssize_t before = Py_REFCNT(PyTuple_GET_ITEM(args, 1));
+             int ok = 1;
+             PyObject *res, *func = PyTuple_GET_ITEM(args, 0);
+             PyObject *tup = c_tuple(PyTuple_GET_ITEM(args, 1));
+             if (tup == NULL)
+                 return NULL;
+             res = PyObject_Call(func, tup, PyTuple_GET_ITEM(args, 2));
+             ok = ok && res != NULL && PyDict_Check(res)
+                     && PyDict_Size(res) == 1;
+             Py_XDECREF(res);
+             res = PyEval_CallObjectWithKeywords(func, tup, PyTuple_GET_ITEM(args, 2));
+             ok = ok && res != NULL && PyDict_Check(res)
+                     && PyDict_Size(res) == 1;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, PyTuple_GET_ITEM(args, 1), before, ok);
+             """),
+            ("call_helpers", "METH_VARARGS",
+             """
+             PyObject *res, *func = PyTuple_GET_ITEM(args, 0);
+             PyObject *item = PyTuple_GET_ITEM(args, 1);
+             Py_ssize_t before = Py_REFCNT(item);
+             res = PyObject_CallFunctionObjArgs(func, item, NULL);
+             if (res == NULL)
+                 return NULL;
+             Py_DECREF(res);
+             res = PyObject_CallFunction(func, "O", item);
+             if (res == NULL)
+                 return NULL;
+             Py_DECREF(res);
+             return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        def first(*args, **kwds):
+            assert len(args) == 1
+            return kwds or args[0]
+        assert module.call(first, object()) == 0
+        d = {'a': 1}
+        assert module.call_kw(first, object(), d) == 0
+        assert module.call_helpers(first, object()) == 0
 
+    def test_call_object(self):
+        module = self.import_extension('foo', [
+            ("call", "METH_VARARGS",
+             """
+             PyObject *func, *arg, *kwds = NULL;
+             if (!PyArg_ParseTuple(args, "OO|O", &func, &arg, &kwds))
+                 return NULL;
+             return PyObject_Call(func, arg, kwds);
+             """),
+            ("call_object", "METH_VARARGS",
+             """
+             PyObject *func, *arg = NULL;
+             if (!PyArg_ParseTuple(args, "O|O", &func, &arg))
+                 return NULL;
+             return PyObject_CallObject(func, arg);
+             """),
+            ("call_with_keywords", "METH_VARARGS",
+             """
+             PyObject *func, *arg, *kwds = NULL;
+             if (!PyArg_ParseTuple(args, "OO|O", &func, &arg, &kwds))
+                 return NULL;
+             return PyEval_CallObjectWithKeywords(func, arg, kwds);
+             """),
+            ("cfunction_call", "METH_VARARGS",
+             """
+             PyObject *func, *arg, *kwds = NULL;
+             if (!PyArg_ParseTuple(args, "OO|O", &func, &arg, &kwds))
+                 return NULL;
+             return PyCFunction_Call(func, arg, kwds);
+             """),
+        ])
+        l = []
+        def f(arg1, arg2):
+            l.append(arg1)
+            l.append(arg2)
+            return len(l)
+        def g(*args, **kwds):
+            assert isinstance(args, tuple)
+            assert isinstance(kwds, dict)
+            return len(kwds) + len(args) * 10
+
+        assert module.call_with_keywords(f, (1, 2)) == 2
+        assert l == [1, 2]
+        assert module.call_with_keywords(g, (None, None), {'xyz': 3}) == 21
+        assert module.call_object(f, (1, 2)) == 4
+        assert l == [1, 2, 1, 2]
+        assert module.call_object(g, (1, 2)) == 20
+        assert module.call_object(g) == 0      # NULL args
+        assert module.call(g, (1,)) == 10
+        assert module.call(g, (1,), {'a': 1, 'b': 2}) == 12
+        assert module.call(len, ('abc',)) == 3
+        assert module.cfunction_call(g, (1,), {'a': 1}) == 11
+        class T(tuple):
+            pass
+        assert module.call(g, T((1, 2))) == 20
+        # unlike CPython, any iterable will do
+        assert module.call_object(g, [1, 2, 3]) == 30
+        raises(TypeError, module.call_object, g, 5)
+        raises(TypeError, module.call, f, (1,))

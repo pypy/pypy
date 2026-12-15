@@ -19,6 +19,12 @@ Py_DEPRECATED(3.9) PyAPI_FUNC(PyObject *) PyEval_CallObjectWithKeywords(
     PyObject *callable,
     PyObject *args,
     PyObject *kwargs);
+#else
+/* not marked as deprecated on PyPy */
+PyAPI_FUNC(PyObject *) PyEval_CallObjectWithKeywords(
+    PyObject *callable,
+    PyObject *args,
+    PyObject *kwargs);
 #endif
 
 /* Deprecated since PyEval_CallObjectWithKeywords is deprecated */

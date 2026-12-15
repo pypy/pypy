@@ -1049,6 +1049,70 @@ class AppTestUnicodeObject(AppTestCpythonExtensionBase):
 
         raises(ValueError, module.decode, br'\x1')
 
+    def test_c_tuple_releases_items(self):
+        # A tuple that only C code has seen must not be handed to the
+        # interpreter: its items would then stay alive until the next
+        # collection, not until the tuple is decref'ed.
+        module = self.import_extension('foo', [
+            ("join", "METH_VARARGS",
+             """
+             Py_ssize_t before = Py_REFCNT(PyTuple_GET_ITEM(args, 1));
+             int ok = 1;
+             PyObject *res;
+             PyObject *tup = c_tuple(PyTuple_GET_ITEM(args, 1));
+             if (tup == NULL)
+                 return NULL;
+             res = PyUnicode_Join(PyTuple_GET_ITEM(args, 0), tup);
+             ok = ok && res != NULL
+                     && PyUnicode_Compare(res, PyTuple_GET_ITEM(args, 1)) == 0;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, PyTuple_GET_ITEM(args, 1), before, ok);
+             """),
+            ("format", "METH_VARARGS",
+             """
+             Py_ssize_t before = Py_REFCNT(PyTuple_GET_ITEM(args, 1));
+             int ok = 1;
+             PyObject *res;
+             PyObject *tup = c_tuple(PyTuple_GET_ITEM(args, 1));
+             if (tup == NULL)
+                 return NULL;
+             res = PyUnicode_Format(PyTuple_GET_ITEM(args, 0), tup);
+             ok = ok && res != NULL
+                     && PyUnicode_Compare(res, PyTuple_GET_ITEM(args, 1)) == 0;
+             Py_XDECREF(res);
+             return c_tuple_done(tup, PyTuple_GET_ITEM(args, 1), before, ok);
+             """),
+        ], prologue='''
+            static PyObject *
+            c_tuple(PyObject *item)
+            {
+                /* a tuple that only C code has seen */
+                PyObject *tup = PyTuple_New(1);
+                if (tup != NULL) {
+                    Py_INCREF(item);
+                    PyTuple_SET_ITEM(tup, 0, item);
+                }
+                return tup;
+            }
+            static PyObject *
+            c_tuple_done(PyObject *tup, PyObject *item, Py_ssize_t before,
+                         int ok)
+            {
+                /* the tuple must release item now, not at the next
+                   collection: return the change in its refcount */
+                Py_DECREF(tup);
+                if (PyErr_Occurred())
+                    return NULL;
+                if (!ok) {
+                    PyErr_SetString(PyExc_AssertionError, "wrong result");
+                    return NULL;
+                }
+                return PyLong_FromSsize_t(Py_REFCNT(item) - before);
+            }
+            ''')
+        assert module.join(u', ', u'only item') == 0
+        assert module.format(u'%s', u'only item') == 0
+
  
 class TestUnicode(BaseApiTest):
     def test_unicodeobject(self, space):

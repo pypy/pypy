@@ -89,13 +89,12 @@ def _PyObject_GetDictPtr(space, op):
         publish_dict_to_c(space, from_ref(space, op), op)
     return dictptr
 
-@cpython_api([PyObject], rffi.INT_real, error=-1, abi3=True)
-def PyObject_IsTrue(space, w_obj):
-    return space.is_true(w_obj)
+# PyObject_IsTrue(), PyObject_Not() and PyObject_Size() are in src/abstract.c
 
-@cpython_api([PyObject], rffi.INT_real, error=-1, abi3=True)
-def PyObject_Not(space, w_obj):
-    return not space.is_true(w_obj)
+@cpython_api([PyObject], rffi.INT_real, error=-1)
+def _PyObject_IsTrue_slow(space, w_obj):
+    """PyObject_IsTrue() for anything but an exact tuple"""
+    return space.is_true(w_obj)
 
 @cpython_api([PyObject, PyObject], PyObject, result_is_ll=True, abi3=True)
 def PyObject_GetAttr(space, w_obj, w_name):
@@ -156,10 +155,9 @@ def PyObject_SetAttrString(space, w_obj, name_ptr, value):
         space.delattr(w_obj, w_name)
     return 0
 
-@cpython_api([PyObject], Py_ssize_t, error=-1, abi3=True)
-def PyObject_Size(space, w_obj):
-    if w_obj is None:
-        raise oefmt(space.w_SystemError, "null argument to internal routine")
+@cpython_api([PyObject], Py_ssize_t, error=-1)
+def _PyObject_Size_slow(space, w_obj):
+    """PyObject_Size() for anything but an exact tuple"""
     return space.len_w(w_obj)
 
 @cpython_api([PyObject], rffi.INT_real, error=CANNOT_FAIL, abi3=True)

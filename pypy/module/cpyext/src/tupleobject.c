@@ -64,6 +64,41 @@ PyTuple_New(register Py_ssize_t size)
     return (PyObject *) op;
 }
 
+PyObject *
+PyTuple_GetSlice(PyObject *op, Py_ssize_t low, Py_ssize_t high)
+{
+    /* Copies from the C struct, so that a tuple built by C code is not
+       handed to the interpreter: its items would then live until the next
+       collection instead of until the tuple is decref'ed. */
+    PyObject *res;
+    Py_ssize_t i, size;
+
+    if (op == NULL || !PyTuple_Check(op)) {
+        PyErr_BadInternalCall();
+        return NULL;
+    }
+    /* raw clamp, like CPython's tupleslice(): unlike a Python slice, a
+       negative index here is not relative to the end */
+    size = PyTuple_GET_SIZE(op);
+    if (low < 0)
+        low = 0;
+    else if (low > size)
+        low = size;
+    if (high < low)
+        high = low;
+    else if (high > size)
+        high = size;
+    res = PyTuple_New(high - low);
+    if (res == NULL)
+        return NULL;
+    for (i = low; i < high; i++) {
+        PyObject *item = PyTuple_GET_ITEM(op, i);
+        Py_XINCREF(item);
+        PyTuple_SET_ITEM(res, i - low, item);
+    }
+    return res;
+}
+
 /* this is CPython's tupledealloc */
 #ifdef CPYEXT_TESTS
 #ifdef __GNUC__
