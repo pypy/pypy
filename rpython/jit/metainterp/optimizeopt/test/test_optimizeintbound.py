@@ -3734,7 +3734,6 @@ class TestOptimizeIntBounds(BaseTestBasic):
         i8 = call_pure_i(324, 4, i2, descr=int_py_div_descr)
         i9b = call_pure_i(325, i1, -2, descr=int_py_div_descr)
         i9c = call_pure_i(326, i1, -1, descr=int_py_div_descr)
-        i10 = call_pure_i(327, i1, 0, descr=int_py_div_descr)
         i11 = call_pure_i(328, i1, 1, descr=int_py_div_descr)
         i5 = call_pure_i(329, i1, 2, descr=int_py_div_descr)
         i9 = call_pure_i(331, i1, 4, descr=int_py_div_descr)
@@ -3748,11 +3747,26 @@ class TestOptimizeIntBounds(BaseTestBasic):
         i8 = call_i(324, 4, i2, descr=int_py_div_descr)
         i9b = call_i(325, i1, -2, descr=int_py_div_descr)
         i9c = call_i(326, i1, -1, descr=int_py_div_descr)
-        i10 = call_i(327, i1, 0, descr=int_py_div_descr)
         # i11 = i1
         i5 = int_rshift(i1, 1)
         i9 = int_rshift(i1, 2)
         jump(i5, i9)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_division_by_zero_not_folded(self):
+        # a zero divisor is undefined behaviour in the call (the
+        # ZeroDivisionError check comes before it), so there is nothing
+        # to fold it to; the optimizer must leave the call alone
+        ops = """
+        [i1]
+        i10 = call_pure_i(327, i1, 0, descr=int_py_div_descr)
+        jump(i10)
+        """
+        expected = """
+        [i1]
+        i10 = call_i(327, i1, 0, descr=int_py_div_descr)
+        jump(i10)
         """
         self.optimize_loop(ops, expected)
 
