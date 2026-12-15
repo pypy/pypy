@@ -7,11 +7,9 @@ pairs of 8-bit words validates the constants completely.
 import itertools
 import pytest
 
-from rpython.rlib.rarithmetic import r_uint, intmask
+from rpython.rlib.rarithmetic import r_uint
 from rpython.jit.metainterp.optimizeopt import orderings as o
-
-MAXINT = (1 << 63) - 1 if r_uint.BITS == 64 else (1 << 31) - 1
-MININT = ~MAXINT
+from rpython.jit.metainterp.optimizeopt.intutils import MININT, MAXINT
 
 WIDTH = 8
 VALUES = range(-(1 << (WIDTH - 1)), 1 << (WIDTH - 1))
