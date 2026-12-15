@@ -5,8 +5,12 @@ equality, or one of the four combinations of signed and unsigned strict
 order. Signed and unsigned equality coincide, so five states partition all
 pairs. A mask is the set of states still considered possible; settling a
 comparison guard intersects the mask, and a comparison folds when the
-remaining states all agree on its outcome (known_result). The masks are
-width-independent; test_orderings checks them exhaustively on 8-bit words.
+remaining states all agree on its outcome (known_result). Joint states,
+rather than separate signed and unsigned bits, make this the reduced
+product of the two order domains: it can express their correlation, e.g.
+"the orders agree" for same-signed operands (mask_from_signs), which
+separate bits cannot. The masks are width-independent; test_orderings
+checks them exhaustively on 8-bit words.
 """
 
 from rpython.rlib.rarithmetic import r_uint
