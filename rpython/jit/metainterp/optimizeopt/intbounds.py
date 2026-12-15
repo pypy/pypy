@@ -55,10 +55,33 @@ class OptIntBounds(Optimization):
     def __init__(self):
         self.orderings = orderings.OrderingRing()
 
+    def setup(self):
+        self.optimizer.optintbounds = self
+
     def optimize_LABEL(self, op):
         # ordering facts are only used within one trace segment
         self.orderings.clear()
         return self.emit(op)
+
+    def import_settled_comparison(self, op):
+        """Called when unrolling forces a short-preamble comparison into
+        the peeled loop: if its result is already known, settle the
+        ordering fact it certifies. This is the only point where the fact
+        can enter the new trace segment's ordering: the guard that
+        settled it in the preamble is dropped in the peeled loop,
+        because its condition is already proven by the imported bound."""
+        if op.is_constant() or op.is_inputarg():
+            return
+        opnum = op.getopnum()
+        if (rop.INT_LT <= opnum <= rop.INT_GE or
+                rop.UINT_LT <= opnum <= rop.UINT_GE):
+            b = self.getintbound(op)
+            if b.is_constant():
+                # dispatch directly instead of going through
+                # propagate_bounds_backward: as_operation would refuse the
+                # op, which is not emitted in this trace segment; it is
+                # valid here because force_op_from_preamble hands it to us
+                dispatch_bounds_ops(self, op)
 
     def intersect_order(self, box1, box2, mask):
         """Record a settled ordering fact about the pair (box1, box2).
