@@ -9,6 +9,17 @@ from rpython.jit.metainterp.optimizeopt.intutils import IntBound
 commutative_ops = {"int_add", "int_mul", "int_and", "int_mul", "int_or",
                    "int_xor", "int_eq", "int_ne"}
 
+# Checks whose method spelling is really an oracle on the optimizer: the
+# generated code calls the method of the same name on the optimizer and
+# passes the argument boxes as well as their bounds, so an implementation
+# may consult optimizer state beyond the operands' bounds. The proofs model
+# such a check by its guarantee alone (see comparison_contract in proof.py).
+ORACLE_METHODS = set([
+    "known_lt", "known_le", "known_gt", "known_ge", "known_ne",
+    "known_unsigned_lt", "known_unsigned_le",
+    "known_unsigned_gt", "known_unsigned_ge",
+])
+
 
 def boxed_constant_name(target):
     """Name of a prebuilt box for a literal or a machine-word constant."""
@@ -493,9 +504,25 @@ class IRCodegen(parse.Visitor):
         return ir.Call(intmask, [ir.Binary(expr.pysymbol, left, right)])
 
     def visit_MethodCall(self, expr):
+        if expr.methname in ORACLE_METHODS:
+            return self._oracle_call(expr)
         receiver = self.visit(expr.value)
         args = [self.visit(arg) for arg in expr.args]
         return ir.Call(ir.Attribute(receiver, expr.methname), args)
+
+    def _oracle_call(self, expr):
+        """An oracle check runs on the optimizer and receives the boxes as
+        well as the bounds, so receiver and argument must both be pattern
+        variables."""
+        args = []
+        for operand in [expr.value] + expr.args:
+            assert isinstance(operand, parse.Name) and \
+                operand.name in self.bindings, (
+                    "the oracle check %s takes pattern variables, not "
+                    "computed bounds" % expr.methname)
+            args.append(ir.Ref(self.value_for(operand.name)))
+            args.append(ir.Ref(self.intbound_bindings[operand.name]))
+        return self.self_method(expr.methname, *args)
 
     def visit_UnaryOp(self, expr):
         left = self.visit(expr.left)
