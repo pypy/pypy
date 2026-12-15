@@ -10,8 +10,8 @@ Try:
 from __future__ import print_function
 
 import sys
-from rpython.tool.twothree import long
 print(sys.path)
+from rpython.tool.twothree import long
 import types
 import operator
 import py
