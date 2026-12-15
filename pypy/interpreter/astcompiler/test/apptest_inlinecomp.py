@@ -1,5 +1,4 @@
-# Tests for PEP 709 inlined comprehensions: sync list/set/dict comps in a
-# function whose child scopes are all such comprehensions.
+# Tests for PEP 709 inlined comprehensions.
 
 def _run(src):
     ns = {}
@@ -553,97 +552,9 @@ def test_lambda_comp_target_not_in_locals():
         "    return 'x' in locals()\n")
     assert ns['p']() is False
 
-def test_conflict_with_children_bails():
-    # x is use-only in f but the comp (with a lambda child) binds it:
-    # needs a hidden cell, so the old path is kept; semantics unchanged
-    ns = _run(
-        "def f():\n"
-        "    r = [lambda: x for x in range(2)]\n"
-        "    try:\n"
-        "        return r[0](), x\n"
-        "    except NameError:\n"
-        "        return r[0](), 'global'\n")
-    assert ns['f']() == (1, 'global')
-
-def test_lambda_in_comp_inlined():
-    ns = _run(
-        "def f():\n"
-        "    return [lambda: x for x in range(3)]\n")
-    ops = _opnames(ns['f'])
-    assert 'LIST_APPEND' in ops
-    assert 'MAKE_CELL' in ops
-    assert [l() for l in ns['f']()] == [2, 2, 2]
-    assert ns['f']()[0].__qualname__ == 'f.<locals>.<lambda>'
-
-def test_lambda_in_comp_fresh_cell_per_execution():
-    ns = _run(
-        "def g():\n"
-        "    batches = []\n"
-        "    for n in (3, 5):\n"
-        "        batches.append([lambda: x for x in range(n)])\n"
-        "    return [b[0]() for b in batches]\n")
-    assert ns['g']() == [2, 4]
-
-def test_lambda_in_comp_parent_bound_isolated():
-    ns = _run(
-        "def h():\n"
-        "    x = 'outer'\n"
-        "    r = [lambda: x for x in range(2)]\n"
-        "    return r[0](), x\n")
-    assert ns['h']() == (1, 'outer')
-
-def test_lambda_in_comp_with_sibling_closure():
-    ns = _run(
-        "def k():\n"
-        "    x = 1\n"
-        "    def s():\n"
-        "        return x\n"
-        "    r = [lambda: x for x in range(2)]\n"
-        "    return s(), r[0](), x\n")
-    assert ns['k']() == (1, 1, 1)
-
-def test_genexp_in_comp_inlined():
-    ns = _run(
-        "def m():\n"
-        "    return [list(y*x for y in range(2)) for x in range(3)]\n")
-    assert 'LIST_APPEND' in _opnames(ns['m'])
-    assert ns['m']() == [[0, 0], [0, 1], [0, 2]]
-
-def test_lambda_in_comp_closes_parent_local():
-    # the lambda closes over both the comp target and a parent local; the
-    # parent local must become a cell of the parent
-    ns = _run(
-        "def f():\n"
-        "    n = 5\n"
-        "    return [lambda: n + x for x in range(2)]\n")
-    assert [l() for l in ns['f']()] == [6, 6]
-
-def test_exception_in_cell_comp_restores():
-    ns = _run(
-        "def f(it):\n"
-        "    x = 'outer'\n"
-        "    def s():\n"
-        "        return x\n"
-        "    try:\n"
-        "        r = [lambda: x for x in it]\n"
-        "    except ValueError:\n"
-        "        return s(), x\n"
-        "    return 'no error'\n")
-    def boom():
-        yield 1
-        raise ValueError
-    assert ns['f'](boom()) == ('outer', 'outer')
-
-def test_lambda_comp_target_not_in_locals():
-    ns = _run(
-        "def p():\n"
-        "    [lambda: x for x in range(2)]\n"
-        "    return 'x' in locals()\n")
-    assert ns['p']() is False
-
-def test_conflict_with_children_bails():
-    # x is use-only in f but the comp (with a lambda child) binds it:
-    # needs a hidden cell, so the old path is kept; semantics unchanged
+def test_comp_cell_name_is_global_in_parent():
+    # x is use-only in f but the comp (with a lambda child) binds it: the
+    # comp gets its own cell, f keeps reading the global
     ns = _run(
         "def f():\n"
         "    r = [lambda: x for x in range(2)]\n"
@@ -694,3 +605,152 @@ def test_iterator_exception_positions():
             # the iterator expression is cols 12..22 on line 1
             assert (p.lineno, p.col_offset, p.end_col_offset) == (1, 12, 22), \
                    (ins.opname, p)
+
+# inlined comprehensions as lexical sub-scopes (CPython gh-124697)
+
+def _all_opnames(code):
+    import dis
+    res = [i.opname for i in dis.get_instructions(code)]
+    for const in code.co_consts:
+        if hasattr(const, 'co_code') and const.co_name != '<lambda>':
+            res.extend(_all_opnames(const))
+    return res
+
+def test_class_body_comp_inlined():
+    code = compile(
+        "class C:\n"
+        "    x = 5\n"
+        "    y = [x for _ in range(2)]\n"
+        "    z = [i for i in range(x)]\n", '<t>', 'exec')
+    ops = _all_opnames(code)
+    assert 'LOAD_FAST_AND_CLEAR' in ops
+    assert ops.count('MAKE_FUNCTION') == 1      # the class body only
+    g = {'x': 'glob'}
+    exec(code, g)
+    C = g['C']
+    # class locals are not visible, except in the outermost iterable
+    assert C.y == ['glob', 'glob']
+    assert C.z == [0, 1, 2, 3, 4]
+    assert not hasattr(C, 'i') and not hasattr(C, '_')
+
+def test_class_body_comp_free_through_class():
+    ns = _run(
+        "def f():\n"
+        "    x = 'func'\n"
+        "    class C:\n"
+        "        x = 'cls'\n"
+        "        y = [x for _ in range(1)]\n"
+        "    return C\n")
+    C = ns['f']()
+    assert C.y == ['func']
+    assert C.x == 'cls'
+
+def test_class_body_comp_with_lambda():
+    code = compile(
+        "class C:\n"
+        "    x = 5\n"
+        "    fs = [lambda: x for x in range(3)]\n", '<t>', 'exec')
+    ops = _all_opnames(code)
+    assert 'MAKE_CELL' in ops
+    g = {}
+    exec(code, g)
+    assert [f() for f in g['C'].fs] == [2, 2, 2]
+    assert g['C'].x == 5
+
+def test_module_comp_with_lambda_inlined():
+    code = compile(
+        "x = 99\n"
+        "fs = [lambda: x for x in range(3)]\n"
+        "n = len(locals())\n"
+        "gs = [(lambda: y) for y in range(2) if locals()]\n", '<t>', 'exec')
+    ops = _all_opnames(code)
+    assert 'MAKE_CELL' in ops
+    assert ops.count('MAKE_FUNCTION') == 2      # the lambdas only
+    g = {}
+    exec(code, g)
+    assert [f() for f in g['fs']] == [2, 2, 2]
+    assert [f() for f in g['gs']] == [1, 1]
+    assert g['x'] == 99
+    assert 'y' not in g
+
+def test_module_comp_cell_visible_in_locals():
+    g = {}
+    exec(compile(
+        "x = 99\n"
+        "r = [(locals()['x'], lambda: x) for x in range(2)]\n", '<t>', 'exec'), g)
+    assert [v for v, f in g['r']] == [0, 1]
+    assert g['x'] == 99
+
+def test_module_comp_cell_with_tracing():
+    import sys
+    g = {'sys': sys}
+    seen = []
+    def trace(frame, event, arg):
+        frame.f_locals
+        return trace
+    code = compile(
+        "x = 99\n"
+        "fs = [lambda: x for x in range(3)]\n"
+        "after = x\n", '<t>', 'exec')
+    sys.settrace(trace)
+    try:
+        exec(code, g)
+    finally:
+        sys.settrace(None)
+    assert [f() for f in g['fs']] == [2, 2, 2]
+    assert g['after'] == 99
+
+def test_function_local_and_comp_cell_share_slot():
+    ns = _run(
+        "def f(x):\n"
+        "    before = locals()['x']\n"
+        "    fs = [lambda: x for x in range(3)]\n"
+        "    return before, x, locals()['x'], [g() for g in fs]\n")
+    f = ns['f']
+    assert f('a') == ('a', 'a', 'a', [2, 2, 2])
+    assert f.__code__.co_cellvars == ('x',)
+
+def test_comp_var_shadows_free_var_in_locals():
+    ns = _run(
+        "def outer():\n"
+        "    x = 'outer'\n"
+        "    def inner():\n"
+        "        r = [locals()['x'] for x in range(2)]\n"
+        "        return r, x, locals()['x']\n"
+        "    return inner()\n")
+    assert ns['outer']() == ([0, 1], 'outer', 'outer')
+
+def test_nested_comp_no_cell():
+    ns = _run(
+        "def f(n):\n"
+        "    return [[x + y for y in range(2)] for x in range(n)]\n")
+    f = ns['f']
+    assert f.__code__.co_cellvars == ()
+    assert 'MAKE_FUNCTION' not in _opnames(f)
+    assert f(2) == [[0, 1], [1, 2]]
+
+def test_walrus_in_nested_inlined_comp():
+    ns = _run(
+        "def f():\n"
+        "    r = [[(last := x + y) for y in range(2)] for x in range(2)]\n"
+        "    return r, last\n")
+    f = ns['f']
+    assert f() == ([[0, 1], [1, 2]], 2)
+    assert f.__code__.co_cellvars == ()
+
+def test_sibling_function_sees_global_not_comp_var():
+    g = {'x': 'glob'}
+    exec(compile(
+        "def f():\n"
+        "    r = [x for x in range(2)]\n"
+        "    def h():\n"
+        "        return x\n"
+        "    return r, h()\n"
+        "out = f()\n", '<t>', 'exec'), g)
+    assert g['out'] == ([0, 1], 'glob')
+
+def test_top_level_await_comp_not_inlined():
+    import ast
+    code = compile("r = [x async for x in agen()]\n", '<t>', 'exec',
+                   flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    assert 'MAKE_FUNCTION' in _all_opnames(code)

@@ -1557,9 +1557,7 @@ class TestSourcePositions(unittest.TestCase):
                        else 'JUMP_BACKWARD')
         self.assertOpcodeSourcePositionIs(compiled_code, jump_opname,
             line=2, end_line=3, column=5, end_column=12, occurrence=1)
-        return_opname = ('RETURN_VALUE' if sys.implementation.name == 'pypy'
-                         else 'RETURN_CONST')
-        self.assertOpcodeSourcePositionIs(compiled_code, return_opname,
+        self.assertOpcodeSourcePositionIs(compiled_code, 'RETURN_CONST',
             line=2, end_line=7, column=4, end_column=36, occurrence=1)
 
     @support.requires_inlined_comprehensions  #PYPY CHANGE
@@ -1603,9 +1601,7 @@ class TestSourcePositions(unittest.TestCase):
                        else 'JUMP_BACKWARD')
         self.assertOpcodeSourcePositionIs(compiled_code, jump_opname,
             line=2, end_line=3, column=5, end_column=12, occurrence=1)
-        return_opname = ('RETURN_VALUE' if sys.implementation.name == 'pypy'
-                         else 'RETURN_CONST')
-        self.assertOpcodeSourcePositionIs(compiled_code, return_opname,
+        self.assertOpcodeSourcePositionIs(compiled_code, 'RETURN_CONST',
             line=2, end_line=7, column=4, end_column=36, occurrence=1)
 
     @support.requires_inlined_comprehensions  #PYPY CHANGE
@@ -1649,9 +1645,7 @@ class TestSourcePositions(unittest.TestCase):
                        else 'JUMP_BACKWARD')
         self.assertOpcodeSourcePositionIs(compiled_code, jump_opname,
             line=2, end_line=3, column=5, end_column=11, occurrence=1)
-        return_opname = ('RETURN_VALUE' if sys.implementation.name == 'pypy'
-                         else 'RETURN_CONST')
-        self.assertOpcodeSourcePositionIs(compiled_code, return_opname,
+        self.assertOpcodeSourcePositionIs(compiled_code, 'RETURN_CONST',
             line=2, end_line=7, column=4, end_column=36, occurrence=1)
 
     def test_matchcase_sequence(self):

@@ -598,21 +598,44 @@ class PyFrame(W_Root):
         # by exec) do not touch the real namespace and nothing lingers after
         # the comprehension.
         code = self.getcode()
-        any_bound = False
-        for i in range(code.co_nlocals):
-            if self.locals_cells_stack_w[i] is not None:
-                any_bound = True
-                break
-        if not any_bound:
-            return None
         space = self.space
-        w_merged = space.call_method(w_locals, 'copy')
+        w_merged = None
         varnames = code.getvarnames()
         for i in range(min(len(varnames), code.co_nlocals)):
             w_value = self.locals_cells_stack_w[i]
             if w_value is not None:
+                if w_merged is None:
+                    w_merged = space.call_method(w_locals, 'copy')
                 space.setitem_str(w_merged, varnames[i], w_value)
+        for i in range(len(code.co_cellvars)):
+            if not self._skip_cell_sync(i):
+                continue
+            cell = self._getcell(i)
+            if not cell.empty():
+                if w_merged is None:
+                    w_merged = space.call_method(w_locals, 'copy')
+                space.setitem_str(w_merged, code.co_cellvars[i], cell.get())
         return w_merged
+
+    def _skip_cell_sync(self, i):
+        # 'i' indexes co_cellvars + co_freevars.  PEP 709: the cells of
+        # comprehensions inlined in a class or module body are hidden from
+        # the namespace dict; a free variable is hidden while an inlined
+        # comprehension binds the same name.
+        code = self.pycode
+        if not code.co_flags & consts.CO_OPTIMIZED:
+            return not code.co_cellvars[i].startswith('__class')
+        shadow = code._freevar_shadow
+        ncellvars = len(code.co_cellvars)
+        if shadow is not None and i >= ncellvars:
+            index = shadow[i - ncellvars]
+            if index >= 0:
+                w_value = self.locals_cells_stack_w[index]
+                if index >= code.co_nlocals:
+                    assert isinstance(w_value, Cell)
+                    return not w_value.empty()
+                return w_value is not None
+        return False
 
     def setdictscope(self, w_locals, skip_free_vars=False):
         """
@@ -655,6 +678,8 @@ class PyFrame(W_Root):
         if self.pycode.co_flags & consts.CO_OPTIMIZED:
             freevarnames = freevarnames + self.pycode.co_freevars
         for i in range(len(freevarnames)):
+            if self._skip_cell_sync(i):
+                continue
             name = freevarnames[i]
             cell = self._getcell(i)
             try:
@@ -704,6 +729,8 @@ class PyFrame(W_Root):
             # We don't want to accidentally copy free variables
             # into the locals dict used by the class.
         for i in range(len(freevarnames)):
+            if self._skip_cell_sync(i):
+                continue
             name = freevarnames[i]
             cell = self._getcell(i)
             w_value = self.space.finditem_str(w_locals, name)

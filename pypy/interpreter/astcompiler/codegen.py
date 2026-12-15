@@ -287,13 +287,10 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.frame_blocks = []
         self.interactive = False
         self.temporary_name_counter = 1
-        # PEP 709: names forced to fast locals while compiling an inlined
-        # comprehension in a non-function scope (CPython's u_fasthidden), and
-        # names forced to globals (a name used by a comprehension that only
-        # became a local of this scope through another inlined comprehension
-        # keeps resolving as a global, per the comprehension's own symtable)
-        self.fasthidden = {}
-        self.forced_globals = {}
+        # PEP 709: the lexical scope used to resolve names; differs from
+        # self.scope while emitting an inlined comprehension
+        self.name_scope = self.scope
+        self._lookup_fast = False
         self.qualname = qualname
         self._allow_top_level_await = compile_info.flags & consts.PyCF_ALLOW_TOP_LEVEL_AWAIT
         self._compile(tree)
@@ -439,25 +436,24 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         # node is used only for the possible syntax error
         self.check_forbidden_name(identifier, node, ctx)
 
-        if self.fasthidden.get(identifier, False):
-            self.emit_op_arg(name_ops_fast(ctx),
-                             self.add_name(self.var_names, identifier))
-            return
-        if self.forced_globals.get(identifier, False):
-            self.emit_op_arg(name_ops_global(ctx),
-                             self.add_name(self.names, identifier))
-            return
-
-        scope = self.scope.lookup(identifier)
+        scope = self._lookup_name(identifier)
+        inlined = self.name_scope is not self.scope
         op = ops.NOP
         container = self.names
         if scope == symtable.SCOPE_LOCAL:
-            if self.scope.can_be_optimized:
-                container = self.var_names
-                op = name_ops_fast(ctx)
+            if self._lookup_fast:
+                if self.scope.mangle(identifier) in self.cell_vars:
+                    # the name has a cell in this code object, used by all
+                    # the scopes sharing the frame
+                    op = name_ops_deref(ctx)
+                    container = self.cell_vars
+                else:
+                    container = self.var_names
+                    op = name_ops_fast(ctx)
         elif scope == symtable.SCOPE_FREE:
             op = name_ops_deref(ctx)
-            if op == ops.LOAD_DEREF and isinstance(self, ClassCodeGenerator):
+            if op == ops.LOAD_DEREF and not inlined and \
+                    isinstance(self, ClassCodeGenerator):
                 op = ops.LOAD_CLASSDEREF
             container = self.free_vars
         elif scope == symtable.SCOPE_CELL:
@@ -470,7 +466,31 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             op = name_ops_global(ctx)
         if op == ops.NOP:
             op = name_ops_default(ctx)
+            if op == ops.LOAD_NAME and inlined and \
+                    isinstance(self.scope, symtable.ClassScope):
+                # LOAD_NAME would read the class dict
+                op = ops.LOAD_GLOBAL
         self.emit_op_arg(op, self.add_name(container, identifier))
+
+    def _lookup_name(self, name):
+        """Scope kind of 'name' as seen from the current lexical scope.
+        Names an inlined comprehension does not bind resolve in its
+        parents.  Sets self._lookup_fast: the binding scope has fast
+        locals."""
+        scope = self.name_scope
+        kind = scope.lookup(name)
+        while scope.comp_inlined and (kind == symtable.SCOPE_FREE or
+                                      kind == symtable.SCOPE_UNKNOWN):
+            parent = scope.parent
+            if isinstance(parent, symtable.ClassScope):
+                # nested scopes do not see class locals
+                if name == '__class__' or name == '__classdict__':
+                    kind = symtable.SCOPE_GLOBAL_IMPLICIT
+                break
+            scope = parent
+            kind = scope.lookup(name)
+        self._lookup_fast = scope.can_be_optimized
+        return kind
 
     def possible_docstring(self, node):
         if isinstance(node, ast.Expr) and self.compile_info.optimize < 2:
@@ -558,9 +578,7 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             oparg = oparg | 0x08
             # Load cell and free vars to pass on.
             for free in code.co_freevars:
-                free_scope = self.scope.lookup(free)
-                if free_scope in (symtable.SCOPE_CELL,
-                                  symtable.SCOPE_CELL_CLASS):
+                if self._closure_is_cell(free):
                     index = self.cell_vars[free]
                 else:
                     index = self.free_vars[free]
@@ -568,6 +586,18 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             self.emit_op_arg(ops.BUILD_TUPLE, len(code.co_freevars))
         self.load_const(code)
         self.emit_op_arg(ops.MAKE_FUNCTION, oparg)
+
+    def _closure_is_cell(self, name):
+        if name in self.cell_vars:
+            if isinstance(self.scope, symtable.ClassScope) and \
+                    (name == '__class__' or name == '__classdict__'):
+                return True
+            kind = self._lookup_name(name)
+            if kind == symtable.SCOPE_CELL or \
+                    kind == symtable.SCOPE_CELL_CLASS:
+                return True
+            return kind == symtable.SCOPE_LOCAL and self._lookup_fast
+        return False
 
     def _visit_kwonlydefaults(self, args):
         defaults = 0
@@ -2364,51 +2394,26 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.update_position(node)
         indices = []
         is_cell = []
-        bound_names = comp_scope.inlined_bound_names
-        assert bound_names is not None   # set when comp_inlined was set
-        # Three cases per bound name.  A cell (a scope nested in the
-        # comprehension, or a sibling, closes over it): save the cell object
-        # and make a fresh one for this execution.  A plain fast local:
-        # save/clear the slot.  Anything else (module dict, global, closure):
-        # a fast-hidden slot while compiling the body (CPython's temp-symbols
-        # swap / u_fasthidden).
-        hidden_names = []
-        for name in bound_names:
-            scope_kind = self.scope.lookup(name)
-            if scope_kind == symtable.SCOPE_CELL:
+        # Isolate the names bound by the comprehension.  A name with a cell
+        # in this code object: save the cell and make a fresh one for this
+        # execution.  Otherwise save and clear the fast local.
+        comp_symbols = comp_scope.symbols
+        for name in comp_scope.roles:
+            kind = comp_symbols[name]
+            if kind != symtable.SCOPE_LOCAL and kind != symtable.SCOPE_CELL:
+                continue
+            if name in self.cell_vars:
                 index = self.cell_vars[name]
                 self.emit_op_arg(ops.LOAD_CLOSURE, index)
                 self.emit_op_arg(ops.MAKE_CELL, index)
-                indices.append(index)
                 is_cell.append(True)
-                continue
-            index = self.add_name(self.var_names, name)
-            self.emit_op_arg(ops.LOAD_FAST_AND_CLEAR, index)
+            else:
+                index = self.add_name(self.var_names, name)
+                self.emit_op_arg(ops.LOAD_FAST_AND_CLEAR, index)
+                is_cell.append(False)
             indices.append(index)
-            is_cell.append(False)
-            if not self.scope.can_be_optimized or \
-                    scope_kind != symtable.SCOPE_LOCAL:
-                hidden_names.append(name)
-        for name in hidden_names:
-            self.fasthidden[name] = True
-        # the comprehension's own symtable is authoritative for names it
-        # merely uses: a name that is global there but (via another inlined
-        # comprehension) a local/cell here still compiles as a global inside
-        # this comprehension (CPython's temp-symbols swap for used names)
-        forced_global_names = []
-        if self.scope.can_be_optimized:
-            comp_symbols = comp_scope.symbols
-            assert comp_symbols is not None
-            for name, comp_kind in comp_symbols.iteritems():
-                if name == '.0' or name in bound_names:
-                    continue
-                if comp_kind == symtable.SCOPE_GLOBAL_IMPLICIT:
-                    parent_kind = self.scope.lookup(name)
-                    if parent_kind == symtable.SCOPE_LOCAL or \
-                            parent_kind == symtable.SCOPE_CELL:
-                        forced_global_names.append(name)
-        for name in forced_global_names:
-            self.forced_globals[name] = True
+        saved_name_scope = self.name_scope
+        self.name_scope = comp_scope
         n = len(indices)
         # stack: [iter, saved1..savedN]; rotate the iterator back to the top
         # (this leaves the saved values rotated, undone on restore)
@@ -2453,10 +2458,7 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.use_next_block(end)
         self._stack_depth = saved_depth + n + 1
         self._restore_inlined_comp_locals(indices, is_cell)
-        for name in hidden_names:
-            self.fasthidden[name] = False
-        for name in forced_global_names:
-            self.forced_globals[name] = False
+        self.name_scope = saved_name_scope
 
     def _compile_comprehension(self, node, name, sub_scope):
         comp_scope = self.symbols.find_scope(node)

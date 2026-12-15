@@ -370,6 +370,13 @@ class PythonCodeMaker(ast.ASTVisitor):
         self.cell_vars = _make_index_dict_filter(scope.symbols,
                                                  symtable.SCOPE_CELL,
                                                  symtable.SCOPE_CELL_CLASS)
+        if scope.inlined_cells is not None:
+            # cells of inlined comprehensions (PEP 709) live in this frame
+            names = scope.inlined_cells.keys()
+            string_sort(names)
+            for name in names:
+                if name not in self.cell_vars:
+                    self.cell_vars[name] = len(self.cell_vars)
         string_sort(scope.free_vars)    # return free vars in alphabetical order
         self.free_vars = _iter_to_dict(scope.free_vars, len(self.cell_vars))
         self.w_consts = space.newdict()

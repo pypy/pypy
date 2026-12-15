@@ -47,8 +47,9 @@ cpython_magic, = struct.unpack("<i", imp.get_magic())   # host magic number
 # time you make pyc files incompatible.  This value ends up in the frozen
 # importlib, via MAGIC_NUMBER in module/_frozen_importlib/__init__.
 
-pypy_incremental_magic = 480 # bump it by 16
+pypy_incremental_magic = 496 # bump it by 16
 # 480: PEP 709 inlined comprehensions (LOAD_FAST_AND_CLEAR)
+# 496: inlined comprehensions in class and module scope
 assert pypy_incremental_magic % 16 == 0
 assert pypy_incremental_magic < 3000 # the magic number of Python 3. There are
                                      # no known magic numbers below this value
@@ -256,6 +257,10 @@ class PyCode(eval.Code):
         else:
             self._args_as_cellvars = []
             self.cell_families = []
+
+        self._freevar_shadow = _compute_freevar_shadow(
+            self.co_varnames, self.co_nlocals, self.co_cellvars,
+            self.co_freevars)
 
         self._compute_flatcall()
 
@@ -768,6 +773,29 @@ def _decode_varint(table, i):
         value = (value << 6) | (b & 63)
     return value, i
 
+
+def _compute_freevar_shadow(varnames, nlocals, cellvars, freevars):
+    # PEP 709: an inlined comprehension can bind a name that is also a free
+    # variable of the code object.  For each free variable, the index in
+    # locals_cells_stack_w of such a slot, or -1.  None if there is none.
+    result = None
+    for i in range(len(freevars)):
+        name = freevars[i]
+        index = -1
+        for j in range(len(cellvars)):
+            if cellvars[j] == name:
+                index = nlocals + j
+                break
+        else:
+            for j in range(min(nlocals, len(varnames))):
+                if varnames[j] == name:
+                    index = j
+                    break
+        if index >= 0:
+            if result is None:
+                result = [-1] * len(freevars)
+            result[i] = index
+    return result
 
 def _compute_args_as_cellvars(varnames, cellvars, argcount):
     # Cell vars could shadow already-set arguments.
