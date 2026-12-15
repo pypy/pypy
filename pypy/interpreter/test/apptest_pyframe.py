@@ -1190,6 +1190,54 @@ def test_frame_clear_generator_without_handler():
     assert next(h, "exhausted") == "exhausted"
     assert h.gi_frame is None
 
+def test_frame_clear_async_generator_without_handler():
+    def step(agen):
+        try:
+            agen.asend(None).send(None)
+        except StopIteration as e:
+            return e.value
+        except StopAsyncIteration:
+            return "exhausted"
+    async def agen(x):
+        yield x
+    a = agen(1)
+    a.ag_frame.clear()
+    assert a.ag_frame is None
+    assert step(a) == "exhausted"
+    async def loop():
+        for i in range(3):
+            yield i
+    h = loop()
+    assert step(h) == 0
+    h.ag_frame.clear()
+    assert step(h) == "exhausted"
+    assert h.ag_frame is None
+
+def test_frame_clear_async_generator_with_finalizer_hook():
+    import sys
+    seen = []
+    async def agen(x):
+        try:
+            yield x
+        finally:
+            seen.append(x)
+    finalized = []
+    old_hooks = sys.get_asyncgen_hooks()
+    sys.set_asyncgen_hooks(finalizer=finalized.append)
+    try:
+        a = agen(1)
+        raises(StopIteration, a.asend(None).send, None)
+        frame = a.ag_frame
+        frame.clear()
+    finally:
+        sys.set_asyncgen_hooks(*old_hooks)
+    # the hook is in charge of closing it: the frame must stay usable
+    assert finalized == [a]
+    assert a.ag_frame is frame
+    assert seen == []
+    raises(StopIteration, a.aclose().send, None)
+    assert seen == [1]
+
 def test_frame_clear_really():
     import sys
     def f(x):

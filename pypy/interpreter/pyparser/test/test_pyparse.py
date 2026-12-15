@@ -117,6 +117,14 @@ stuff = "nothing"
         exc = pytest.raises(SyntaxError, parse, "(\nx||x").value
         assert exc.msg == "'(' was never closed"
 
+    def test_syntax_error_nested_brackets_not_exponential(self):
+        # used to take time exponential in the nesting depth
+        n = 20
+        exc = pytest.raises(SyntaxError, self.parse, "[" * n + "'" + "]" * n).value
+        assert exc.msg == "unterminated string literal (detected at line 1)"
+        pytest.raises(SyntaxError, self.parse, "[" * n + "$" + "]" * n)
+        pytest.raises(SyntaxError, self.parse, "{" * (n + 1) + ":1}" * n)
+
     def test_is(self):
         self.parse("x is y")
         self.parse("x is not y")

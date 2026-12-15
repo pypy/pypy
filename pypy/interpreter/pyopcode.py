@@ -1097,10 +1097,12 @@ class __extend__(pyframe.PyFrame):
 
     def LOAD_NAME(self, nameindex, next_instr):
         from pypy.objspace.std.celldict import LOAD_GLOBAL_cached
-        if self.getorcreatedebug().w_locals is not self.get_w_globals():
+        w_locals = self.getorcreatedebug().w_locals
+        if w_locals is None:
+            raise oefmt(self.space.w_SystemError, "no locals found")
+        if w_locals is not self.get_w_globals():
             w_varname = self.getname_w(nameindex)
-            w_value = self.space.finditem(self.getorcreatedebug().w_locals,
-                                          w_varname)
+            w_value = self.space.finditem(w_locals, w_varname)
             if w_value is not None:
                 self.pushvalue(w_value)
                 return

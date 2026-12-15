@@ -1586,6 +1586,16 @@ def test_classcell_missing():
             def f(self):
                 return __class__
 
+def test_classcell_not_set_when_class_creation_fails():
+    saved = []
+    with raises(TypeError):
+        class C(int, str):
+            def get(self):
+                return __class__
+            saved.append(get)
+    with raises(NameError):
+        saved[0](None)
+
 def test_class_getitem():
     ga = type[int]
     assert ga.__origin__ is type

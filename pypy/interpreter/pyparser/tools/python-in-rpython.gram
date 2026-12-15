@@ -1388,7 +1388,7 @@ invalid_expression[NoReturn]:
         self.raise_syntax_error_known_range("f-string: lambda expressions are not allowed without parentheses", a, b)
     }
 
-invalid_named_expression[NoReturn]:
+invalid_named_expression[NoReturn] (memo):
     | a=expression ':=' expression {
         self.raise_syntax_error_known_location(
             "cannot use assignment expressions with %s" % (self.get_expr_name(a), ), a

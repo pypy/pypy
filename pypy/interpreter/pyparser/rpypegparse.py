@@ -4863,6 +4863,7 @@ class PythonParser(Parser):
         self._index = mark
         return None
 
+    @memoize
     def invalid_named_expression(self): # type Optional[NoReturn]
         # invalid_named_expression: expression ':=' expression | NAME '=' bitwise_or !('=' | ':=') | !(list | tuple | genexp | 'True' | 'None' | 'False') bitwise_or '=' bitwise_or !('=' | ':=')
         mark = self._index

@@ -898,8 +898,13 @@ class PyFrame(W_Root):
                     raise oefmt(space.w_RuntimeError,
                                 "cannot clear an executing frame")
                 gen._finalize_()
-                from pypy.interpreter.generator import AsyncGenerator
-                if gen.frame is self and not isinstance(gen, AsyncGenerator):
+                if gen.frame is self:
+                    entry = self.getcode().lookup_exceptiontable(
+                        self.last_instr)
+                    if entry[1] >= 0:
+                        # an async generator handed over to its finalizer
+                        # hook, which will run it again: keep the frame intact
+                        return
                     # not started, or not suspended in a try or with block:
                     # like CPython's gen_close(), finish it without running it
                     gen.frame_is_finished()
