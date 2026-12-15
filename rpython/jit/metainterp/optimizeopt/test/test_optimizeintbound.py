@@ -5607,8 +5607,9 @@ class TestComplexIntOpts(BaseTestBasic):
         # valid. The saturated interval [MAXINT, MAXINT] contradicts the known
         # bits of the wrapped products; mul_bound_no_overflow must not combine
         # them into an empty IntBound and raise InvalidLoop.
-        lo = 2 ** 40
-        hi = 2 ** 40 + 1
+        # lo * lo overflows the machine word, but lo itself must fit it.
+        lo = 1 << (LONG_BIT // 2 + 1)
+        hi = lo + 1
         ops = """
         [i0, i1]
         i2 = int_ge(i0, %(lo)d)
