@@ -105,46 +105,33 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """ % locals()
         self.optimize_loop(ops, expected)
 
-    def _make_whitebox_optimizer(self, range0, range1):
-        # white-box setup for the interaction of the ordering ring with
-        # the bounds: settling stores a fact as given, and what the bounds
-        # imply about the pair is intersected at query time (_order_mask)
-        from rpython.jit.metainterp.resoperation import InputArgInt
-        from rpython.jit.metainterp.optimizeopt import intbounds
-        opt = intbounds.OptIntBounds()
-        i0, i1 = InputArgInt(), InputArgInt()
-        opt.getintbound(i0).intersect_const(*range0)
-        opt.getintbound(i1).intersect_const(*range1)
-        return opt, i0, i1
-
-    def _query_order_mask(self, opt, i0, i1):
-        return opt._order_mask(
-            i0, opt.getintbound(i0), i1, opt.getintbound(i1))
-
-    def test_order_fact_narrowed_by_bounds_at_query_time(self):
-        from rpython.jit.metainterp.optimizeopt import intbounds, orderings
-        opt, i0, i1 = self._make_whitebox_optimizer((0, 10), (0, 10))
-        # a settled int_le is stored as given...
-        opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
-        assert opt.orderings.get_mask(i0, i1) == intbounds.TM_INT_LE
-        # ...but both operands are nonnegative, so a query sees only EQ
-        # and LT_ULT
-        assert self._query_order_mask(opt, i0, i1) == \
-            orderings.EQ | orderings.LT_ULT
-
-    def test_order_fact_combines_with_implied_le_to_lt(self):
-        from rpython.jit.metainterp.optimizeopt import intbounds, orderings
-        opt, i0, i1 = self._make_whitebox_optimizer((0, 10), (10, 20))
-        # the bounds imply i0 <= i1, which never reaches the ring (the
-        # rules fold such a comparison before its guard settles); a
-        # settled int_ne combines with it at query time to strict signed
-        # and unsigned less-than
-        opt.intersect_order(i0, i1, intbounds.TM_INT_NE)
-        assert self._query_order_mask(opt, i0, i1) == orderings.LT_ULT
-        b0 = opt.getintbound(i0)
-        b1 = opt.getintbound(i1)
-        assert opt.known_lt(i0, b0, i1, b1)
-        assert opt.known_unsigned_lt(i0, b0, i1, b1)
+    def test_order_narrowing_folds_later_constant_comparison(self):
+        # the ring proves i0 < i1 from le and ne; only the re-triggered
+        # interval update (i0 <= 99) can fold the final constant
+        # comparison, the ring itself knows nothing about constants
+        ops = """
+        [i0, i1]
+        i2 = int_le(i1, 100)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        i5 = int_le(i0, 99)
+        guard_true(i5) []
+        finish(i0)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_le(i1, 100)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        self.optimize_loop(ops, expected)
 
     def test_contradictory_order_guards_fail_the_loop(self):
         # int_le and int_ne together mean strict int_lt, so the int_ge

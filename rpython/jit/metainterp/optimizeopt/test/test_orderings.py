@@ -162,8 +162,9 @@ class TestOrderingRing(object):
     def test_intersect_and_query_both_orders(self):
         ring = self.make()
         a, b = Box(), Box()
-        new = ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        new, changed = ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
         assert new == o.TRUE_MASKS['int_lt']
+        assert changed   # a fresh insert counts as a change
         assert ring.get_mask(a, b) == o.TRUE_MASKS['int_lt']
         assert ring.get_mask(b, a) == o.mirror(o.TRUE_MASKS['int_lt'])
 
@@ -172,15 +173,29 @@ class TestOrderingRing(object):
         ring = self.make()
         a, b = Box(), Box()
         ring.intersect(a, b, o.TRUE_MASKS['int_le'])
-        new = ring.intersect(b, a, o.TRUE_MASKS['int_ne'])
+        new, changed = ring.intersect(b, a, o.TRUE_MASKS['int_ne'])
         assert new == o.mirror(o.TRUE_MASKS['int_lt'])
+        assert changed
         assert ring.get_mask(a, b) == o.TRUE_MASKS['int_lt']
+
+    def test_changed_flag_false_when_nothing_new(self):
+        ring = self.make()
+        a, b = Box(), Box()
+        ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        # the same fact again: no change
+        new, changed = ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        assert new == o.TRUE_MASKS['int_lt']
+        assert not changed
+        # a weaker fact: no change either, whatever the operand order
+        new, changed = ring.intersect(b, a, o.TRUE_MASKS['int_gt'])
+        assert new == o.mirror(o.TRUE_MASKS['int_lt'])
+        assert not changed
 
     def test_contradiction_yields_empty_mask(self):
         ring = self.make()
         a, b = Box(), Box()
         ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
-        assert ring.intersect(a, b, o.TRUE_MASKS['int_gt']) == 0
+        assert ring.intersect(a, b, o.TRUE_MASKS['int_gt']) == (0, True)
 
     def test_fifo_eviction(self):
         ring = self.make(size=2)
@@ -216,3 +231,88 @@ class TestOrderingRing(object):
         ring.intersect(a, b, o.TRUE_MASKS['int_eq'])
         ring.clear()
         assert ring.get_mask(a, b) == o.UNKNOWN
+
+
+class TestRingBoundsInteraction(object):
+    """White-box tests for how OptIntBounds combines the ordering ring
+    with the interval bounds: facts are stored as given; what the bounds
+    imply about a pair is intersected at query time (_order_mask); and a
+    narrowing intersect re-triggers the interval updates of the combined
+    fact (_propagate_order_to_bounds)."""
+
+    def make_optimizer(self, range0, range1):
+        from rpython.jit.metainterp.resoperation import InputArgInt
+        from rpython.jit.metainterp.optimizeopt import intbounds
+
+        class FakeOptimizer(object):
+            def as_operation(self, box, required_opnum=-1):
+                return None  # input arguments are not operations
+
+        opt = intbounds.OptIntBounds()
+        opt.optimizer = FakeOptimizer()
+        i0, i1 = InputArgInt(), InputArgInt()
+        opt.getintbound(i0).intersect_const(*range0)
+        opt.getintbound(i1).intersect_const(*range1)
+        return opt, i0, i1
+
+    def query_order_mask(self, opt, i0, i1):
+        return opt._order_mask(
+            i0, opt.getintbound(i0), i1, opt.getintbound(i1))
+
+    def test_order_fact_narrowed_by_bounds_at_query_time(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt, i0, i1 = self.make_optimizer((0, 10), (0, 10))
+        # a settled int_le is stored as given...
+        opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
+        assert opt.orderings.get_mask(i0, i1) == intbounds.TM_INT_LE
+        # ...but both operands are nonnegative, so a query sees only EQ
+        # and LT_ULT
+        assert self.query_order_mask(opt, i0, i1) == o.EQ | o.LT_ULT
+
+    def test_order_fact_combines_with_implied_le_to_lt(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt, i0, i1 = self.make_optimizer((0, 10), (10, 20))
+        # the bounds imply i0 <= i1, which never reaches the ring (the
+        # rules fold such a comparison before its guard settles); a
+        # settled int_ne combines with it at query time to strict signed
+        # and unsigned less-than
+        opt.intersect_order(i0, i1, intbounds.TM_INT_NE)
+        assert self.query_order_mask(opt, i0, i1) == o.LT_ULT
+        b0 = opt.getintbound(i0)
+        b1 = opt.getintbound(i1)
+        assert opt.known_lt(i0, b0, i1, b1)
+        assert opt.known_unsigned_lt(i0, b0, i1, b1)
+
+    def test_order_narrowing_propagates_to_bounds(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt, i0, i1 = self.make_optimizer((0, 10), (0, 10))
+        opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
+        # le alone changes no interval here
+        assert opt.getintbound(i0).upper == 10
+        # ne narrows the ring's mask to strict lt, which must re-trigger
+        # the interval updates of make_int_lt
+        opt.intersect_order(i0, i1, intbounds.TM_INT_NE)
+        assert opt.orderings.get_mask(i0, i1) == o.LT_ULT | o.LT_UGT
+        assert opt.getintbound(i0).upper == 9
+        assert opt.getintbound(i1).lower == 1
+
+    def test_order_narrowing_to_eq_intersects_bounds(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt, i0, i1 = self.make_optimizer((0, 10), (5, 30))
+        opt.intersect_order(i0, i1, intbounds.TM_INT_LE)
+        opt.intersect_order(i0, i1, intbounds.TM_INT_GE)
+        assert opt.orderings.get_mask(i0, i1) == o.EQ
+        # equality intersects the two bounds
+        assert opt.getintbound(i0).lower == 5
+        assert opt.getintbound(i1).upper == 10
+
+    def test_order_narrowing_single_state_updates_both_families(self):
+        from rpython.jit.metainterp.optimizeopt import intbounds
+        opt, i0, i1 = self.make_optimizer((MININT, MAXINT), (MININT, MAXINT))
+        opt.intersect_order(i0, i1, intbounds.TM_INT_LT)
+        opt.intersect_order(i0, i1, intbounds.TM_UINT_GT)
+        # signed less but unsigned greater: i0 negative, i1 nonnegative
+        assert opt.orderings.get_mask(i0, i1) == o.LT_UGT
+        # the signed strict projection must have been applied
+        assert opt.getintbound(i0).upper == MAXINT - 1
+        assert opt.getintbound(i1).lower == MININT + 1

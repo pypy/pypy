@@ -73,10 +73,46 @@ class OptIntBounds(Optimization):
             # facts involving a constant live in the boxes' bounds; a pair
             # of identical boxes never needs the ring either
             return
-        mask = self.orderings.intersect(box1, box2, mask)
-        if mask == 0:
+        newmask, changed = self.orderings.intersect(box1, box2, mask)
+        if newmask == 0:
             raise InvalidLoop("contradictory order facts about an integer "
                               "pair: unreachable trace")
+        if changed and newmask != mask:
+            # the ring combined this fact with an earlier one into
+            # something stronger than either (e.g. le and ne into lt):
+            # apply the interval projections of the combined fact
+            self._propagate_order_to_bounds(box1, box2, newmask)
+
+    def _propagate_order_to_bounds(self, box1, box2, mask):
+        """Re-trigger the bound updates for a narrowed ordering mask, by
+        dispatching back to the make_* helpers. Terminates: the helpers
+        re-enter intersect_order, but the ring already stores the narrowed
+        mask, so the stored mask cannot change again and no further
+        narrowing fires; the helpers' own interval updates are
+        change-gated as always. A single state can imply both a signed
+        and an unsigned strict order, so the two families are checked
+        independently. There is no decode for a pure ne mask: an
+        inequality of two non-constant boxes has no interval
+        projection."""
+        if mask == orderings.EQ:
+            self.make_eq(box1, box2)
+            return
+        if orderings.known_result(mask, TM_INT_LT) == orderings.KNOWN_TRUE:
+            self.make_int_lt(box1, box2)
+        elif orderings.known_result(mask, TM_INT_GT) == orderings.KNOWN_TRUE:
+            self.make_int_gt(box1, box2)
+        elif orderings.known_result(mask, TM_INT_LE) == orderings.KNOWN_TRUE:
+            self.make_int_le(box1, box2)
+        elif orderings.known_result(mask, TM_INT_GE) == orderings.KNOWN_TRUE:
+            self.make_int_ge(box1, box2)
+        if orderings.known_result(mask, TM_UINT_LT) == orderings.KNOWN_TRUE:
+            self.make_unsigned_lt(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_GT) == orderings.KNOWN_TRUE:
+            self.make_unsigned_gt(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_LE) == orderings.KNOWN_TRUE:
+            self.make_unsigned_le(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_GE) == orderings.KNOWN_TRUE:
+            self.make_unsigned_ge(box1, box2)
 
     def _mask_from_bounds(self, bound0, bound1):
         """The pairwise order knowledge that the two bounds already imply:

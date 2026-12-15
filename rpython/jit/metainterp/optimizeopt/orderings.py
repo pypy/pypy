@@ -43,6 +43,10 @@ KNOWN_FALSE = 0
 KNOWN_TRUE = 1
 RESULT_UNKNOWN = -1
 
+# flag bit above the five state bits, used by OrderingRing._intersect to
+# carry the changed flag and the new mask in a single int
+_CHANGED = UNKNOWN + 1
+
 
 @always_inline
 def state_of(a, b):
@@ -132,18 +136,31 @@ class OrderingRing(object):
                 return i
         return -1
 
+    @always_inline
     def intersect(self, a, b, mask):
         """Intersect the pair's mask with a settled comparison's mask,
-        given for the order (a, b). Returns the pair's new mask in that
-        same order; 0 means the facts contradict (unreachable trace)."""
+        given for the order (a, b). Returns (newmask, changed): the
+        pair's new mask in that same order (0 means the facts contradict,
+        the trace is unreachable), and whether the stored mask changed (a
+        fresh insert counts as changed)."""
+        # _intersect carries both values in one int, so that after inlining the
+        # tuple is allocation-removed.
+        encoded = self._intersect(a, b, mask)
+        return encoded & UNKNOWN, (encoded & _CHANGED) != 0
+
+    def _intersect(self, a, b, mask):
         swap = compute_identity_hash(a) > compute_identity_hash(b)
         if swap:
             a, b = b, a
             mask = mirror(mask)
         i = self._find(a, b)
+        changed = _CHANGED
         if i >= 0:
-            mask &= self.masks[i]
-            self.masks[i] = mask
+            newmask = mask & self.masks[i]
+            if newmask == self.masks[i]:
+                changed = 0
+            self.masks[i] = newmask
+            mask = newmask
         else:
             if self.occupancy < self.size:
                 i = self.occupancy
@@ -157,8 +174,8 @@ class OrderingRing(object):
             self.boxes_b[i] = b
             self.masks[i] = mask
         if swap:
-            return mirror(mask)
-        return mask
+            mask = mirror(mask)
+        return mask | changed
 
     def get_mask(self, a, b):
         """The pair's mask, oriented to the order (a, b); UNKNOWN when
