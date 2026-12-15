@@ -44,6 +44,137 @@ class TestOptimizeIntBounds(BaseTestBasic):
             else:
                 raise ValueError("no test found for rule %s, opname %s" % (names[index], opname))
 
+    @pytest.mark.parametrize("op, mask, lo, hi, result_lo, result_hi", [
+        ("int_and", 31, 65, 90, 1, 26),
+        ("int_or", 64, 1, 26, 65, 90),
+    ])
+    def test_bitwise_ascii_range(self, op, mask, lo, hi, result_lo, result_hi):
+        ops = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = %(op)s(i0, %(mask)d)
+        i4 = int_ge(i3, %(result_lo)d)
+        guard_true(i4) []
+        i5 = int_le(i3, %(result_hi)d)
+        guard_true(i5) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = %(op)s(i0, %(mask)d)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.xfail(reason="needs forwarding of proven-equal integer "
+                              "boxes, reverted because of its interaction "
+                              "with the short preamble machinery")
+    @pytest.mark.parametrize("compare,guard", [
+        ("int_eq", "guard_true"),
+        ("int_ne", "guard_false"),
+    ])
+    def test_guarded_int_equality(self, compare, guard):
+        ops = """
+        [i0, i1, i2]
+        i3 = int_add(i0, 3)
+        i4 = %(compare)s(i0, i1)
+        %(guard)s(i4) [i0, i1, i3]
+        i5 = int_le(i2, i0)
+        guard_true(i5) [i0, i1, i3]
+        i6 = int_gt(i2, i1)
+        guard_false(i6) []
+        i7 = int_add(i1, 3)
+        finish(i7)
+        """ % locals()
+        expected = """
+        [i0, i1, i2]
+        i3 = int_add(i0, 3)
+        i4 = %(compare)s(i0, i1)
+        %(guard)s(i4) [i0, i1, i3]
+        i5 = int_le(i2, i1)
+        guard_true(i5) [i0, i1, i3]
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def test_xor_preserves_signed_range(self):
+        # The top two bits of a word in this interval agree. XOR only
+        # changes low bits, so both signed bounds survive.
+        lo = MININT // 2
+        hi = MAXINT // 2
+        ops = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = int_xor(i0, 53256)
+        i4 = int_ge(i3, %(lo)d)
+        guard_true(i4) []
+        i5 = int_le(i3, %(hi)d)
+        guard_true(i5) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0]
+        i1 = int_ge(i0, %(lo)d)
+        guard_true(i1) []
+        i2 = int_le(i0, %(hi)d)
+        guard_true(i2) []
+        i3 = int_xor(i0, 53256)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def test_strlen_newstr_preserves_length_bound(self):
+        ops = """
+        [p0]
+        i0 = strlen(p0)
+        i1 = int_add_ovf(9, i0)
+        guard_no_overflow() []
+        p1 = newstr(i1)
+        i2 = strlen(p1)
+        i3 = int_ge(i2, 9)
+        finish(i3)
+        """
+        expected = """
+        [p0]
+        i0 = strlen(p0)
+        i1 = int_add_ovf(9, i0)
+        guard_no_overflow() []
+        p1 = newstr(i1)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_strlen_newstr_combines_length_bounds(self):
+        ops = """
+        [i0]
+        i1 = int_le(i0, 100)
+        guard_true(i1) []
+        p0 = newstr(i0)
+        i2 = strlen(p0)
+        i3 = int_ge(i2, 0)
+        guard_true(i3) []
+        i4 = int_lt(i2, 102)
+        finish(i4)
+        """
+        expected = """
+        [i0]
+        i1 = int_le(i0, 100)
+        guard_true(i1) []
+        p0 = newstr(i0)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_very_simple(self):
         ops = """
         [i]
@@ -2362,6 +2493,22 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_int_signext_preserves_low_bit(self):
+        ops = """
+        [i0]
+        i1 = int_or(i0, 1)
+        i2 = int_signext(i1, 2)
+        i3 = int_and(i2, 1)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_or(i0, 1)
+        i2 = int_signext(i1, 2)
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_int_signext_already_in_bounds(self):
         ops = """
         [i0]
@@ -2554,6 +2701,25 @@ class TestOptimizeIntBounds(BaseTestBasic):
         i270 = int_and(i268, 1)
         guard_false(i270) []
         jump(i262)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_rshift_guard_refines_input_range(self):
+        ops = """
+        [i0]
+        i1 = int_rshift(i0, 1)
+        i2 = int_lt(1, i1)
+        guard_true(i2) []
+        i3 = int_is_zero(i0)
+        guard_false(i3) []
+        jump(i0)
+        """
+        expected = """
+        [i0]
+        i1 = int_rshift(i0, 1)
+        i2 = int_lt(1, i1)
+        guard_true(i2) []
+        jump(i0)
         """
         self.optimize_loop(ops, expected)
 
@@ -5414,6 +5580,51 @@ class TestComplexIntOpts(BaseTestBasic):
         finish(i3)
         """
         self.optimize_loop(ops, prefix + "finish(64)")
+
+    def test_mul_ovf_nonnegative_product(self):
+        ops = """
+        [i0]
+        i1 = int_ge(i0, 0)
+        guard_true(i1) []
+        i2 = int_mul_ovf(i0, 2)
+        guard_no_overflow() []
+        i3 = int_ge(i2, 0)
+        finish(i3)
+        """
+        expected = """
+        [i0]
+        i1 = int_ge(i0, 0)
+        guard_true(i1) []
+        i2 = int_mul_ovf(i0, 2)
+        guard_no_overflow() []
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_mul_ovf_always_overflows_guard_overflow(self):
+        # Every product of the two ranges overflows, so GUARD_NO_OVERFLOW
+        # could never succeed, but the trace through GUARD_OVERFLOW is still
+        # valid. The saturated interval [MAXINT, MAXINT] contradicts the known
+        # bits of the wrapped products; mul_bound_no_overflow must not combine
+        # them into an empty IntBound and raise InvalidLoop.
+        # lo * lo overflows the machine word, but lo itself must fit it.
+        lo = 1 << (LONG_BIT // 2 + 1)
+        hi = lo + 1
+        ops = """
+        [i0, i1]
+        i2 = int_ge(i0, %(lo)d)
+        guard_true(i2) []
+        i3 = int_le(i0, %(hi)d)
+        guard_true(i3) []
+        i4 = int_ge(i1, %(lo)d)
+        guard_true(i4) []
+        i5 = int_le(i1, %(hi)d)
+        guard_true(i5) []
+        i6 = int_mul_ovf(i0, i1)
+        guard_overflow() []
+        finish(i0)
+        """ % locals()
+        self.optimize_loop(ops, ops)
 
     def test_mul_ovf_backwards_odd_sparse_mask(self):
         ops = """

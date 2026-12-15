@@ -4356,6 +4356,70 @@ class BaseLLtypeTests(BasicTests):
 
 
 class TestLLtype(BaseLLtypeTests, LLJitMixin):
+    def test_equal_array_loads_across_bridge(self):
+        driver = JitDriver(greens=[], reds='auto')
+
+        @dont_look_inside
+        def make_pair():
+            return [2, 2]
+
+        @dont_look_inside
+        def read(pair):
+            return 13 * pair[0] + 19 * pair[1]
+
+        def run(n):
+            source = make_pair()
+            saved = make_pair()
+            total = 0
+            while n > 0:
+                driver.jit_merge_point()
+                x = source[0]
+                y = source[1]
+                saved[0] = x
+                saved[1] = y
+                if x == y:
+                    total += read(saved)
+                else:
+                    # The stores before the failed guard must still supply
+                    # both original values.
+                    total -= read(saved)
+                if (n & 7) == 1:
+                    source[0] = n
+                    source[1] = n + 3
+                elif (n & 7) == 0:
+                    source[0] = n
+                    source[1] = n
+                n -= 1
+            return total
+
+        assert self.meta_interp(run, [2048]) == run(2048)
+        assert any(token.compiled_loop_token.bridges_count > 0
+                   for token in get_stats().get_all_jitcell_tokens())
+
+    def test_guarded_int_equality_resume(self):
+        driver = JitDriver(greens=[], reds='auto')
+
+        @dont_look_inside
+        def second(n):
+            if (n & 7) == 0:
+                return n + 3
+            return n
+
+        def run(n):
+            total = 0
+            while n > 0:
+                driver.jit_merge_point()
+                y = second(n)
+                before = 3 * n + 5 * y
+                if n == y:
+                    total += before + n
+                else:
+                    total += before + 13 * n - 17 * y
+                n -= 1
+            return total
+
+        assert self.meta_interp(run, [160]) == run(160)
+
     def test_rerased(self):
         eraseX, uneraseX = rerased.new_erasing_pair("X")
         #

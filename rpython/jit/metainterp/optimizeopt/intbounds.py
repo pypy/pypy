@@ -380,11 +380,9 @@ class OptIntBounds(Optimization):
             return self.emit(op)
 
     def postprocess_INT_SIGNEXT(self, op):
-        numbits = op.getarg(1).getint() * 8
-        start = -(1 << (numbits - 1))
-        stop = 1 << (numbits - 1)
-        bres = self.getintbound(op)
-        bres.intersect_const(start, stop - 1)
+        b = self.getintbound(op.getarg(0))
+        numbytes = op.getarg(1).getint()
+        self.getintbound(op).intersect(b.signext_bound(numbytes))
 
     def postprocess_INT_FORCE_GE_ZERO(self, op):
         b1 = self.getintbound(op.getarg(0))
