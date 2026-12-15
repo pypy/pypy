@@ -146,3 +146,75 @@ def test_mask_from_signs_couples_signed_and_unsigned():
     both_nonneg = o.mask_from_signs(True, False, True, False)
     stored = o.TRUE_MASKS['int_lt'] & both_nonneg
     assert o.known_result(stored, o.TRUE_MASKS['uint_lt']) == o.KNOWN_TRUE
+
+
+class Box(object):
+    pass
+
+
+class TestOrderingRing(object):
+    def make(self, size=4):
+        return o.OrderingRing(size)
+
+    def test_unseen_pair_is_unknown(self):
+        ring = self.make()
+        a, b = Box(), Box()
+        assert ring.get_mask(a, b) == o.UNKNOWN
+
+    def test_intersect_and_query_both_orders(self):
+        ring = self.make()
+        a, b = Box(), Box()
+        new = ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        assert new == o.TRUE_MASKS['int_lt']
+        assert ring.get_mask(a, b) == o.TRUE_MASKS['int_lt']
+        assert ring.get_mask(b, a) == o.mirror(o.TRUE_MASKS['int_lt'])
+
+    def test_second_intersect_narrows(self):
+        # le then ne narrows to lt, whatever the order of the two guards.
+        ring = self.make()
+        a, b = Box(), Box()
+        ring.intersect(a, b, o.TRUE_MASKS['int_le'])
+        new = ring.intersect(b, a, o.TRUE_MASKS['int_ne'])
+        assert new == o.mirror(o.TRUE_MASKS['int_lt'])
+        assert ring.get_mask(a, b) == o.TRUE_MASKS['int_lt']
+
+    def test_contradiction_yields_empty_mask(self):
+        ring = self.make()
+        a, b = Box(), Box()
+        ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        assert ring.intersect(a, b, o.TRUE_MASKS['int_gt']) == 0
+
+    def test_fifo_eviction(self):
+        ring = self.make(size=2)
+        pairs = [(Box(), Box()) for _ in range(3)]
+        for a, b in pairs:
+            ring.intersect(a, b, o.TRUE_MASKS['int_lt'])
+        assert ring.get_mask(*pairs[0]) == o.UNKNOWN   # evicted
+        assert ring.get_mask(*pairs[1]) == o.TRUE_MASKS['int_lt']
+        assert ring.get_mask(*pairs[2]) == o.TRUE_MASKS['int_lt']
+
+    def test_reintersect_is_not_an_insert(self):
+        ring = self.make(size=2)
+        a, b = Box(), Box()
+        c, d = Box(), Box()
+        ring.intersect(a, b, o.TRUE_MASKS['int_le'])
+        ring.intersect(c, d, o.TRUE_MASKS['int_lt'])
+        ring.intersect(a, b, o.TRUE_MASKS['int_ne'])   # narrows in place
+        assert ring.get_mask(c, d) == o.TRUE_MASKS['int_lt']
+        assert ring.get_mask(a, b) == o.TRUE_MASKS['int_lt']
+
+    def test_wraparound_keeps_working(self):
+        ring = self.make(size=2)
+        pairs = [(Box(), Box()) for _ in range(7)]
+        for a, b in pairs:
+            ring.intersect(a, b, o.TRUE_MASKS['int_ne'])
+        assert ring.get_mask(*pairs[-1]) == o.TRUE_MASKS['int_ne']
+        assert ring.get_mask(*pairs[-2]) == o.TRUE_MASKS['int_ne']
+        assert ring.get_mask(*pairs[0]) == o.UNKNOWN
+
+    def test_clear(self):
+        ring = self.make()
+        a, b = Box(), Box()
+        ring.intersect(a, b, o.TRUE_MASKS['int_eq'])
+        ring.clear()
+        assert ring.get_mask(a, b) == o.UNKNOWN
