@@ -64,8 +64,7 @@ class RecentPureOps(object):
                 return op
         return None
 
-    def lookup2(self, opt, box0, box1, descr, commutative=False,
-                required_bool=-1):
+    def lookup2(self, opt, box0, box1, descr, commutative=False):
         for i in range(len(self.lst)):
             op = self.lst[i]
             if op is None:
@@ -75,15 +74,6 @@ class RecentPureOps(object):
             if ((box0.same_box(oparg0) and box1.same_box(oparg1)) or
                  (commutative and box1.same_box(oparg0) and box0.same_box(oparg1))):
                 if op.getdescr() is descr:
-                    if required_bool >= 0:
-                        # Do not import a comparison into the short preamble
-                        # speculatively. The opposite operand order may also
-                        # match and have a different known result.
-                        if isinstance(op, PreambleOp):
-                            continue
-                        const = opt.get_constant_box(op)
-                        if const is None or const.getint() != required_bool:
-                            continue
                     op = self.force_preamble_op(opt, op, i)
                     return op
         return None
@@ -322,13 +312,6 @@ class OptPure(Optimization):
         if not recentops:
             return None
         return get_box_replacement(recentops.lookup(self.optimizer, op))
-
-    def has_known_comparison(self, opnum, arg0, arg1, required, either_order):
-        recentops = self.getrecentops(opnum, create=False)
-        if recentops is None:
-            return False
-        return recentops.lookup2(self.optimizer, arg0, arg1, None, either_order,
-                                 required_bool=required) is not None
 
     def produce_potential_short_preamble_ops(self, sb):
         ops = self.optimizer._newoperations
