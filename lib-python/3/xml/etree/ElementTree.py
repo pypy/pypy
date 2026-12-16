@@ -1230,35 +1230,44 @@ def iterparse(source, events=None, parser=None):
     else:
         close_source = False
 
-    def iterator(source):
-        try:
-            while True:
-                yield from pullparser.read_events()
-                # load event buffer
-                data = source.read(16 * 1024)
-                if not data:
-                    break
-                pullparser.feed(data)
-            root = pullparser._close_and_return_root()
-            yield from pullparser.read_events()
-            it = wr()
-            if it is not None:
-                it.root = root
-        finally:
-            if close_source:
-                source.close()
-
-    class IterParseIterator(collections.abc.Iterator):
-        __next__ = iterator(source).__next__
-
-        def __del__(self):
-            if close_source:
-                source.close()
-
-    it = IterParseIterator()
-    it.root = None
-    wr = weakref.ref(it)
+    # PyPy: a class per call makes the JIT compile a bridge per call
+    it = _IterParseIterator(source, close_source)
+    it._gen = _iterparse_iterator(source, close_source, pullparser,
+                                  weakref.ref(it))
     return it
+
+
+def _iterparse_iterator(source, close_source, pullparser, wr):
+    try:
+        while True:
+            yield from pullparser.read_events()
+            # load event buffer
+            data = source.read(16 * 1024)
+            if not data:
+                break
+            pullparser.feed(data)
+        root = pullparser._close_and_return_root()
+        yield from pullparser.read_events()
+        it = wr()
+        if it is not None:
+            it.root = root
+    finally:
+        if close_source:
+            source.close()
+
+
+class _IterParseIterator(collections.abc.Iterator):
+    def __init__(self, source, close_source):
+        self.root = None
+        self._source = source
+        self._close_source = close_source
+
+    def __next__(self):
+        return next(self._gen)
+
+    def __del__(self):
+        if self._close_source:
+            self._source.close()
 
 
 class XMLPullParser:
