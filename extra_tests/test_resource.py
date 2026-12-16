@@ -77,3 +77,50 @@ if sys.platform.startswith("linux") and hasattr(resource, 'prlimit'):
         # And make sure it was changed back
         assert resource.prlimit(os.getpid(), resource.RLIMIT_STACK, old_limits) == old_limits
         assert resource.getrlimit(resource.RLIMIT_STACK) == old_limits
+
+
+class I:
+    def __init__(self, v):
+        self.v = v
+
+    def __index__(self):
+        return self.v
+
+
+class Both:
+    # __index__ must be used, never __int__
+    def __index__(self):
+        return resource.RLIMIT_CPU
+
+    def __int__(self):
+        raise AssertionError("__int__ must not be used")
+
+
+def test_resource_index():
+    # integer-like objects are accepted, like in CPython (issue 5714)
+    expected = resource.getrlimit(resource.RLIMIT_CPU)
+    assert resource.getrlimit(I(resource.RLIMIT_CPU)) == expected
+    assert resource.getrlimit(Both()) == expected
+    resource.setrlimit(I(resource.RLIMIT_CPU), expected)    # limits unchanged
+    resource.setrlimit(Both(), expected)
+    assert resource.getrlimit(resource.RLIMIT_CPU) == expected
+    with pytest.raises(TypeError):
+        resource.getrlimit(float(resource.RLIMIT_CPU))
+    with pytest.raises(TypeError):
+        resource.setrlimit(float(resource.RLIMIT_CPU), expected)
+
+
+if sys.platform.startswith("linux") and hasattr(resource, 'prlimit'):
+    def test_prlimit_index():
+        class BothStack:
+            def __index__(self):
+                return resource.RLIMIT_STACK
+
+            def __int__(self):
+                raise AssertionError("__int__ must not be used")
+
+        expected = resource.getrlimit(resource.RLIMIT_STACK)
+        assert resource.prlimit(0, I(resource.RLIMIT_STACK)) == expected
+        assert resource.prlimit(0, BothStack()) == expected
+        with pytest.raises(TypeError):
+            resource.prlimit(0, float(resource.RLIMIT_STACK))
