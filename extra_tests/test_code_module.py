@@ -1,10 +1,6 @@
-import py
+class TestCodeModule:
 
-
-class AppTestCodeModule:
-    spaceconfig = {'usemodules': ['struct']}
-
-    def w_get_interp(self):
+    def get_interp(self):
         import code
         import io
         class MockedInterpreter(code.InteractiveInterpreter):

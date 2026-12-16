@@ -46,6 +46,7 @@ like that.
 """
 
 import sys
+from rpython.jit.metainterp.support import int_signext
 from rpython.rlib.rarithmetic import ovfcheck, LONG_BIT, maxint, is_valid_int, r_uint, intmask
 from rpython.rlib.objectmodel import we_are_translated, always_inline, specialize
 from rpython.rtyper.lltypesystem import lltype
@@ -936,7 +937,20 @@ class IntBound(AbstractInfo):
         except OverflowError:
             return IntBound.from_knownbits(tvalue, tmask)
         return IntBound(min4(vals), max4(vals), tvalue, tmask)
-    mul_bound_no_overflow = mul_bound # can be improved
+
+    def mul_bound_no_overflow(self, other):
+        vals = (saturating_mul(self.lower, other.lower),
+                saturating_mul(self.lower, other.upper),
+                saturating_mul(self.upper, other.lower),
+                saturating_mul(self.upper, other.upper))
+        lower, upper = min4(vals), max4(vals)
+        if lower == upper:
+            # If every product overflowed in the same direction, the saturated
+            # endpoint can disagree with the known bits. GUARD_OVERFLOW can
+            # still succeed, and its trace does not use the product.
+            return IntBound.from_constant(lower)
+        tvalue, tmask = self._tnum_mul(other)
+        return IntBound(lower, upper, tvalue, tmask)
 
     def _tnum_mul(self, other):
         av, am = self.tvalue, self.tmask
@@ -1233,20 +1247,11 @@ class IntBound(AbstractInfo):
         returning its result. (Does not mutate `self`.)
         """
 
-        pos1 = self.known_nonnegative()
-        pos2 = other.known_nonnegative()
-        # the next three if-conditions are proven by test_prove_and_bound_logic
-        lower = MININT
-        upper = MAXINT
-        if pos1 or pos2:
-            lower = 0
-        if pos1:
-            upper = self.upper
-        if pos2:
-            upper = min(upper, other.upper)
-
-        res_tvalue, res_tmask = self._tnum_and(other)
-        return IntBound(lower, upper, res_tvalue, res_tmask)
+        # Complement reverses signed order: ~(~x | ~y) == x & y.
+        lower, upper = or_range(~self.upper, ~self.lower,
+                                ~other.upper, ~other.lower)
+        tvalue, tmask = self._tnum_and(other)
+        return IntBound(~upper, ~lower, tvalue, tmask)
 
     @always_inline
     def _tnum_and(self, other):
@@ -1261,8 +1266,9 @@ class IntBound(AbstractInfo):
         returning its result. (Does not mutate `self`.)
         """
 
+        lower, upper = or_range(self.lower, self.upper, other.lower, other.upper)
         tvalue, tmask = self._tnum_or(other)
-        return self.from_knownbits(tvalue, tmask)
+        return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline
     def _tnum_or(self, other):
@@ -1277,13 +1283,37 @@ class IntBound(AbstractInfo):
         (Does not mutate `self`.)
         """
         tvalue, tmask = self._tnum_xor(other)
-        return self.from_knownbits(tvalue, tmask)
+        lower, upper = xor_range(self.lower, self.upper, other.lower, other.upper)
+        return IntBound(lower, upper, tvalue, tmask)
 
     @always_inline
     def _tnum_xor(self, other):
         xor_vals = self.tvalue ^ other.tvalue
         union_masks = self.tmask | other.tmask
         return unmask_zero(xor_vals, union_masks), union_masks
+
+    @staticmethod
+    def _signext_uint(word, numbytes):
+        return r_uint(int_signext(intmask(word), numbytes))
+
+    def signext_bound(self, numbytes):
+        numbits = numbytes * 8
+        if numbits == LONG_BIT:
+            return self.clone()
+        signbit = 1 << (numbits - 1)
+        # Each extension bit copies the source sign bit, including its knownness.
+        tvalue = self._signext_uint(self.tvalue, numbytes)
+        tmask = self._signext_uint(self.tmask, numbytes)
+        slower = int_signext(self.lower, numbytes)
+        supper = int_signext(self.upper, numbytes)
+        if (slower <= supper and
+                r_uint(self.upper) - r_uint(self.lower) < (r_uint(1) << numbits)):
+            # The interval is short enough to cross at most one truncation
+            # wraparound, and ordered extended endpoints rule that one out,
+            # so sign extension maps the interval monotonically. Proven by
+            # test_prove_signext_bound_logic.
+            return self.new(slower, supper, tvalue, tmask)
+        return self.new(-signbit, signbit - 1, tvalue, tmask)
 
     def force_ge_zero_bound(self):
         """Return a bound for max(self, 0)."""
@@ -1347,9 +1377,7 @@ class IntBound(AbstractInfo):
         """
         Returns a copy of this abstract integer.
         """
-        res = IntBound(self.lower, self.upper,
-                       self.tvalue, self.tmask)
-        return res
+        return self.new(self.lower, self.upper, self.tvalue, self.tmask)
 
     def make_guards(self, box, guards, optimizer):
         self.make_guards_with_known_upper(box, guards, optimizer, MAXINT)
@@ -1522,22 +1550,35 @@ class IntBound(AbstractInfo):
         return tvalue, tmask, inconsistent == 0
 
     def rshift_bound_backwards(self, other):
-        """
-        Performs a `urshift`/`rshift` backwards on `self`. Basically
-        left-shifts `self` by `other` binary digits, filling the lower part
-        with ?, and returns the result.
-        """
+        return self._rshift_bound_backwards(other, signed=True)
+
+    def urshift_bound_backwards(self, other):
+        return self._rshift_bound_backwards(other, signed=False)
+
+    def _rshift_bound_backwards(self, other, signed):
         if not other.is_constant():
             return IntBound.unbounded()
-        c_other = other.get_constant_int()
-        tvalue, tmask = TNUM_UNKNOWN
-        if 0 <= c_other < LONG_BIT:
-            tvalue = self.tvalue << r_uint(c_other)
-            tmask = self.tmask << r_uint(c_other)
-            # shift ? in from the right,
-            tmask |= (r_uint(1) << r_uint(c_other)) - 1
-        return IntBound.from_knownbits(tvalue, tmask)
-    urshift_bound_backwards = rshift_bound_backwards
+        shift = other.get_constant_int()
+        if not 0 <= shift < LONG_BIT:
+            return IntBound.unbounded()
+        tvalue, tmask = self._tnum_rshift_backwards(shift)
+        if not signed:
+            # TODO: implement the unsigned case too
+            return IntBound.from_knownbits(tvalue, tmask)
+        # Clip to attainable arithmetic-shift results before shifting back.
+        lower = max(self.lower, MININT >> shift)
+        upper = min(self.upper, MAXINT >> shift)
+        if lower > upper:
+            raise InvalidLoop("rshift result outside attainable range")
+        low_mask = (r_uint(1) << shift) - 1
+        return IntBound(lower << shift, (upper << shift) | intmask(low_mask),
+                        tvalue, tmask)
+
+    @always_inline
+    def _tnum_rshift_backwards(self, shift):
+        # The low shift bits of the input were discarded and are unknown.
+        low_mask = (self.r_uint(1) << shift) - 1
+        return self.tvalue << shift, (self.tmask << shift) | low_mask
 
     def lshift_bound_backwards(self, other):
         """
@@ -1729,6 +1770,73 @@ def inverse_odd_word(c):
     return intmask(inv)
 
 
+def _min_or(a, b, c, d):
+    # Both intervals have fixed signs. Find the highest differing bit at
+    # which one lower endpoint can rise and the other already has a one.
+    candidates = ((~a & c & next_pow2_m1(a ^ b)) |
+                  (a & ~c & next_pow2_m1(c ^ d)))
+    keep = ~next_pow2_m1(candidates)
+    return max(a | (c & keep), c | (a & keep))
+
+
+def _max_or(b, d, varying):
+    # Lowering either upper endpoint at a shared one can fill the bits below.
+    return b | d | next_pow2_m1(b & d & varying)
+
+
+def or_range(a, b, c, d):
+    """Exact signed bounds for x | y, given a <= x <= b and c <= y <= d.
+
+    On intervals with fixed signs the unsigned suffix formulas apply:
+    https://bitmath.blogspot.com/2023/07/propagating-bounds-through-bitwise.html
+    """
+    if c < 0 <= d:
+        a, b, c, d = c, d, a, b
+    if a < 0 <= b:
+        # The first interval contains both 0 and -1.
+        if d < 0:
+            return c, -1
+        if c < 0:
+            # Both cross zero. Either negative lower endpoint can be ORed with 0.
+            lower = min(a, c)
+            c = 0
+        else:
+            lower = _min_or(a, -1, c, d)
+        # A nonnegative result is possible, so maximize over nonnegative parts.
+        a = 0
+    else:
+        lower = _min_or(a, b, c, d)
+    varying = next_pow2_m1((a ^ b) | (c ^ d))
+    return lower, _max_or(b, d, varying)
+
+
+def _unsigned_xor_range(a, b, c, d):
+    # Unsigned endpoint bit patterns. Complementing an interval swaps its
+    # endpoints and preserves their XOR, so all four max-ORs share this mask.
+    varying = next_pow2_m1((a ^ b) | (c ^ d))
+    lower = ~(_max_or(~a, d, varying) & _max_or(b, ~c, varying))
+    upper = _max_or(b, d, varying) & _max_or(~a, ~c, varying)
+    return lower, upper
+
+
+def xor_range(a, b, c, d):
+    """Exact signed bounds for x ^ y, given a <= x <= b and c <= y <= d."""
+    if (a == MININT and b == MAXINT) or (c == MININT and d == MAXINT):
+        return MININT, MAXINT
+    if c < 0 <= d:
+        a, b, c, d = c, d, a, b
+    # Flipping x's sign bit puts its endpoints in unsigned order and also
+    # flips the result's sign bit. Only y might need two unsigned intervals.
+    a ^= MININT
+    b ^= MININT
+    if c < 0 <= d:
+        neg_lo, neg_hi = _unsigned_xor_range(a, b, c, -1)
+        pos_lo, pos_hi = _unsigned_xor_range(a, b, 0, d)
+        return min(neg_lo ^ MININT, pos_lo ^ MININT), max(neg_hi ^ MININT, pos_hi ^ MININT)
+    lo, hi = _unsigned_xor_range(a, b, c, d)
+    return lo ^ MININT, hi ^ MININT
+
+
 @always_inline
 def tnum_add(value1, mask1, value2, mask2):
     sum_values = value1 + value2
@@ -1799,8 +1907,9 @@ def msbonly(v):
     """
     return v & (1 << (LONG_BIT-1))
 
+@specialize.argtype(0)
 def next_pow2_m1(n):
-    """Calculate next power of 2 minus one, greater than n"""
+    """Fill all bits below the highest one of a machine word."""
     n |= n >> 1
     n |= n >> 2
     n |= n >> 4

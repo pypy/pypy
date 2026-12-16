@@ -1,11 +1,11 @@
-from py.test import skip, raises
+import pytest
 
-skip('test needs to be updated', allow_module_level=True)
+pytest.skip('test needs to be updated', allow_module_level=True)
 
 try:
     from stackless import coroutine, CoroutineExit
 except ImportError as e:
-    skip('cannot import stackless: %s' % (e,), allow_module_level=True)
+    pytest.skip('cannot import stackless: %s' % (e,), allow_module_level=True)
 
 
 class Test_Coroutine:
@@ -171,7 +171,7 @@ class Test_Coroutine:
         def f():
             pass
         co.bind(f)
-        raises(ValueError, co.bind, f)
+        pytest.raises(ValueError, co.bind, f)
 
     def test_simple_task(self):
         maintask = coroutine.getcurrent()

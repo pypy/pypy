@@ -465,6 +465,12 @@ def test_mul_unbounded_by_constant():
     # All bits are unknown, but the signed interval still constrains the product.
     assert str(IntBound(-2, 2).mul_bound(const(3))) == '(-6 <= ? <= 6)'
 
+def test_mul_bound_no_overflow():
+    assert str(bound(0, MAXINT).mul_bound_no_overflow(const(2))) == (
+        '(0 <= 0b0?...?0 <= MAXINT - 1)')
+    assert str(bound(MININT, -1).mul_bound_no_overflow(const(2))) == (
+        '(0b1?...?0 <= -2)')
+
 def test_square_bound_no_overflow():
     b = bound(10, 20)
     b2 = b.square_bound_no_overflow()
@@ -627,6 +633,29 @@ def test_and_bound_example():
     b3 = b1.and_bound(b2)
     assert bound_eq(b3, b1)
 
+def test_bitwise_range_examples():
+    capitals = IntBound(65, 90)
+    assert str(capitals.and_bound(IntBound.from_constant(31))) == '(1 <= 0b0...0????? <= 26)'
+    assert str(IntBound(1, 26).or_bound(IntBound.from_constant(64))) == '(65 <= 0b0...010????? <= 90)'
+    # Both operands cross zero. Each result can have either sign.
+    x, y = IntBound(-10, 1), IntBound(-12, 4)
+    assert str(x.or_bound(y)) == '(-12 <= ? <= 5)'
+    assert str(x.and_bound(y)) == '(-16 <= ? <= 4)'
+
+@pytest.mark.parametrize('transfer,operation', [
+    (IntBound.and_bound, operator.and_), (IntBound.or_bound, operator.or_),
+    (IntBound.xor_bound, operator.xor),
+])
+def test_bitwise_ranges_exhaustive_small(transfer, operation):
+    intervals = [IntBound(lo, hi) for lo in range(-4, 4)
+                 for hi in range(lo, 4)]
+    for lhs in intervals:
+        for rhs in intervals:
+            results = [operation(x, y) for x in range(lhs.lower, lhs.upper + 1)
+                       for y in range(rhs.lower, rhs.upper + 1)]
+            bound = transfer(lhs, rhs)
+            assert (bound.lower, bound.upper) == (min(results), max(results))
+
 def test_or_bound():
     for _, _, b1 in some_bounds():
         for _, _, b2 in some_bounds():
@@ -678,6 +707,27 @@ def test_invert_bound():
         for n1 in nbr:
             if b1.contains(n1):
                 assert b2.contains(~n1)
+
+def test_signext_bound_examples():
+    # Bit 0 is one. Bit 7 is respectively zero, one, or unknown.
+    positive = IntBound.from_knownbits(r_uint(1), ~r_uint(0x81))
+    negative = IntBound.from_knownbits(r_uint(0x81), ~r_uint(0x81))
+    odd = IntBound.from_knownbits(r_uint(1), ~r_uint(1))
+    assert str(positive.signext_bound(1)) == '(1 <= 0b0...0??????1 <= 127)'
+    assert str(negative.signext_bound(1)) == '(-127 <= 0b1...1??????1 <= -1)'
+    assert str(odd.signext_bound(1)) == '(-127 <= 0b?...?1 <= 127)'
+
+def test_signext_bound_interval_examples():
+    # An interval inside the narrow range is preserved exactly.
+    b = IntBound(3, 10).signext_bound(1)
+    assert b.lower == 3 and b.upper == 10
+    # An interval that stays short maps monotonically even when truncation
+    # wraps it around.
+    b = IntBound(200, 300).signext_bound(1)
+    assert b.lower == -56 and b.upper == 44
+    # Crossing the wraparound at 127/128 gives the full range.
+    b = IntBound(100, 300).signext_bound(1)
+    assert b.lower == -128 and b.upper == 127
 
 def test_force_ge_zero_bound():
     assert str(IntBound(MININT, -1).force_ge_zero_bound()) == '(0)'
@@ -894,6 +944,7 @@ def test_mul_random(t1, t2):
     b1, n1 = t1
     b2, n2 = t2
     b3 = b1.mul_bound(b2)
+    checked = b1.mul_bound_no_overflow(b2)
     try:
         r = ovfcheck(n1 * n2)
     except OverflowError:
@@ -901,6 +952,7 @@ def test_mul_random(t1, t2):
         assert b3.contains(intmask(r_uint(n1) * r_uint(n2)))
     else:
         assert b3.contains(r)
+        assert checked.contains(r)
 
 @given(knownbits_and_bound_with_contained_number)
 def test_square_random(t1):
@@ -1938,6 +1990,26 @@ def test_knownbits_rshift_backwards_example():
     assert not res3.is_constant()
     assert check_knownbits_string(res3, "1???", '0')
 
+def test_rshift_bound_backwards_range():
+    one = IntBound.from_constant(1)
+    assert str(IntBound(2, MAXINT).rshift_bound_backwards(one)) == "(4 <= 0b0?...?)"
+    assert str(IntBound(-7, -3).rshift_bound_backwards(one)) == "(-14 <= 0b1...1???? <= -5)"
+    assert bound_eq(IntBound(MININT, -3).rshift_bound_backwards(one),
+                    IntBound(MININT, -5))
+    assert bound_eq(IntBound(-7, 5).rshift_bound_backwards(IntBound.from_constant(0)),
+                    IntBound(-7, 5))
+
+def test_rshift_bound_backwards_sign_bit():
+    shift = IntBound.from_constant(LONG_BIT - 1)
+    one = IntBound.from_constant(1)
+    with pytest.raises(InvalidLoop):
+        one.rshift_bound_backwards(shift)
+    with pytest.raises(InvalidLoop):
+        IntBound(MININT, -2).rshift_bound_backwards(shift)
+    assert bound_eq(one.urshift_bound_backwards(shift), IntBound(MININT, -1))
+    assert bound_eq(IntBound.from_constant(-1).rshift_bound_backwards(shift),
+                    IntBound(MININT, -1))
+
 def test_knownbits_lshift_backwards_example():
     o = IntBound.from_constant(3)
     r1 = knownbits(0b101000,
@@ -2139,6 +2211,24 @@ def test_knownbits_rshift_backwards_random(t1, t2):
     assert newb1.contains(n1)
     # this should not fail
     b1.intersect(newb1)
+
+@given(ints, ints, strategies.integers(0, LONG_BIT - 1))
+def test_rshift_bound_backwards_range_random(a, b, shift):
+    # Generate result bounds independently of the forward transfer.
+    result = IntBound(min(a, b), max(a, b))
+    count = IntBound.from_constant(shift)
+    if result.upper < MININT >> shift or result.lower > MAXINT >> shift:
+        with pytest.raises(InvalidLoop):
+            result.rshift_bound_backwards(count)
+        return
+    inputs = result.rshift_bound_backwards(count)
+    # Both endpoints work, and stepping outside either one leaves the range.
+    assert result.contains(inputs.lower >> shift)
+    assert result.contains(inputs.upper >> shift)
+    if inputs.lower > MININT:
+        assert not result.contains((inputs.lower - 1) >> shift)
+    if inputs.upper < MAXINT:
+        assert not result.contains((inputs.upper + 1) >> shift)
 
 def test_knownbits_div_bug():
     b1 = IntBound.unbounded()

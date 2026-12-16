@@ -48,6 +48,81 @@ class BaseTestBasic(BaseTest):
 
 
 class TestOptimizeBasic(BaseTestBasic):
+    def test_strict_order_implies_inclusive_order(self):
+        ops = """
+        [i0, i1]
+        i2 = int_ge(i0, i1)
+        guard_false(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_ge(i0, i1)
+        guard_false(i2) []
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.parametrize("source, guard, target, result", [
+        ("uint_lt(i1, i0)", "guard_true", "uint_ge(i0, i1)", "1"),
+        ("int_le(i1, i0)", "guard_false", "int_eq(i0, i1)", "0"),
+        ("uint_ge(i0, i1)", "guard_false", "int_ne(i1, i0)", "1"),
+        ("int_gt(i1, i0)", "guard_true", "int_gt(i0, i1)", "0"),
+        ("int_le(i0, i1)", "guard_true", "int_lt(i0, i1)", None),
+        ("int_ne(i0, i1)", "guard_true", "int_gt(i0, i1)", None),
+        ("uint_lt(i0, i1)", "guard_true", "int_le(i0, i1)", None),
+        ("int_lt(i0, i1)", "guard_true", "uint_le(i0, i1)", None),
+    ])
+    def test_comparison_implications(self, source, guard, target, result):
+        ops = """
+        [i0, i1]
+        i2 = %s
+        %s(i2) []
+        i3 = %s
+        finish(i3)
+        """ % (source, guard, target)
+        if result is None:
+            expected = ops
+        else:
+            expected = """
+            [i0, i1]
+            i2 = %s
+            %s(i2) []
+            finish(%s)
+            """ % (source, guard, result)
+        self.optimize_loop(ops, expected)
+
+    def test_unguarded_strict_comparison(self):
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, i1)
+        i3 = int_le(i0, i1)
+        jump(i2, i3)
+        """
+        self.optimize_loop(ops, ops)
+
+    def test_strict_comparisons_in_both_orders(self):
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, i1)
+        guard_false(i2) []
+        i3 = int_lt(i1, i0)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        finish(i4)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i0, i1)
+        guard_false(i2) []
+        i3 = int_lt(i1, i0)
+        guard_true(i3) []
+        finish(1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_keep_guard_no_exception(self):
         ops = """
         [i1]

@@ -4,33 +4,27 @@ if sys.platform == 'win32':
     #This module does not exist in windows
     pytest.skip('no curses on windows', allow_module_level=True)
 
-# Check that lib_pypy.cffi finds the correct version of _cffi_backend.
-# Otherwise, the test is skipped.  It should never be skipped when run
-# with "pypy py.test -A" and _curses_build.py has been run with pypy.
 try:
-    from lib_pypy import _curses_cffi
+    import _curses_cffi
 except ImportError:
-    # On CPython, "pip install cffi".  On old PyPy's, no chance
-    pytest.skip("install cffi and run lib_pypy/_curses_build.py manually first",
+    pytest.skip("needs the cffi _curses from lib_pypy/_curses_build.py",
                 allow_module_level=True)
 
-from lib_pypy import _curses
+import _curses
 
 
 lib = _curses.lib
 
 
 def test_color_content(monkeypatch):
-    class patched:
-        OK = lib.OK
-        ERR = lib.ERR
-        def color_content(self, color, r, g, b):
-            r[0], g[0], b[0] = 42, 43, 44
-            return lib.OK
+    def color_content(color, r, g, b):
+        r[0], g[0], b[0] = 42, 43, 44
+        return lib.OK
     monkeypatch.setattr(_curses, '_ensure_initialised_color', lambda: None)
-    monkeypatch.setattr(_curses, 'lib', patched())
+    monkeypatch.setattr(_curses, '_COLOR_CONTENT_FUNC', color_content)
+    monkeypatch.setattr(_curses, 'color_converter', lambda color: color)
 
-    assert _curses.color_content(None) == (42, 43, 44)
+    assert _curses.color_content(0) == (42, 43, 44)
 
 
 def test_setupterm(monkeypatch):

@@ -7,7 +7,7 @@ if os.name != 'posix':
     pytest.skip('resource.h only available on unix', allow_module_level=True)
 
 try:
-    from lib_pypy import resource
+    import resource
 except (ImportError, SyntaxError) as e:
     pytest.skip(str(e), allow_module_level=True)
 

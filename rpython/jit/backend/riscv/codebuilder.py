@@ -10,8 +10,16 @@ from rpython.jit.backend.riscv.instruction_util import (
     COND_BEQ, COND_BGE, COND_BGEU, COND_BLT, COND_BLTU, COND_BNE,
     check_imm_arg)
 from rpython.rlib.objectmodel import we_are_translated
-from rpython.rtyper.lltypesystem import rffi
+from rpython.rtyper.lltypesystem import lltype, llmemory, rffi
 from rpython.tool.udir import udir
+
+
+clear_cache = rffi.llexternal(
+    "__clear_cache",
+    [llmemory.Address, llmemory.Address],
+    lltype.Void,
+    _nowrapper=True,
+    sandboxsafe=True)
 
 
 _SINT32_MIN = -2**31
@@ -368,6 +376,17 @@ class InstrBuilder(BlockBuilderMixin, AbstractRISCVBuilder):
     def materialize(self, cpu, allblocks, gcrootmap=None):
         assert not self._int_const_pool and not self._float_const_pool
         return BlockBuilderMixin.materialize(self, cpu, allblocks, gcrootmap)
+
+    def clear_cache(self, addr):
+        if we_are_translated():
+            startaddr = rffi.cast(llmemory.Address, addr)
+            endaddr = rffi.cast(llmemory.Address,
+                                addr + self.get_relative_pos())
+            clear_cache(startaddr, endaddr)
+
+    def copy_to_raw_memory(self, addr):
+        self._copy_to_raw_memory(addr)
+        self.clear_cache(addr)
 
     def append_pending_int_constant(self, load_inst_pos, reg, const_value):
         self._int_const_pool[load_inst_pos] = (reg, const_value)

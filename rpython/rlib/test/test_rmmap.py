@@ -1,8 +1,8 @@
 from rpython.tool.udir import udir
-import os, sys, pytest
+import contextlib, gc, os, sys, pytest
 from rpython.rtyper.test.test_llinterp import interpret
 from rpython.rtyper.lltypesystem import rffi, lltype
-from rpython.rlib.rarithmetic import intmask
+from rpython.rlib.rarithmetic import intmask, r_longlong
 from rpython.rlib import rmmap as mmap
 from rpython.rlib.rmmap import RTypeError, RValueError, alloc, free
 from rpython.rlib.rmmap import madvise_free
@@ -524,6 +524,158 @@ class TestMMap:
             m2.close()
             m1.close()
             f.close()
+
+    @contextlib.contextmanager
+    def _windows_temp_file(self, path):
+        completed = False
+        try:
+            yield
+            completed = True
+        finally:
+            gc.collect()
+            if os.path.exists(path):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    if completed:
+                        raise
+
+    def _create_windows_sparse_file(self, path, size, markers):
+        import ctypes
+        import msvcrt
+        FSCTL_SET_SPARSE = 0x000900C4
+        f = open(path, "wb+")
+        try:
+            handle = msvcrt.get_osfhandle(f.fileno())
+            bytes_ret = ctypes.c_ulong(0)
+            ok = ctypes.windll.kernel32.DeviceIoControl(
+                ctypes.c_void_p(handle), FSCTL_SET_SPARSE,
+                None, 0, None, 0, ctypes.byref(bytes_ret), None)
+            if not ok:
+                f.close()
+                if os.path.exists(path):
+                    os.unlink(path)
+                pytest.skip("NTFS sparse files not supported on test volume")
+            f.seek(size - 1)
+            f.write(b"\x00")
+            for offset, data in markers:
+                f.seek(offset)
+                f.write(data)
+            f.flush()
+        finally:
+            f.close()
+
+    def test_windows_get_file_size_invalid_handle(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        def func():
+            try:
+                mmap._get_file_size(mmap.INVALID_HANDLE)
+            except WindowsError:
+                return 1
+            return 0
+        pytest.raises(WindowsError, mmap._get_file_size, mmap.INVALID_HANDLE)
+        assert interpret(func, []) == 1
+
+    def test_windows_offset_equals_file_size(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        path = self.tmpname + "eqsize"
+        gran = mmap.ALLOCATIONGRANULARITY
+        with open(path, "wb+") as f:
+            f.write(b"x" * gran)
+            f.flush()
+        with self._windows_temp_file(path):
+            def func(no, offset):
+                try:
+                    m = mmap.mmap(no, 0, offset=offset)
+                except RValueError:
+                    return 1
+                m.close()
+                return 0
+            with open(path, "rb") as f:
+                exc = pytest.raises(
+                    RValueError, mmap.mmap, f.fileno(), 0, offset=gran)
+                assert "greater than file size" in exc.value.message
+                assert interpret(func, [f.fileno(), gran]) == 1
+
+    def test_windows_large_file_over_2gb(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        path = self.tmpname + "over2gb"
+        file_size = r_longlong(0xC0010000)
+        map_offset = r_longlong(0xC0000000)
+        self._create_windows_sparse_file(
+            path, file_size, [(map_offset, b"Z")])
+        with self._windows_temp_file(path):
+            def func(no):
+                m = mmap.mmap(no, 0, offset=map_offset,
+                              access=mmap.ACCESS_READ)
+                try:
+                    sz = m.file_size()
+                    assert sz == file_size
+                    assert m.len() == 0x10000
+                    assert m.getitem(0) == "Z"
+                    return sz
+                finally:
+                    m.close()
+            with open(path, "rb") as f:
+                assert func(f.fileno()) == file_size
+                assert interpret(func, [f.fileno()]) == file_size
+
+    def test_windows_large_file_over_4gb(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        from rpython.translator.c.test.test_genc import compile
+        path = self.tmpname + "over4gb"
+        file_size = r_longlong(0x140010000)
+        map_offset = r_longlong(0x140000000)
+        resized_file_size = r_longlong(0x140020000)
+        self._create_windows_sparse_file(
+            path, file_size,
+            [(map_offset, b"A"), (map_offset + 0xFFFF, b"B")])
+        with self._windows_temp_file(path):
+            def read_func(no):
+                m = mmap.mmap(no, 0, offset=map_offset,
+                              access=mmap.ACCESS_READ)
+                try:
+                    sz = m.file_size()
+                    assert sz == file_size
+                    assert m.len() == 0x10000
+                    assert m.getitem(0) == "A"
+                    assert m.getitem(0xFFFF) == "B"
+                    return sz
+                finally:
+                    m.close()
+
+            with open(path, "rb") as f:
+                assert read_func(f.fileno()) == file_size
+                assert interpret(read_func, [f.fileno()]) == file_size
+
+            O_BINARY = getattr(os, "O_BINARY", 0)
+
+            def resize_func(p):
+                fd = os.open(p, os.O_RDWR | O_BINARY, 0o666)
+                try:
+                    m = mmap.mmap(fd, 0x10000, offset=map_offset,
+                                  access=mmap.ACCESS_WRITE)
+                    try:
+                        assert m.file_size() == file_size
+                        m.resize(0x20000)
+                        assert m.file_size() == resized_file_size
+                        assert m.len() == 0x20000
+                        m.setitem(0x1FFFF, "C")
+                    finally:
+                        m.close()
+                finally:
+                    os.close(fd)
+                return 0
+
+            compiled_resize = compile(resize_func, [str])
+            assert compiled_resize(path) == 0
+            with open(path, "rb") as f:
+                f.seek(map_offset + 0x1FFFF)
+                assert f.read(1) == b"C"
 
     @pytest.mark.skipif("not mmap.has_madvise")
     def test_madvise(self):

@@ -1062,6 +1062,11 @@ class TestOptimizeHeapZ3(BaseCheckZ3, TOptimizeHeap):
     test_nonvirtual_array_of_struct_arraycopy = dont_execute
     test_varray_struct_negative_items_from_invalid_loop = dont_execute
     test_varray_struct_too_large_items = dont_execute
+    # the checker can't model these calls
+    test_random_effects_call_invalidates_varindex_cache = dont_execute
+    test_random_effects_call_invalidates_varindex_write = dont_execute
+    test_call_assembler_invalidates_varindex_cache = dont_execute
+    test_nonwriting_call_keeps_varindex_cache = dont_execute
 
 if __name__ == '__main__':
     # this code is there so we can use the file to automatically reduce crashes

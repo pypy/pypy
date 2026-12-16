@@ -74,7 +74,6 @@ LIB_PYPY_MODULES = (
     '_immutables_map',
     '__init__',
     '_lzma',
-    '_marshal',
     'marshal',
     '_md5',
     'msvcrt',

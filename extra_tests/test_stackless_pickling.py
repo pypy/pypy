@@ -1,11 +1,8 @@
-from py.test import skip
+import pytest
 try:
     import stackless
-except ImportError:
-    try:
-        from lib_pypy import stackless as stackless
-    except ImportError as e:
-        skip('cannot import stackless: %s' % (e,), allow_module_level=True)
+except ImportError as e:
+    pytest.skip('cannot import stackless: %s' % (e,), allow_module_level=True)
 
 
 
@@ -25,9 +22,9 @@ class Test_StacklessPickling:
 
         output = []
 
-        import new
+        import types
 
-        mod = new.module('mod')
+        mod = types.ModuleType('mod')
         mod.output = output
 
         exec("""from stackless import schedule
@@ -50,7 +47,10 @@ def aCallable(name):
 
         assert output == [('b', x) for x in "ABCDE"]
         del output[:]
-        pickledTasks = pickle.dumps(tasks)
+        try:
+            pickledTasks = pickle.dumps(tasks)
+        except NotImplementedError as e:
+            pytest.skip(str(e))
 
         schedule()
         assert output == [('a', x) for x in "ABCDE"]

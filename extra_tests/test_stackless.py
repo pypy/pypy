@@ -4,14 +4,11 @@ These tests are supposed to run on the following platforms:
 2. CPython (with the stackless_new module in the path
 3. pypy-c
 """
-from py.test import skip
+import pytest
 try:
     import stackless
-except ImportError:
-    try:
-        from lib_pypy import stackless
-    except ImportError as e:
-        skip('cannot import stackless: %s' % (e,), allow_module_level=True)
+except ImportError as e:
+    pytest.skip('cannot import stackless: %s' % (e,), allow_module_level=True)
 
 SHOW_STRANGE = False
 
@@ -445,7 +442,7 @@ class Test_Stackless:
             import sys
             b = stackless.bomb(*sys.exc_info())
         assert b.type is ZeroDivisionError
-        assert str(b.value).startswith('integer division')
+        assert 'division' in str(b.value)
         assert b.traceback is not None
 
     def test_send_exception(self):

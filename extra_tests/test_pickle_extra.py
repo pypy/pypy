@@ -1,9 +1,9 @@
 import pickle
+import pytest
 
 def test_pickle_moduledict():
     if "_pickle_moduledict" not in pickle.Pickler.__dict__:
-        import py
-        py.test.skip("test the _pickle_moduledict() addition to pickle.py")
+        pytest.skip("test the _pickle_moduledict() addition to pickle.py")
     #
     s1 = pickle.dumps(pickle.__dict__)
     import gc; gc.collect()
