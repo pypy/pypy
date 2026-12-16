@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux64, linux64-revdb, linux32, arm64, macos-x86_64, macos-arm64, win64]
+        platform: [linux64, linux64-revdb, linux32, arm64, macos-arm64, win64]
         include:
           - platform: linux64
             runner: ubuntu-24.04
@@ -50,10 +50,6 @@ jobs:
             # latest as of 2026-09-22, pypy-ci 50c29d65 (pypy 8.0.0)
             container: ghcr.io/pypy/buildworker_aarch64@sha256:8cf86ab26b3eaf4c0cdfd6bfd462511c47be7469ad5e76e5d55b4131eb4e8048
             arch: arm64
-          - platform: macos-x86_64
-            runner: macos-15-intel
-            arch: x86
-            localbase: /usr/local
           - platform: macos-arm64
             runner: macos-latest
             arch: arm64
