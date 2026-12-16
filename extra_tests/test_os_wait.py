@@ -1,12 +1,13 @@
 # Assumes that _resource_cffi is there already
 from __future__ import absolute_import
 import os
-import py
+import pytest
 import sys
-from pypy.module.test_lib_pypy import test_resource   # side-effect: skip()
 
+if os.name != 'posix':
+    pytest.skip('resource.h only available on unix', allow_module_level=True)
 
-from lib_pypy import _pypy_wait
+_pypy_wait = pytest.importorskip('_pypy_wait')
 
 def test_os_wait3():
     wait3 = _pypy_wait.wait3
@@ -39,5 +40,5 @@ def test_os_wait4():
 def test_errors():
     # MacOS ignores invalid options
     if sys.platform != 'darwin':
-        py.test.raises(OSError, _pypy_wait.wait3, -999)
-    py.test.raises(OSError, _pypy_wait.wait4, -999, -999)
+        pytest.raises(OSError, _pypy_wait.wait3, -999)
+    pytest.raises(OSError, _pypy_wait.wait4, -999, -999)

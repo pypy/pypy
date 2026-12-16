@@ -456,10 +456,11 @@ translate.py.
 Testing modules in ``lib_pypy/``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-You can go to the :source:`pypy/module/test_lib_pypy/` directory and invoke the
-testing tool ("py.test" or "python ../../pypy/test_all.py") to run tests
-against the lib_pypy hierarchy.  This allows us to quickly test our
-python-coded reimplementations against CPython.
+Tests for the modules in ``lib_pypy/`` live in :source:`extra_tests/` and run
+on a translated PyPy with ``pypy -m pytest extra_tests/``.  The exception is
+:source:`pypy/module/test_lib_pypy/`, which holds the untranslated tests for
+the pure Python modules that a builtin module shadows after translation
+(``_md5``, ``_sha``, ``_collections``).
 
 
 Testing modules in ``pypy/module``

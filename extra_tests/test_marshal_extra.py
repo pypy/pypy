@@ -2,7 +2,9 @@ from __future__ import absolute_import
 import pytest
 import sys
 import marshal as cpy_marshal
-from lib_pypy import _marshal as marshal
+
+_marshal = pytest.importorskip('_marshal')
+marshal = _marshal
 
 hello = "he"
 hello += "llo"

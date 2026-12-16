@@ -1,14 +1,15 @@
 from __future__ import absolute_import
 import sys
+import pytest
 
 import os
 if os.name != 'posix':
-    skip('resource.h only available on unix', allow_module_level=True)
+    pytest.skip('resource.h only available on unix', allow_module_level=True)
 
 try:
-    from lib_pypy import resource
+    import resource
 except ImportError as e:
-    skip(str(e), allow_module_level=True)
+    pytest.skip(str(e), allow_module_level=True)
 
 
 def test_getrusage():
