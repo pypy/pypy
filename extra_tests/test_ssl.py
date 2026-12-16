@@ -128,7 +128,11 @@ def test_eof_on_one_socket_does_not_affect_another():
         server2.send(b"first")
         assert client2.recv(10) == b"first"
         server1.close()     # no close_notify
-        assert client1.recv(10) == b""
+        try:
+            assert client1.recv(10) == b""
+        except BrokenPipeError:
+            # OpenSSL 3.5 tries to send an alert after the EOF
+            pass
         with pytest.raises(ssl.SSLWantReadError):
             client2.recv(10)
         server2.send(b"hello")
