@@ -1654,6 +1654,61 @@ class AppTestPosix:
             assert False, "urandom() always returns the same string"
             # Or very unlucky
 
+    def test_urandom_index(self):
+        # an integer-like object is accepted, like in CPython (issue 5714)
+        import sys
+        if sys.platform == "win32":
+            skip("urandom is implemented at interp-level on win32")
+        os = self.posix
+        class I:
+            def __init__(self, v):
+                self.v = v
+            def __index__(self):
+                return self.v
+        class Both:
+            def __index__(self):
+                return 3
+            def __int__(self):
+                return 5
+        class IntOnly:
+            def __int__(self):
+                return 3
+        class BadIndex:
+            def __index__(self):
+                return 1.5
+        assert len(os.urandom(I(3))) == 3
+        assert len(os.urandom(Both())) == 3     # __index__, not __int__
+        raises(ValueError, os.urandom, I(-1))
+        raises(TypeError, os.urandom, IntOnly())
+        raises(TypeError, os.urandom, BadIndex())
+        raises(TypeError, os.urandom, object())
+        raises(TypeError, os.urandom, 3.0)
+
+    def test_waitstatus_to_exitcode_index(self):
+        # an integer-like object is accepted, like in CPython (issue 5714)
+        os = self.posix
+        class I:
+            def __init__(self, v):
+                self.v = v
+            def __index__(self):
+                return self.v
+        class Both:
+            def __index__(self):
+                return 4 << 8
+            def __int__(self):
+                return 5 << 8
+        class IntOnly:
+            def __int__(self):
+                return 4 << 8
+        class BadIndex:
+            def __index__(self):
+                return 1.5
+        assert os.waitstatus_to_exitcode(I(4 << 8)) == 4
+        assert os.waitstatus_to_exitcode(Both()) == 4   # __index__, not __int__
+        raises(TypeError, os.waitstatus_to_exitcode, IntOnly())
+        raises(TypeError, os.waitstatus_to_exitcode, BadIndex())
+        raises(TypeError, os.waitstatus_to_exitcode, 4.0)
+
     def test_urandom_large(self):
         os = self.posix
         import sys

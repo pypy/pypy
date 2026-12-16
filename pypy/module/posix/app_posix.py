@@ -165,8 +165,8 @@ def waitstatus_to_exitcode(status):
     WUNTRACED option, the caller must first check if WIFSTOPPED(status) is true.
     This function must not be called if WIFSTOPPED(status) is true.
     """
-    if not isinstance(status, int):
-        raise TypeError("integer argument expected, got float")
+    import operator
+    status = operator.index(status)
     if sys.platform == "win32":
         if status < 0:
             raise OverflowError(
@@ -222,6 +222,8 @@ if osname == 'posix':
         Return a string of n random bytes suitable for cryptographic use.
 
         """
+        import operator
+        n = operator.index(n)
         if n < 0:
             raise ValueError("negative argument not allowed")
         try:
