@@ -600,6 +600,59 @@ class AppTestBytesObject:
         raises(TypeError, b'abcdefghijklmn'.index, b'abc', 0, 0.0)
         raises(TypeError, b'abcdefghijklmn'.index, b'abc', -10.0, 30)
 
+    def test_dunder_index_precedence(self):
+        class Both(object):
+            def __index__(self):
+                return 98      # byte 98
+            def __int__(self):
+                return 99      # byte 99
+        class IntOnly(object):
+            def __int__(self):
+                return 98
+        class BadIndex(object):
+            def __index__(self):
+                return 1.5
+        s = b'abc'
+        assert s.find(Both()) == 1
+        assert Both() in s
+        raises(TypeError, s.find, IntOnly())
+        raises(TypeError, s.find, BadIndex())
+
+    def test_dunder_index_as_byte(self):
+        # an object that is an integer only through __index__ is accepted
+        # as a single byte, like in CPython (issue 5714)
+        class I:
+            def __init__(self, v):
+                self.v = v
+            def __index__(self):
+                return self.v
+
+        assert b'abc'.find(I(98)) == 1
+        assert b'abcb'.rfind(I(98)) == 3
+        assert b'abcb'.count(I(98)) == 2
+        assert b'abc'.index(I(98)) == 1
+        assert b'abcb'.rindex(I(98)) == 3
+        assert I(98) in b'abc'
+        assert I(100) not in b'abc'
+        raises(ValueError, b'abc'.index, I(100))
+
+        # out of range for a byte
+        raises(ValueError, b'abc'.find, I(256))
+        raises(ValueError, b'abc'.find, I(-1))
+
+        # the existing argument types still work
+        assert b'abc'.find(98) == 1
+        assert b'abc'.find(b'b') == 1
+        assert b'abc'.find(bytearray(b'b')) == 1
+        assert b'abc'.find(memoryview(b'b')) == 1
+
+        # an object without __index__ is still rejected
+        class C:
+            pass
+        raises(TypeError, b'abc'.find, C())
+        raises(TypeError, b'abc'.count, C())
+        raises(TypeError, lambda: C() in b'abc')
+
     def test_rfind(self):
         assert b'abc'.rfind(b'', 4) == -1
         assert b'abcdefghiabc'.rfind(b'abc') == 9

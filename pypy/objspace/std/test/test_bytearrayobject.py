@@ -106,6 +106,48 @@ class AppTestBytesArray:
         assert type(b3) == bytearray
         assert b3 is b1
 
+    def test_dunder_index_precedence(self):
+        class Both(object):
+            def __index__(self):
+                return 98      # byte 98
+            def __int__(self):
+                return 99      # byte 99
+        class IntOnly(object):
+            def __int__(self):
+                return 98
+        class BadIndex(object):
+            def __index__(self):
+                return 1.5
+        s = bytearray(b'abc')
+        assert s.find(Both()) == 1
+        assert Both() in s
+        raises(TypeError, s.find, IntOnly())
+        raises(TypeError, s.find, BadIndex())
+
+    def test_dunder_index_as_byte(self):
+        # see issue 5714
+        class I:
+            def __init__(self, v):
+                self.v = v
+            def __index__(self):
+                return self.v
+
+        b = bytearray(b'abcb')
+        assert b.find(I(98)) == 1
+        assert b.rfind(I(98)) == 3
+        assert b.count(I(98)) == 2
+        assert b.index(I(98)) == 1
+        assert b.rindex(I(98)) == 3
+        assert I(98) in b
+        assert I(100) not in b
+        raises(ValueError, b.find, I(256))
+        raises(ValueError, b.find, I(-1))
+
+        class C:
+            pass
+        raises(TypeError, b.find, C())
+        raises(TypeError, lambda: C() in b)
+
     def test_contains(self):
         assert ord('l') in bytearray(b'hello')
         assert b'l' in bytearray(b'hello')

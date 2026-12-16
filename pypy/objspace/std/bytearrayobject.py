@@ -165,8 +165,15 @@ class W_BytearrayObject(W_BufferExporter):
         except OperationError as e:
             if not e.match(space, space.w_TypeError):
                 raise
-        with space.buffer_w(w_other, space.BUF_SIMPLE) as buf:
-            result = buf.as_str()
+        try:
+            with space.buffer_w(w_other, space.BUF_SIMPLE) as buf:
+                result = buf.as_str()
+        except OperationError as e:
+            # an object that is an integer only through __index__ is a byte
+            if (allow_char and e.match(space, space.w_TypeError) and
+                    space.lookup(w_other, '__index__') is not None):
+                return StringMethods._single_char(space, space.index(w_other))
+            raise
         return result
 
     def _chr(self, char):
