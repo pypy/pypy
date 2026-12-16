@@ -206,7 +206,7 @@ class TracebackEntry(object):
     def getlocals(self):
         return self.frame.f_locals
 
-    locals = property(getlocals, None, None, "locals of underlaying frame")
+    locals = property(getlocals, None, None, "locals of underlying frame")
 
     def getfirstlinesource(self):
         # on Jython this firstlineno can be -1 apparently
@@ -279,7 +279,7 @@ class TracebackEntry(object):
     def name(self):
         return self.frame.code.raw.co_name
 
-    name = property(name, None, None, "co_name of underlaying code")
+    name = property(name, None, None, "co_name of underlying code")
 
 
 class Traceback(list):

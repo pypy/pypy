@@ -172,7 +172,7 @@ class TracebackEntry(object):
 
     def getlocals(self):
         return self.frame.f_locals
-    locals = property(getlocals, None, None, "locals of underlaying frame")
+    locals = property(getlocals, None, None, "locals of underlying frame")
 
     def reinterpret(self):
         """Reinterpret the failing statement and returns a detailed information
@@ -245,7 +245,7 @@ class TracebackEntry(object):
 
     def name(self):
         return self.frame.code.raw.co_name
-    name = property(name, None, None, "co_name of underlaying code")
+    name = property(name, None, None, "co_name of underlying code")
 
 
 class Traceback(list):
@@ -794,4 +794,3 @@ def getrawcode(obj, trycall=True):
                 if hasattr(x, 'co_firstlineno'):
                     return x
         return obj
-
