@@ -1394,23 +1394,14 @@ invalid_named_expression[NoReturn] (memo):
             "cannot use assignment expressions with %s" % (self.get_expr_name(a), ), a
         )
      }
-    # Use in_raw_rule
     | a=NAME '=' b=bitwise_or !('='|':=') {
-        (
-            None
-            if self.in_recursive_rule else
-            self.raise_syntax_error_known_range(
-                "invalid syntax. Maybe you meant '==' or ':=' instead of '='?", a, b
-            )
+        self.raise_syntax_error_known_range(
+            "invalid syntax. Maybe you meant '==' or ':=' instead of '='?", a, b
         )
      }
     | !(list|tuple|genexp|'True'|'None'|'False') a=bitwise_or b='=' bitwise_or !('='|':=') {
-        (
-            None
-            if self.in_recursive_rule else
-            self.raise_syntax_error_known_location(
-                "cannot assign to %s here. Maybe you meant '==' instead of '='?" % (self.get_expr_name(a), ), a
-            )
+        self.raise_syntax_error_known_location(
+            "cannot assign to %s here. Maybe you meant '==' instead of '='?" % (self.get_expr_name(a), ), a
         )
      }
 
