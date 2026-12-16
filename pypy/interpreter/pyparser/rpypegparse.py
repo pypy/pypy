@@ -4883,7 +4883,7 @@ class PythonParser(Parser):
                 b = self.bitwise_or()
                 if b:
                     if self.negative_lookahead(PythonParser._tmp_163, ):
-                        return ( None if self . in_recursive_rule else self . raise_syntax_error_known_range ( "invalid syntax. Maybe you meant '==' or ':=' instead of '='?" , a , b ) )
+                        return self . raise_syntax_error_known_range ( "invalid syntax. Maybe you meant '==' or ':=' instead of '='?" , a , b )
         self._index = mark
         if self.negative_lookahead(PythonParser._tmp_164, ):
             a = self.bitwise_or()
@@ -4893,7 +4893,7 @@ class PythonParser(Parser):
                     bitwise_or = self.bitwise_or()
                     if bitwise_or:
                         if self.negative_lookahead(PythonParser._tmp_165, ):
-                            return ( None if self . in_recursive_rule else self . raise_syntax_error_known_location ( "cannot assign to %s here. Maybe you meant '==' instead of '='?" % ( self . get_expr_name ( a ) , ) , a ) )
+                            return self . raise_syntax_error_known_location ( "cannot assign to %s here. Maybe you meant '==' instead of '='?" % ( self . get_expr_name ( a ) , ) , a )
         self._index = mark
         return None
 

@@ -125,6 +125,13 @@ stuff = "nothing"
         pytest.raises(SyntaxError, self.parse, "[" * n + "$" + "]" * n)
         pytest.raises(SyntaxError, self.parse, "{" * (n + 1) + ":1}" * n)
 
+    def test_maybe_you_meant_eq(self):
+        msg = "invalid syntax. Maybe you meant '==' or ':=' instead of '='?"
+        for source in ["(x, y, z=3, d, e)", "[x, y, z=3, d, e]", "[z=3]",
+                       "{x, y, z=3, d, e}"]:
+            exc = pytest.raises(SyntaxError, self.parse, source).value
+            assert exc.msg == msg
+
     def test_is(self):
         self.parse("x is y")
         self.parse("x is not y")
