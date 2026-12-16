@@ -1,13 +1,17 @@
-class AppTest_make_proxy:
-    spaceconfig = {"objspace.std.withtproxy": True}
+import pytest
+
+tputil = pytest.importorskip('tputil')
+
+
+class Test_make_proxy:
 
     def test_errors(self):
         from tputil import make_proxy
-        raises(TypeError, "make_proxy(None)")
-        raises(TypeError, "make_proxy(None, None)")
+        pytest.raises(TypeError, make_proxy, None)
+        pytest.raises(TypeError, make_proxy, None, None)
         def f(): pass
-        raises(TypeError, "make_proxy(f)")
-        raises(TypeError, "make_proxy(f, None, None)")
+        pytest.raises(TypeError, make_proxy, f)
+        pytest.raises(TypeError, make_proxy, f, None, None)
 
     def test_repr(self):
         from tputil import make_proxy
@@ -27,7 +31,7 @@ class AppTest_make_proxy:
             assert rep.find("append") != -1
 
     def test_virtual_proxy(self):
-        skip("XXX seems that proxies are more than a bit broken by now, but noone cares")
+        pytest.skip("XXX seems that proxies are more than a bit broken by now, but noone cares")
         class A(object):
             def __getitem__(self, item):
                 pass
@@ -73,7 +77,7 @@ class AppTest_make_proxy:
         def func(operation):
             return operation.delegate()
         l = make_proxy(func, obj=A())
-        raises(AttributeError, "l.asdasd")
+        pytest.raises(AttributeError, getattr, l, "asdasd")
 
     def test_proxy_double(self):
         from tputil import make_proxy
