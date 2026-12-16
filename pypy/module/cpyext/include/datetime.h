@@ -51,6 +51,15 @@ PyAPI_DATA(PyDateTime_CAPI*) PyDateTimeAPI;
 
 #define PyDateTime_TimeZone_UTC PyDateTimeAPI->TimeZone_UTC
 
+/* Macros supporting the DB API. */
+#define PyDateTime_FromTimestamp(args) \
+    PyDateTimeAPI->DateTime_FromTimestamp( \
+        (PyObject*) (PyDateTimeAPI->DateTimeType), (args), NULL)
+
+#define PyDate_FromTimestamp(args) \
+    PyDateTimeAPI->Date_FromTimestamp( \
+        (PyObject*) (PyDateTimeAPI->DateType), (args))
+
 /* Issue 3627: PEP 495 defines PyDateTime_GET_FOLD but CPython implemented
  * PyDateTime_DATE_GET_FOLD
  */

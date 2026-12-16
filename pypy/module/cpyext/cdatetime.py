@@ -381,7 +381,7 @@ def _PyTime_FromTimeAndFold(space, hour, minute, second, usecond,
 
     return space.call_args(w_type, args)
 
-@cpython_api([PyObject], PyObject)
+@cpython_api([PyObject], PyObject, noheader=True)
 def PyDateTime_FromTimestamp(space, w_args):
     """Create and return a new datetime.datetime object given an argument tuple
     suitable for passing to datetime.datetime.fromtimestamp().
@@ -399,7 +399,7 @@ def _PyDateTime_FromTimestamp(space, w_type, w_args, w_kwds):
 
     return space.call(w_method, w_args, w_kwds=w_kwds)
 
-@cpython_api([PyObject], PyObject)
+@cpython_api([PyObject], PyObject, noheader=True)
 def PyDate_FromTimestamp(space, w_args):
     """Create and return a new datetime.date object given an argument tuple
     suitable for passing to datetime.date.fromtimestamp().
