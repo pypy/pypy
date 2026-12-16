@@ -9,7 +9,7 @@ from pypy.interpreter.gateway import WrappedDefault, interp2app, unwrap_spec
 from pypy.module._io.interp_iobase import (W_RawIOBase, convert_size,
         DEFAULT_BUFFER_SIZE)
 from pypy.module.time.interp_time import time_sleep
-from pypy.interpreter.unicodehelper import (str_decode_utf_16,
+from pypy.interpreter.unicodehelper import (str_decode_utf_16_le,
         utf8_encode_utf_16)
 from pypy.module._codecs.interp_codecs import CodecState
 from rpython.rtyper.lltypesystem import lltype, rffi
@@ -21,10 +21,6 @@ from rpython.rlib.buffer import ByteBuffer
 from rpython.rlib.rarithmetic import intmask
 from rpython.rlib.rposix import getfullpathname
 
-# SMALLBUF determines how many utf-8 characters will be
-# buffered within the stream, in order to support reads
-# of less than one character
-SMALLBUF = 4
 # BUFMAX determines how many bytes can be read in one go.
 # BUFSIZ is compiler/platform dependant and defined in stdio.h,
 # but the actual values don't matter all that much
@@ -49,28 +45,24 @@ def err_mode(space, state):
                 "I/O operation on closed file")
 
 def read_console_wide(space, handle, maxlen):
-    """ 
-    Make a blocking call to ReadConsoleW, returns wchar-encoded bytes
+    """
+    Make a blocking call to ReadConsoleW, returns up to maxlen wchar as
+    utf-16-le bytes (one wchar more to complete a surrogate pair)
     """
     err = 0
-    sig = 0
-    # Windows uses a 16-bit wchar_t, we mimic that with bytes
-    buf = ByteBuffer((maxlen + 2) * 2)
+    buf = ByteBuffer((maxlen + 1) * 2)
     addr = buf.get_raw_address()
-    off = 0  # offset from the beginning of buf, in wchar
-    # readlen is in 16 bits, readlen_b is in 8-bit bytes
-    readlen = readlen_b = 0
-    bufsize = BUFSIZ
+    off = 0  # number of wchar read so far
+    extra = False
     with lltype.scoped_alloc(rwin32.LPDWORD.TO, 1) as n:
-        while readlen_b < maxlen:
-            neg_one = rffi.cast(rwin32.DWORD, -1)
-            n[0] = neg_one
-            length = min(maxlen - off, bufsize)
+        while off < maxlen:
+            n[0] = rffi.cast(rwin32.DWORD, -1)
+            length = min(maxlen - off, BUFSIZ)
             rwin32.SetLastError_saved(0)
             res = rwin32.ReadConsoleW(handle,
-                             rffi.cast(rwin32.LPWSTR, rffi.ptradd(addr, readlen_b)),
+                             rffi.cast(rwin32.LPWSTR, rffi.ptradd(addr, off * 2)),
                              length, n, rffi.cast(rwin32.LPVOID, 0))
-            nread = intmask(n[0])
+            nread = intmask(rffi.cast(rffi.INT, n[0]))
             err = rwin32.GetLastError_saved()
             if not res:
                 break
@@ -78,7 +70,6 @@ def read_console_wide(space, handle, maxlen):
             if nread == -1 and err == rwin32.ERROR_OPERATION_ABORTED:
                 break
 
-                
             if nread == 0:
                 if err != rwin32.ERROR_OPERATION_ABORTED:
                     break
@@ -86,32 +77,27 @@ def read_console_wide(space, handle, maxlen):
                 # This will only catch CTRL-C on the main thread
                 time_sleep(space, space.newfloat(0.1))
                 continue
-            readlen += nread
-            readlen_b = 2 * readlen
-            
+            off += nread
+
             # We didn't manage to read the whole buffer
             # don't try again as it will just block
             if nread < length:
                 break
-                
-            if buf.getitem(readlen_b - 2) == '\n':
+
+            if buf.getitem(off * 2 - 2) == '\n' and buf.getitem(off * 2 - 1) == '\x00':
                 # We read a new line
                 break
-            
-            # If the buffer ends with a high surrogate, take an extra character. 
-            if (readlen_b + 1) >= maxlen:
-                with lltype.scoped_alloc(rwin32.LPWORD.TO, 1) as char_type:
-                    ptr = rffi.cast(rffi.CWCHARP, rffi.ptradd(addr,  + 1))
-                    rwin32.GetStringTypeW(rwin32.CT_CTYPE3, ptr, 1, char_type)
-                    if intmask(char_type[0]) == intmask(rwin32.C3_HIGHSURROGATE):
-                        readlen_b += 2
-                break
+
+            # If the buffer ends with a high surrogate, read the low one too
+            if (off == maxlen and not extra and
+                    '\xd8' <= buf.getitem(off * 2 - 1) <= '\xdb'):
+                extra = True
+                maxlen += 1
     if err:
         raise err_windows(space, err)
-    if readlen_b <=0 or buf.getitem(0) == '\x1a':
+    if off <= 0 or (buf.getitem(0) == '\x1a' and buf.getitem(1) == '\x00'):
         return ''
-    else:
-        return buf.getslice(0, 1, readlen_b)
+    return buf.getslice(0, 1, off * 2)
 
 
 def _get_console_type(handle):
@@ -198,13 +184,9 @@ class W_WinConsoleIO(W_RawIOBase):
         self.writable = False
         self.closehandle = False
         self.blksize = 0
-        self.buf = ''
+        # utf8 that did not fit in the buffer given to read() or readinto()
+        self.pending_utf8 = ''
 
-    def _dealloc_warn_w(self, space, w_source):
-        buf = self.buf
-        if buf:
-            lltype.free(buf, flavor='raw')
-        
     def _get_handle(self, space):
         # Like CPython, fetch the handle for every operation instead of
         # caching the one we were created with: dup2() on the fd (pytest
@@ -217,32 +199,6 @@ class W_WinConsoleIO(W_RawIOBase):
                 raise err_closed(space)
         return self.handle
 
-    def _getbuffer(self, length):
-        """ Get up to length wchar from self.buf
-        """
-
-        wlen = self._buflen()
-        if wlen > length:
-            wlen = length
-        blen = wlen * 2
-        if blen <= 0:
-            return ''
-        ret = self.buf[:blen]
-        self.buf = self.buf[blen:]
-        # trim out any leading '\x00'
-        while self.buf and self.buf[0] == '\x00':
-            self.buf == self.buf[2:]
-        return ret
-
-    def _buflen(self):
-        """ get length of self.buf in wchar
-        """
-        wlen = len(self.buf) // 2
-        for i in range(0, wlen * 2, 2):
-            if self.buf[i] != '\x00':
-                return i // 2
-        return wlen
-
     @unwrap_spec(mode='text', closefd=int)
     def descr_init(self, space, w_nameobj, mode='r', closefd=True, w_opener=None):
         name = rffi.cast(rffi.CWCHARP, 0)
@@ -253,7 +209,7 @@ class W_WinConsoleIO(W_RawIOBase):
         self.blksize = 0
         rwa = False
         console_type = '\0'
-        self.buf = ''
+        self.pending_utf8 = ''
 
         if space.isinstance_w(w_nameobj, space.w_int): 
             self.fd = space.int_w(w_nameobj)
@@ -274,13 +230,10 @@ class W_WinConsoleIO(W_RawIOBase):
             if console_type == '\0':
                 raise oefmt(space.w_ValueError,
                         "Cannot open non-console file")
-        self.mode = 'u'
         for char in mode:
-            if char in "+ax":
+            if char in "+axb":
                 # OK do nothing
                 pass
-            elif char == "b":
-                self.mode = 'b'
             elif char == "r":
                 if rwa:
                     raise oefmt(space.w_ValueError,
@@ -395,75 +348,44 @@ class W_WinConsoleIO(W_RawIOBase):
             raise err_mode(space, "fileno")
         return space.newint(self.fd)
         
-    def readinto_w(self, space, w_buffer):
-        # Read wchar, convert to utf8, and put it into w_buffer.
-        # We buffer left-over characters into self.buf
-        view, rwbuffer = space.acquire_writebuf(w_buffer)
-        with view:
-            length = rwbuffer.getlength()
-            oldmode = self.mode
-            self.mode = 'u'
-            utf8, ulen = self.read(space, length)
-            i = 0
-            self.mode = oldmode
-            while utf8[i] != '\x00' and i < len(utf8):
-                rwbuffer[i] = utf8[i]
-                i += 1
-            return space.newint(i)
-
-
-    def read(self, space, length):
-        """ read from the console up to `length` utf-16 chars
-        If mode is 'u', return `length` codepoints. If mode is `b`,
-        return `length` bytes.`
-        """
-        
+    def _read_utf8(self, space, wlen):
+        """read up to wlen wchar from the console, returned as utf8.
+        An empty result means EOF"""
         handle = self._get_handle(space)
         if handle == rwin32.INVALID_HANDLE_VALUE:
             raise err_closed(space)
-            
         if not self.readable:
             raise err_mode(space, "reading")
-            
-        if  length <= 0:
-            return '', 0
-            
-        if length > BUFMAX:
-            raise oefmt(space.w_ValueError,
-                        "cannot read more than %d bytes", BUFMAX)
-                        
-        # first copy any remaining buffered utf16 data
-        builder = StringBuilder(length)
-        wbuf = self._getbuffer(length * 2)
-        w_wbuf = space.newbytes(wbuf)
-
+        wbuf = read_console_wide(space, handle, wlen)
+        if not wbuf:
+            return ''
         state = space.fromcache(CodecState)
         errh = state.decode_error_handler
-        outlen = 0
-        if len(wbuf) > 0:
-            utf8, lgt, pos = str_decode_utf_16(space, wbuf, w_wbuf, 'strict', final=True, errorhandler=errh)
-            if self.mode == 'u':
-                length -= lgt
-                outlen += lgt
-            else:
-                length -= len(utf8)
-                outlen += len(utf8)
-            builder.append(utf8)
-        
-        if length > 0:
-            wbuf = read_console_wide(space, handle, length)
-            utf8, lgt, pos = str_decode_utf_16(space, wbuf, w_wbuf, 'strict', final=True, errorhandler=errh)
-            if 1 or self.mode == 'u':
-                length -= lgt
-                outlen += lgt
-            else:
-                length -= len(utf8)
-                outlen += len(utf8)
-            builder.append(utf8)
+        utf8, lgt, pos = str_decode_utf_16_le(space, wbuf, space.newbytes(wbuf),
+                                              'strict', final=True,
+                                              errorhandler=errh)
+        return utf8
 
-        res = builder.build()
-        return res, outlen
-            
+    def _read_bytes(self, space, length):
+        "read up to length bytes of utf8"
+        if length <= 0:
+            return ''
+        utf8 = self.pending_utf8
+        if not utf8:
+            # a wchar is at most 3 bytes of utf8, a surrogate pair is 4
+            utf8 = self._read_utf8(space, max(length // 4, 1))
+        n = min(len(utf8), length)
+        assert n >= 0
+        self.pending_utf8 = utf8[n:]
+        return utf8[:n]
+
+    def readinto_w(self, space, w_buffer):
+        view, rwbuffer = space.acquire_writebuf(w_buffer)
+        with view:
+            data = self._read_bytes(space, rwbuffer.getlength())
+            rwbuffer.setslice(0, data)
+            return space.newint(len(data))
+
     def read_w(self, space, w_size=None):
         size = convert_size(space, w_size)
         if self._get_handle(space) == rwin32.INVALID_HANDLE_VALUE:
@@ -479,33 +401,18 @@ class W_WinConsoleIO(W_RawIOBase):
                         "Cannot read more than %d bytes",
                         BUFMAX)
 
-        # If self.mode is 'u', we want to return a unicode
-        buf, length = self.read(space, size)
-        if 1 or self.mode == 'u':
-            return space.newtext(buf, length)
-        else:
-            return space.newbytes(buf)
+        return space.newbytes(self._read_bytes(space, size))
 
     def readall_w(self, space):
-        handle = self._get_handle(space)
-        if handle == rwin32.INVALID_HANDLE_VALUE:
-            raise err_closed(space)
-
-        # Read the wstr 16-bit data from the console as 8-byte bytes
         result = StringBuilder()
+        result.append(self.pending_utf8)
+        self.pending_utf8 = ''
         while True:
-            wbuf = read_console_wide(space, handle, BUFSIZ)
-            if len(wbuf) == 0:
+            utf8 = self._read_utf8(space, BUFSIZ)
+            if len(utf8) == 0:
                 break
-            result.append(wbuf)
-        
-        wbuf = result.build()
-        state = space.fromcache(CodecState)
-        errh = state.decode_error_handler
-        w_wbuf = space.newbytes(wbuf)
-        utf8, lgt, pos = str_decode_utf_16(space, wbuf, w_wbuf, 'strict', final=True, errorhandler=errh)
-
-        return space.newtext(utf8, lgt)
+            result.append(utf8)
+        return space.newbytes(result.build())
 
     def write_w(self, space, w_data):
         handle = self._get_handle(space)

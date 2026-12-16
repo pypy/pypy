@@ -195,3 +195,45 @@ class TestGetConsoleType:
         w_fd = space.newint(3)
         consoletype = interp_win32consoleio._pyio_get_console_type(space, w_fd)
         assert consoletype == '\0'
+
+
+def _fake_console(space, monkeypatch, source):
+    pending = [source.encode('utf-16-le')]
+    def read_console_wide(space, handle, maxlen):
+        data = pending[0][:maxlen * 2]
+        pending[0] = pending[0][maxlen * 2:]
+        return data
+    monkeypatch.setattr(interp_win32consoleio, 'read_console_wide',
+                        read_console_wide)
+    return space.appexec([], """():
+        import _io
+        return _io._WindowsConsoleIO('CONIN$', 'r')""")
+
+def test_readinto(space, monkeypatch):
+    # gh-5926: readinto() raised an internal IndexError, and could write
+    # more utf8 than the buffer holds
+    source = u'X=1;X=2.\r\n\u20ac\u03bb\x00z\r\n'
+    for size in (1, 2, 3, 4, 5, 100):
+        w_f = _fake_console(space, monkeypatch, source)
+        result = ''
+        while True:
+            w_buf = space.call_function(space.w_bytearray, space.newint(size))
+            n = space.int_w(space.call_method(w_f, 'readinto', w_buf))
+            assert n <= size
+            if n == 0:
+                break
+            result += space.bytes_w(space.call_function(space.w_bytes, w_buf))[:n]
+        space.call_method(w_f, 'close')
+        assert result == source.encode('utf-8')
+
+def test_read_returns_bytes(space, monkeypatch):
+    source = u'\u20acbc\r\nrest\r\n'
+    expected = source.encode('utf-8')
+    w_f = _fake_console(space, monkeypatch, source)
+    assert space.bytes_w(space.call_method(w_f, 'read', space.newint(0))) == ''
+    # one wchar is read, two of its three bytes are returned
+    assert space.bytes_w(space.call_method(w_f, 'read', space.newint(2))) == expected[:2]
+    assert space.bytes_w(space.call_method(w_f, 'read', space.newint(8))) == expected[2:3]
+    assert space.bytes_w(space.call_method(w_f, 'readall')) == expected[3:]
+    assert space.bytes_w(space.call_method(w_f, 'read')) == ''
+    space.call_method(w_f, 'close')
