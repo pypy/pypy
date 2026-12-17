@@ -243,8 +243,8 @@ def_op('CALL_FUNCTION', 131)    # #args
 def_op('MAKE_FUNCTION', 132)    # Flags
 def_op('BUILD_SLICE', 133)      # Number of items
 # jrel_op('JUMP_BACKWARD_NO_INTERRUPT', 134) # Number of words to skip (backwards)
-# def_op('MAKE_CELL', 135)
-# hasfree.append(135)
+def_op('MAKE_CELL', 135)
+hasfree.append(135)
 def_op('LOAD_CLOSURE', 136)
 hasfree.append(136)
 def_op('LOAD_DEREF', 137)
@@ -256,8 +256,8 @@ hasfree.append(139)
 # jrel_op('JUMP_BACKWARD', 140)    # Number of words to skip (backwards)
 # name_op('LOAD_SUPER_ATTR', 141)
 def_op('CALL_FUNCTION_EX', 142)  # Flags
-# def_op('LOAD_FAST_AND_CLEAR', 143)  # Local variable number
-# haslocal.append(143)
+def_op('LOAD_FAST_AND_CLEAR', 143)  # Local variable number
+haslocal.append(143)
 
 def_op('EXTENDED_ARG', 144)
 EXTENDED_ARG = 144
@@ -302,6 +302,8 @@ hasfree.append(176)
 def_op('BUILD_LIST_FROM_ARG', 203)
 def_op('CALL_METHOD_KW', 204)
 def_op('LOAD_REVDB_VAR', 205)         # reverse debugger (syntax example: $5)
+def_op('STORE_CELL', 206)  # store TOS (a cell object) into a cell slot;
+hasfree.append(206)        # restores a cell saved by LOAD_CLOSURE (PEP 709)
 
 # Instrumented instructions
 MIN_INSTRUMENTED_OPCODE = 237

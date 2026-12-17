@@ -541,6 +541,13 @@ class PyFrame(W_Root):
         assert index >= 0
         self.locals_cells_stack_w[index] = ll_assert_not_none(w_object)
 
+    def settopvalue_maybe_none(self, w_object, index_from_top=0):
+        index_from_top = hint(index_from_top, promote=True)
+        index = self.valuestackdepth + ~index_from_top
+        self.assert_stack_index(index)
+        assert index >= 0
+        self.locals_cells_stack_w[index] = w_object
+
     @jit.unroll_safe
     def dropvaluesuntil(self, finaldepth):
         depth = self.valuestackdepth - 1
@@ -584,7 +591,59 @@ class PyFrame(W_Root):
         Get the locals as a dictionary
         """
         self.fast2locals()
-        return self.debugdata.w_locals
+        w_locals = self.debugdata.w_locals
+        if not (self.getcode().co_flags & consts.CO_OPTIMIZED):
+            w_merged = self._merge_fast_hidden(w_locals)
+            if w_merged is not None:
+                return w_merged
+        return w_locals
+
+    @jit.unroll_safe
+    def _merge_fast_hidden(self, w_locals):
+        # A non-optimized (module) frame with a bound fast local is executing
+        # a PEP 709 inlined comprehension: locals()/f_locals must show the
+        # comprehension's variables, in a snapshot copy so that writes (e.g.
+        # by exec) do not touch the real namespace and nothing lingers after
+        # the comprehension.
+        code = self.getcode()
+        space = self.space
+        w_merged = None
+        varnames = code.getvarnames()
+        for i in range(min(len(varnames), code.co_nlocals)):
+            w_value = self.locals_cells_stack_w[i]
+            if w_value is not None:
+                if w_merged is None:
+                    w_merged = space.call_method(w_locals, 'copy')
+                space.setitem_str(w_merged, varnames[i], w_value)
+        for i in range(len(code.co_cellvars)):
+            if not self._skip_cell_sync(i):
+                continue
+            cell = self._getcell(i)
+            if not cell.empty():
+                if w_merged is None:
+                    w_merged = space.call_method(w_locals, 'copy')
+                space.setitem_str(w_merged, code.co_cellvars[i], cell.get())
+        return w_merged
+
+    def _skip_cell_sync(self, i):
+        # 'i' indexes co_cellvars + co_freevars.  PEP 709: the cells of
+        # comprehensions inlined in a class or module body are hidden from
+        # the namespace dict; a free variable is hidden while an inlined
+        # comprehension binds the same name.
+        code = self.pycode
+        if not code.co_flags & consts.CO_OPTIMIZED:
+            return not code.co_cellvars[i].startswith('__class')
+        shadow = code._freevar_shadow
+        ncellvars = len(code.co_cellvars)
+        if shadow is not None and i >= ncellvars:
+            index = shadow[i - ncellvars]
+            if index >= 0:
+                w_value = self.locals_cells_stack_w[index]
+                if index >= code.co_nlocals:
+                    assert isinstance(w_value, Cell)
+                    return not w_value.empty()
+                return w_value is not None
+        return False
 
     def setdictscope(self, w_locals, skip_free_vars=False):
         """
@@ -602,19 +661,23 @@ class PyFrame(W_Root):
         if w_locals is None:
             w_locals = self.space.newdict(instance=True)
             write = True
-        varnames = self.getcode().getvarnames()
-        for i in range(min(len(varnames), self.getcode().co_nlocals)):
-            name = varnames[i]
-            w_value = self.locals_cells_stack_w[i]
-            if w_value is not None:
-                self.space.setitem_str(w_locals, name, w_value)
-            else:
-                w_name = self.space.newtext(name)
-                try:
-                    self.space.delitem(w_locals, w_name)
-                except OperationError as e:
-                    if not e.match(self.space, self.space.w_KeyError):
-                        raise
+        if self.getcode().co_flags & consts.CO_OPTIMIZED:
+            varnames = self.getcode().getvarnames()
+            for i in range(min(len(varnames), self.getcode().co_nlocals)):
+                name = varnames[i]
+                w_value = self.locals_cells_stack_w[i]
+                if w_value is not None:
+                    self.space.setitem_str(w_locals, name, w_value)
+                else:
+                    w_name = self.space.newtext(name)
+                    try:
+                        self.space.delitem(w_locals, w_name)
+                    except OperationError as e:
+                        if not e.match(self.space, self.space.w_KeyError):
+                            raise
+        # else: the only fast locals in a non-optimized (module) code object
+        # are PEP 709 inlined-comprehension names; they are hidden from the
+        # locals dict (CPython's CO_FAST_HIDDEN) and must not be synced
 
         # cellvars are values exported to inner scopes
         # freevars are values coming from outer scopes
@@ -623,6 +686,8 @@ class PyFrame(W_Root):
         if self.pycode.co_flags & consts.CO_OPTIMIZED:
             freevarnames = freevarnames + self.pycode.co_freevars
         for i in range(len(freevarnames)):
+            if self._skip_cell_sync(i):
+                continue
             name = freevarnames[i]
             cell = self._getcell(i)
             try:
@@ -645,18 +710,21 @@ class PyFrame(W_Root):
         # Copy values from self.w_locals to the fastlocals
         w_locals = self.getorcreatedebug().w_locals
         assert w_locals is not None
-        varnames = self.getcode().getvarnames()
-        numlocals = self.getcode().co_nlocals
+        if self.getcode().co_flags & consts.CO_OPTIMIZED:
+            varnames = self.getcode().getvarnames()
+            numlocals = self.getcode().co_nlocals
 
-        new_fastlocals_w = [None] * numlocals
+            new_fastlocals_w = [None] * numlocals
 
-        for i in range(min(len(varnames), numlocals)):
-            name = varnames[i]
-            w_value = self.space.finditem_str(w_locals, name)
-            if w_value is not None:
-                new_fastlocals_w[i] = w_value
+            for i in range(min(len(varnames), numlocals)):
+                name = varnames[i]
+                w_value = self.space.finditem_str(w_locals, name)
+                if w_value is not None:
+                    new_fastlocals_w[i] = w_value
 
-        self.setfastscope(new_fastlocals_w)
+            self.setfastscope(new_fastlocals_w)
+        # else: PEP 709 fast-hidden comprehension locals; never seeded from
+        # nor synced to the locals dict, and must not be wiped here
 
         freevarnames = self.pycode.co_cellvars
         if self.pycode.co_flags & consts.CO_OPTIMIZED and not skip_free_vars:
@@ -669,6 +737,8 @@ class PyFrame(W_Root):
             # We don't want to accidentally copy free variables
             # into the locals dict used by the class.
         for i in range(len(freevarnames)):
+            if self._skip_cell_sync(i):
+                continue
             name = freevarnames[i]
             cell = self._getcell(i)
             w_value = self.space.finditem_str(w_locals, name)

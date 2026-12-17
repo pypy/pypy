@@ -57,6 +57,14 @@ class Scope(object):
     can_be_optimized = False
     is_coroutine = False
     class_entry = None  # Set by AnnotationScope for class scope visibility
+    # PEP 709.  comp_inlined: a list/set/dict comprehension emitted inside
+    # its parent's code object; it stays a lexical sub-scope with its own
+    # symbols.  inlined_cells: cell names of inlined descendants, allocated
+    # in the enclosing code object.  nested_free: free names needed by real
+    # code objects nested in an inlined comprehension.
+    comp_inlined = False
+    inlined_cells = None
+    nested_free = None
 
     def __init__(self, name, lineno=0, col_offset=0):
         self.lineno = lineno
@@ -250,6 +258,31 @@ class Scope(object):
 
     _hide_bound_from_nested_scopes = False
 
+    def _finalize_inlined_child(self, child, child_free):
+        """An inlined comprehension runs in this scope's frame: its own
+        uses of names bound here need no cell, only real nested code
+        objects do."""
+        nested = child.nested_free
+        assert nested is not None
+        is_class = isinstance(self, ClassScope)
+        for name in child_free.keys():
+            if name in nested:
+                continue
+            if is_class:
+                if name == '__class__' or name == '__classdict__':
+                    del child_free[name]
+            elif self.can_be_optimized and \
+                    self.symbols.get(name, SCOPE_UNKNOWN) == SCOPE_LOCAL:
+                del child_free[name]
+        cells = self.inlined_cells
+        if cells is None:
+            cells = self.inlined_cells = {}
+        for name, kind in child.symbols.iteritems():
+            if kind == SCOPE_CELL:
+                cells[name] = None
+        if child.inlined_cells is not None:
+            cells.update(child.inlined_cells)
+
     def finalize(self, bound, free, globs, typeparams):
         """Enter final bookeeping data in to self.symbols."""
         self.symbols = {}
@@ -272,16 +305,29 @@ class Scope(object):
         else:
             self._pass_special_names(local, new_bound)
         child_frees = {}
+        nested_free = {}
         for child in self.children:
             # Symbol dictionaries are copied to avoid having child scopes
             # pollute each other's.
             child_free = new_free.copy()
             child.finalize(new_bound.copy(), child_free, new_globs.copy(), new_typeparams)
+            if child.comp_inlined:
+                self._finalize_inlined_child(child, child_free)
+                child_nested = child.nested_free
+                assert child_nested is not None
+                nested_free.update(child_nested)
+            else:
+                nested_free.update(child_free)
             child_frees.update(child_free)
             if child.has_free or child.child_has_free:
                 self.child_has_free = True
         new_free.update(child_frees)
         self._finalize_cells(new_free)
+        if self.comp_inlined:
+            for name in nested_free.keys():
+                if name not in new_free:
+                    del nested_free[name]
+            self.nested_free = nested_free
         for name in new_free:
             try:
                 role_here = self.roles[name]
@@ -843,6 +889,12 @@ class SymtableBuilder(ast.GenericASTVisitor):
         if comp.is_async:
             self.scope.note_await(comp)
 
+    def _in_module_unit(self):
+        scope = self.scope
+        while scope.comp_inlined:
+            scope = scope.parent
+        return isinstance(scope, ModuleScope)
+
     def _visit_comprehension(self, node, kind, comps, *consider):
         # gh-109118: Comprehension not allowed in annotation scope within class scope
         if isinstance(self.scope, AnnotationScope) and self.scope.needs_classdict:
@@ -854,8 +906,12 @@ class SymtableBuilder(ast.GenericASTVisitor):
         outer.iter.walkabout(self)
         self.scope.comp_iter_expr -= 1
         new_scope = ComprehensionScope("<genexpr>", node.lineno, node.col_offset)
+        # PEP 709: inline list/set/dict comprehensions, but not genexps
+        inlined = not isinstance(node, ast.GeneratorExp)
+        new_scope.comp_inlined = inlined
         self.push_scope(new_scope, node)
-        self.implicit_arg(0)
+        if not inlined:
+            self.implicit_arg(0)
         new_scope.is_coroutine |= outer.is_async
         new_scope.comp_iter_target = True
         outer.target.walkabout(self)
@@ -865,6 +921,11 @@ class SymtableBuilder(ast.GenericASTVisitor):
         for item in list(consider):
             item.walkabout(self)
         self.pop_scope()
+        if inlined and new_scope.is_coroutine and self._in_module_unit():
+            # top-level await: keep the comprehension a separate coroutine
+            new_scope.comp_inlined = False
+            new_scope.roles['.0'] = SYM_PARAM
+            new_scope.varnames.insert(0, '.0')
         # http://bugs.python.org/issue10544: this became an error in 3.8
         if new_scope.is_generator:
             msg = "'yield' inside %s" % kind

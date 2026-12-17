@@ -287,6 +287,10 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self.frame_blocks = []
         self.interactive = False
         self.temporary_name_counter = 1
+        # PEP 709: the lexical scope used to resolve names; differs from
+        # self.scope while emitting an inlined comprehension
+        self.name_scope = self.scope
+        self._lookup_fast = False
         self.qualname = qualname
         self._allow_top_level_await = compile_info.flags & consts.PyCF_ALLOW_TOP_LEVEL_AWAIT
         self._compile(tree)
@@ -432,16 +436,24 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         # node is used only for the possible syntax error
         self.check_forbidden_name(identifier, node, ctx)
 
-        scope = self.scope.lookup(identifier)
+        scope = self._lookup_name(identifier)
+        inlined = self.name_scope is not self.scope
         op = ops.NOP
         container = self.names
         if scope == symtable.SCOPE_LOCAL:
-            if self.scope.can_be_optimized:
-                container = self.var_names
-                op = name_ops_fast(ctx)
+            if self._lookup_fast:
+                if self.scope.mangle(identifier) in self.cell_vars:
+                    # the name has a cell in this code object, used by all
+                    # the scopes sharing the frame
+                    op = name_ops_deref(ctx)
+                    container = self.cell_vars
+                else:
+                    container = self.var_names
+                    op = name_ops_fast(ctx)
         elif scope == symtable.SCOPE_FREE:
             op = name_ops_deref(ctx)
-            if op == ops.LOAD_DEREF and isinstance(self, ClassCodeGenerator):
+            if op == ops.LOAD_DEREF and not inlined and \
+                    isinstance(self, ClassCodeGenerator):
                 op = ops.LOAD_CLASSDEREF
             container = self.free_vars
         elif scope == symtable.SCOPE_CELL:
@@ -454,7 +466,31 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             op = name_ops_global(ctx)
         if op == ops.NOP:
             op = name_ops_default(ctx)
+            if op == ops.LOAD_NAME and inlined and \
+                    isinstance(self.scope, symtable.ClassScope):
+                # LOAD_NAME would read the class dict
+                op = ops.LOAD_GLOBAL
         self.emit_op_arg(op, self.add_name(container, identifier))
+
+    def _lookup_name(self, name):
+        """Scope kind of 'name' as seen from the current lexical scope.
+        Names an inlined comprehension does not bind resolve in its
+        parents.  Sets self._lookup_fast: the binding scope has fast
+        locals."""
+        scope = self.name_scope
+        kind = scope.lookup(name)
+        while scope.comp_inlined and (kind == symtable.SCOPE_FREE or
+                                      kind == symtable.SCOPE_UNKNOWN):
+            parent = scope.parent
+            if isinstance(parent, symtable.ClassScope):
+                # nested scopes do not see class locals
+                if name == '__class__' or name == '__classdict__':
+                    kind = symtable.SCOPE_GLOBAL_IMPLICIT
+                break
+            scope = parent
+            kind = scope.lookup(name)
+        self._lookup_fast = scope.can_be_optimized
+        return kind
 
     def possible_docstring(self, node):
         if isinstance(node, ast.Expr) and self.compile_info.optimize < 2:
@@ -542,9 +578,7 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             oparg = oparg | 0x08
             # Load cell and free vars to pass on.
             for free in code.co_freevars:
-                free_scope = self.scope.lookup(free)
-                if free_scope in (symtable.SCOPE_CELL,
-                                  symtable.SCOPE_CELL_CLASS):
+                if self._closure_is_cell(free):
                     index = self.cell_vars[free]
                 else:
                     index = self.free_vars[free]
@@ -552,6 +586,18 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
             self.emit_op_arg(ops.BUILD_TUPLE, len(code.co_freevars))
         self.load_const(code)
         self.emit_op_arg(ops.MAKE_FUNCTION, oparg)
+
+    def _closure_is_cell(self, name):
+        if name in self.cell_vars:
+            if isinstance(self.scope, symtable.ClassScope) and \
+                    (name == '__class__' or name == '__classdict__'):
+                return True
+            kind = self._lookup_name(name)
+            if kind == symtable.SCOPE_CELL or \
+                    kind == symtable.SCOPE_CELL_CLASS:
+                return True
+            return kind == symtable.SCOPE_LOCAL and self._lookup_fast
+        return False
 
     def _visit_kwonlydefaults(self, args):
         defaults = 0
@@ -2311,16 +2357,122 @@ class PythonCodeGenerator(assemble.PythonCodeMaker):
         self._emit_async_for_handler(b_except, b_reraise, b_end,
                                      position_node=node)
 
+    def _restore_inlined_comp_locals(self, indices, is_cell):
+        # stack: [saved_rotated..., tos] where tos is the result (normal path)
+        # or the exception (cleanup path); rotate tos below the saved values
+        # and store them back in reverse order, as in CPython's
+        # restore_inlined_comprehension_locals
+        n = len(indices)
+        if n == 0:      # e.g. "for () in it": nothing was saved
+            return
+        self.emit_op_arg(ops.SWAP, n + 1)
+        i = n - 1
+        while i >= 0:
+            if is_cell[i]:
+                self.emit_op_arg(ops.STORE_CELL, indices[i])
+            else:
+                self.emit_op_arg(ops.STORE_FAST, indices[i])
+            i -= 1
+
+    def _compile_inlined_comprehension(self, node, comp_scope):
+        # PEP 709: emit the comprehension body directly in this scope.  The
+        # names bound by the comprehension are isolated from the enclosing
+        # scope by saving+clearing them (LOAD_FAST_AND_CLEAR) and restoring
+        # them after, also on exception, matching CPython.  The saved values
+        # live at the bottom of the region and do not affect the loop's
+        # stack layout.
+        self.update_position(node)
+        saved_depth = self._stack_depth
+        first = node.get_generators()[0]
+        assert isinstance(first, ast.comprehension)
+        first.iter.walkabout(self)
+        self.update_position(first.iter)
+        if first.is_async:
+            self.emit_op(ops.GET_AITER)
+        else:
+            self.emit_op(ops.GET_ITER)
+        self.update_position(node)
+        indices = []
+        is_cell = []
+        # Isolate the names bound by the comprehension.  A name with a cell
+        # in this code object: save the cell and make a fresh one for this
+        # execution.  Otherwise save and clear the fast local.
+        comp_symbols = comp_scope.symbols
+        for name in comp_scope.roles:
+            kind = comp_symbols[name]
+            if kind != symtable.SCOPE_LOCAL and kind != symtable.SCOPE_CELL:
+                continue
+            if name in self.cell_vars:
+                index = self.cell_vars[name]
+                self.emit_op_arg(ops.LOAD_CLOSURE, index)
+                self.emit_op_arg(ops.MAKE_CELL, index)
+                is_cell.append(True)
+            else:
+                index = self.add_name(self.var_names, name)
+                self.emit_op_arg(ops.LOAD_FAST_AND_CLEAR, index)
+                is_cell.append(False)
+            indices.append(index)
+        saved_name_scope = self.name_scope
+        self.name_scope = comp_scope
+        n = len(indices)
+        # stack: [iter, saved1..savedN]; rotate the iterator back to the top
+        # (this leaves the saved values rotated, undone on restore)
+        if n:
+            self.emit_op_arg(ops.SWAP, n + 1)
+        # protect build+loop so that on exception the saved locals are
+        # restored before reraising
+        cleanup = self.new_block()
+        end = self.new_block()
+        self.emit_jump(_SETUP_FINALLY, cleanup)
+        if isinstance(node, ast.ListComp):
+            if len(node.get_generators()) == 1 and not first.ifs:
+                # preallocate via __length_hint__; [.., iter] -> [.., list, iter]
+                self.emit_op(ops.BUILD_LIST_FROM_ARG)
+            else:
+                self.emit_op_arg(ops.BUILD_LIST, 0)
+                self.emit_op_arg(ops.SWAP, 2)
+        elif isinstance(node, ast.SetComp):
+            self.emit_op_arg(ops.BUILD_SET, 0)
+            self.emit_op_arg(ops.SWAP, 2)
+        else:
+            assert isinstance(node, ast.DictComp)
+            self.emit_op_arg(ops.BUILD_MAP, 0)
+            self.emit_op_arg(ops.SWAP, 2)
+        # stack: [saved..., result, iter]
+        self._comp_generator(node, node.get_generators())
+        # like visit_For: FOR_ITER exhaustion popped the iterator, the linear
+        # counter is stale here; stack is [saved..., result]
+        self._stack_depth = saved_depth + n + 1
+        self.no_position_info()
+        self.emit_op(_POP_BLOCK)
+        self.emit_jump_noline(ops.JUMP_FORWARD, end)
+        # cleanup: [saved..., result, exc]; drop the incomplete result,
+        # restore the saved locals, reraise
+        self.use_next_block(cleanup)
+        self.emit_op_arg(ops.SWAP, 2)
+        self.emit_op(ops.POP_TOP)
+        self.update_position(node)
+        self._restore_inlined_comp_locals(indices, is_cell)
+        self.emit_op_arg(ops.RERAISE, 0)
+        # end: [saved..., result]
+        self.use_next_block(end)
+        self._stack_depth = saved_depth + n + 1
+        self._restore_inlined_comp_locals(indices, is_cell)
+        self.name_scope = saved_name_scope
+
     def _compile_comprehension(self, node, name, sub_scope):
-        is_async_function = self.scope.is_coroutine
-        code, qualname = self.sub_scope(sub_scope, name, node, node.lineno)
-        is_async_comprehension = self.symbols.find_scope(node).is_coroutine
+        comp_scope = self.symbols.find_scope(node)
+        is_async_comprehension = comp_scope.is_coroutine
         if is_async_comprehension and not self._check_async_function():
             if (not isinstance(node, ast.GeneratorExp) and
                     not isinstance(self.scope, symtable.AsyncFunctionScope) and
                     not isinstance(self.scope, symtable.ComprehensionScope)):
                 self.error("asynchronous comprehension outside of "
                            "an asynchronous function", node)
+        if comp_scope.comp_inlined:
+            self._compile_inlined_comprehension(node, comp_scope)
+            return
+        code, qualname = self.sub_scope(sub_scope, name, node, node.lineno)
 
         self.update_position(node)
         self._make_function(code, qualname=qualname)
