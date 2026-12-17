@@ -454,6 +454,12 @@ class PlainAttribute(AbstractAttribute):
         self.ever_mutated = False
         self.order = order
 
+    def get_w_name(self):
+        w_name = self._w_name
+        if w_name is None:
+            w_name = self._w_name = self.space.newtext(self.name)
+        return w_name
+
     def _copy_attr(self, obj, new_obj):
         w_value = self._prim_direct_read(obj)
         new_obj._get_mapdict_map().add_attr(new_obj, self.name, self.attrkind, w_value)
@@ -1384,12 +1390,7 @@ class MapDictIteratorKeys(BaseKeyIterator):
         assert isinstance(self.w_dict.get_strategy(), MapDictStrategy)
         attrs = self.attrs
         if len(attrs) > 0:
-            map_attr = attrs.pop()
-            w_attr = map_attr._w_name
-            if w_attr is None:
-                w_attr = self.space.newtext(map_attr.name)
-                map_attr._w_name = w_attr
-            return w_attr
+            return attrs.pop().get_w_name()
         return None
 
 
@@ -1421,10 +1422,7 @@ class MapDictIteratorItems(BaseItemIterator):
         attrs = self.attrs
         if len(attrs) > 0:
             map_attr = attrs.pop()
-            w_attr = map_attr._w_name
-            if w_attr is None:
-                w_attr = self.space.newtext(map_attr.name)
-                map_attr._w_name = w_attr
+            w_attr = map_attr.get_w_name()
             return w_attr, self.w_obj.getdictvalue(self.space, map_attr.name)
         return None, None
 
@@ -1448,12 +1446,7 @@ class MapDictKeyIteratorReversed(BaseKeyIterator):
         assert isinstance(self.w_dict.get_strategy(), MapDictStrategy)
         attrs = self.attrs
         if len(attrs) > 0:
-            map_attr = attrs.pop()
-            w_attr = map_attr._w_name
-            if w_attr is None:
-                w_attr = self.space.newtext(map_attr.name)
-                map_attr._w_name = w_attr
-            return w_attr
+            return attrs.pop().get_w_name()
         return None
 
 # ____________________________________________________________
