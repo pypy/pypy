@@ -6,6 +6,7 @@ Refer to the Unix manual pages for a detailed description of the
 syslog facility.
 """
 
+import operator
 import sys
 if sys.platform == 'win32':
     raise ModuleNotFoundError("No syslog on Windows", name="syslog")
@@ -81,11 +82,11 @@ def setlogmask(mask):
 
 @builtinify
 def LOG_MASK(pri):
-    return (1 << pri)
+    return (1 << operator.index(pri))
 
 @builtinify
 def LOG_UPTO(pri):
-    return (1 << (pri + 1)) - 1
+    return (1 << (operator.index(pri) + 1)) - 1
 
 __all__ = []
 

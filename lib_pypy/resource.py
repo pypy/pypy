@@ -2,7 +2,7 @@
 
 from _resource_cffi import ffi, lib
 from errno import EINVAL, EPERM
-import _structseq, os, sys
+import _structseq, operator, os, sys
 
 try:
     from __pypy__ import builtinify
@@ -70,6 +70,7 @@ def getrusage(who):
 
 @builtinify
 def getrlimit(resource):
+    resource = operator.index(resource)
     if not (0 <= resource < lib.RLIM_NLIMITS):
         return ValueError("invalid resource specified")
 
@@ -80,6 +81,7 @@ def getrlimit(resource):
 
 @builtinify
 def setrlimit(resource, limits):
+    resource = operator.index(resource)
     if not (0 <= resource < lib.RLIM_NLIMITS):
         return ValueError("invalid resource specified")
 
@@ -102,6 +104,7 @@ def setrlimit(resource, limits):
 if sys.platform.startswith("linux") and hasattr(lib, '_prlimit'):
     @builtinify
     def prlimit(pid, resource, limits = None):
+        resource = operator.index(resource)
         if not (0 <= resource < lib.RLIM_NLIMITS):
             return ValueError("invalid resource specified")
 
