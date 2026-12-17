@@ -38,6 +38,12 @@ def enable(fileno, interval, memory=0, native=0, real_time=0):
 def disable():
     _get_vmprof().disable()
 
+def start_span(name):
+    return _get_vmprof().start_span(name)
+
+def stop_span(span_id):
+    _get_vmprof().stop_span(span_id)
+
 def is_enabled():
     vmp = _get_vmprof()
     return vmp.is_enabled

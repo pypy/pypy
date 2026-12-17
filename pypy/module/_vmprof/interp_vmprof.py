@@ -44,6 +44,22 @@ def disable(space):
 def is_enabled(space):
     return space.newbool(rvmprof.is_enabled())
 
+def start_span(space, w_name):
+    """Start a named interval in an active profile and return its ID."""
+    name = space.utf8_w(w_name)
+    try:
+        return space.newint(rvmprof.start_span(name))
+    except rvmprof.VMProfError as e:
+        raise VMProfError(space, e)
+
+@unwrap_spec(span_id=int)
+def stop_span(space, span_id):
+    """Stop an interval by its ID."""
+    try:
+        rvmprof.stop_span(span_id)
+    except rvmprof.VMProfError as e:
+        raise VMProfError(space, e)
+
 def get_profile_path(space):
     path = rvmprof.get_profile_path(space)
     if path is None:

@@ -495,6 +495,38 @@ remove_real_time_thread(PyObject *module, PyObject * args) {
 }
 #endif
 
+static PyObject *
+vmp_start_span(PyObject *module, PyObject *args)
+{
+    const char *name;
+    long span_id;
+
+    if (!PyArg_ParseTuple(args, "s", &name)) {
+        return NULL;
+    }
+    span_id = vmprof_start_span(name, (long)strlen(name));
+    if (span_id < 0) {
+        PyErr_SetString(PyExc_OSError, "could not write span record");
+        return NULL;
+    }
+    return PyLong_FromLong(span_id);
+}
+
+static PyObject *
+vmp_stop_span(PyObject *module, PyObject *args)
+{
+    long span_id;
+
+    if (!PyArg_ParseTuple(args, "l", &span_id)) {
+        return NULL;
+    }
+    if (vmprof_stop_span(span_id) < 0) {
+        PyErr_SetString(PyExc_OSError, "could not write span record");
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
 static PyMethodDef VMProfMethods[] = {
     {"enable",  enable_vmprof, METH_VARARGS, "Enable profiling."},
     {"disable", disable_vmprof, METH_NOARGS, "Disable profiling."},
@@ -508,6 +540,8 @@ static PyMethodDef VMProfMethods[] = {
         "Blocks signals to occur and returns the file descriptor"},
     {"start_sampling", start_sampling, METH_NOARGS,
         "Unblocks vmprof signals. After compeltion vmprof will sample again"},
+    {"start_span", vmp_start_span, METH_VARARGS, "Start a span, return its ID."},
+    {"stop_span", vmp_stop_span, METH_VARARGS, "Stop a span by ID."},
 #ifdef VMP_SUPPORTS_NATIVE_PROFILING
     {"resolve_addr", resolve_addr, METH_VARARGS,
         "Returns the name of the given address"},

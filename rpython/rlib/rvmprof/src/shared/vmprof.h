@@ -19,6 +19,11 @@
 #define MARKER_TIME_N_ZONE '\x06'
 #define MARKER_META '\x07'
 #define MARKER_NATIVE_SYMBOLS '\x08'
+#define MARKER_SPAN '\x09'
+
+/* second byte of a MARKER_SPAN record */
+#define SPAN_START 0
+#define SPAN_STOP 1
 
 #define VERSION_BASE '\x00'
 #define VERSION_THREAD_ID '\x01'
@@ -30,6 +35,7 @@
 /* every MARKER_STACKTRACE record ends with a 64-bit nanosecond timestamp,
    see vmp_sample_time_ns() */
 #define VERSION_SAMPLE_TIME '\x07'
+#define VERSION_SPAN '\x08'
 
 #define PROFILE_MEMORY '\x01'
 #define PROFILE_LINES  '\x02'

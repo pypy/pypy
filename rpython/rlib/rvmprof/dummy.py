@@ -20,6 +20,12 @@ class DummyVMProf(object):
     def disable(self):
         pass
 
+    def start_span(self, name):
+        return 0
+
+    def stop_span(self, span_id):
+        pass
+
     def start_sampling(self):
         pass
 

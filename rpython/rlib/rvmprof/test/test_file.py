@@ -34,6 +34,9 @@ def get_list_of_files(shared):
     # these once the same changes are released upstream
     files.remove(shared.join('vmprof_win.c'))
     files.remove(shared.join('vmprof_win.h'))
+    # Local span record format and writer, pending an upstream release.
+    for name in ('vmprof.h', 'vmprof_common.c', 'vmprof_common.h', '_vmprof.c'):
+        files.remove(shared.join(name))
     return files
 
 def test_same_file():
