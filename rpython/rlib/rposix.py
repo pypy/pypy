@@ -3182,28 +3182,68 @@ if sys.platform.startswith('linux'):
 
 elif not _WIN32:
     # Neither on Windows nor on Linux, so probably a BSD derivative of
-    # some sort. Please note that the implementation below is partial;
-    # the VOIDP is an iovec for sending headers and trailers which
-    # CPython uses for the headers and trailers argument, and it also
-    # has a flags argument. None of these are currently supported.
-    sendfile_eci = ExternalCompilationInfo(includes=["sys/socket.h"])
+    # some sort. This uses the macOS signature.
+    sendfile_eci = ExternalCompilationInfo(
+        includes=["sys/types.h", "sys/socket.h", "sys/uio.h"])
     _OFF_PTR_T = rffi.CArrayPtr(OFF_T)
-    # NB: the VOIDP is an struct sf_hdtr for sending headers and trailers
+    _IOVEC = rffi.CStruct('iovec', ('iov_base', rffi.VOIDP),
+                                   ('iov_len', rffi.SIZE_T))
+    _IOVECP = rffi.CArrayPtr(_IOVEC)
+    _SF_HDTR = rffi.CStruct('sf_hdtr', ('headers', _IOVECP),
+                                       ('hdr_cnt', rffi.INT),
+                                       ('trailers', _IOVECP),
+                                       ('trl_cnt', rffi.INT))
+    _SF_HDTRP = lltype.Ptr(_SF_HDTR)
     c_sendfile = rffi.llexternal('sendfile',
-            [rffi.INT, rffi.INT, OFF_T, _OFF_PTR_T, rffi.VOIDP, rffi.INT],
-            rffi.SSIZE_T, save_err=rffi.RFFI_SAVE_ERRNO,
+            [rffi.INT, rffi.INT, OFF_T, _OFF_PTR_T, _SF_HDTRP, rffi.INT],
+            rffi.INT, save_err=rffi.RFFI_SAVE_ERRNO,
             compilation_info=sendfile_eci)
 
-    def sendfile(out_fd, in_fd, offset, count):
-        with lltype.scoped_alloc(_OFF_PTR_T.TO, 1) as p_len:
-            p_len[0] = rffi.cast(OFF_T, count)
-            res = c_sendfile(in_fd, out_fd, offset, p_len, lltype.nullptr(rffi.VOIDP.TO), 0)
-            sbytes = p_len[0]
-            if res != 0:
-                if get_saved_errno() in (errno.EAGAIN, errno.EBUSY) and sbytes != 0:
-                    return sbytes
-                return handle_posix_error('sendfile', res)
-            return sbytes
+    def _sendfile_iov(strings):
+        n = len(strings)
+        iov = lltype.malloc(_IOVECP.TO, n, flavor='raw')
+        for i in range(n):
+            s = strings[i]
+            iov[i].c_iov_base = rffi.cast(rffi.VOIDP, rffi.str2charp(s))
+            rffi.setintfield(iov[i], 'c_iov_len', len(s))
+        return iov
+
+    def _sendfile_free_iov(iov, n):
+        for i in range(n):
+            rffi.free_charp(rffi.cast(rffi.CCHARP, iov[i].c_iov_base))
+        lltype.free(iov, flavor='raw')
+
+    def sendfile(out_fd, in_fd, offset, count, headers=None, trailers=None,
+                 flags=0):
+        if headers is None:
+            headers = []
+        if trailers is None:
+            trailers = []
+        n_hdr = len(headers)
+        n_trl = len(trailers)
+        # on macOS the length includes the headers
+        for s in headers:
+            count += len(s)
+        hdr = _sendfile_iov(headers)
+        trl = _sendfile_iov(trailers)
+        try:
+            with lltype.scoped_alloc(_SF_HDTR) as sf:
+                with lltype.scoped_alloc(_OFF_PTR_T.TO, 1) as p_len:
+                    sf.c_headers = hdr
+                    rffi.setintfield(sf, 'c_hdr_cnt', n_hdr)
+                    sf.c_trailers = trl
+                    rffi.setintfield(sf, 'c_trl_cnt', n_trl)
+                    p_len[0] = rffi.cast(OFF_T, count)
+                    res = c_sendfile(in_fd, out_fd, offset, p_len, sf, flags)
+                    sbytes = p_len[0]
+        finally:
+            _sendfile_free_iov(hdr, n_hdr)
+            _sendfile_free_iov(trl, n_trl)
+        if widen(res) != 0:
+            if get_saved_errno() in (errno.EAGAIN, errno.EBUSY) and sbytes != 0:
+                return sbytes
+            return handle_posix_error('sendfile', res)
+        return sbytes
 
 # ____________________________________________________________
 # Support for *xattr functions
