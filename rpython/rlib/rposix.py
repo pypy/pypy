@@ -3229,9 +3229,10 @@ elif not _WIN32:
         try:
             with lltype.scoped_alloc(_SF_HDTR) as sf:
                 with lltype.scoped_alloc(_OFF_PTR_T.TO, 1) as p_len:
-                    sf.c_headers = hdr
+                    null = lltype.nullptr(_IOVECP.TO)
+                    sf.c_headers = hdr if n_hdr else null
                     rffi.setintfield(sf, 'c_hdr_cnt', n_hdr)
-                    sf.c_trailers = trl
+                    sf.c_trailers = trl if n_trl else null
                     rffi.setintfield(sf, 'c_trl_cnt', n_trl)
                     p_len[0] = rffi.cast(OFF_T, count)
                     res = c_sendfile(in_fd, out_fd, offset, p_len, sf, flags)
