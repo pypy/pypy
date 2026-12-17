@@ -169,6 +169,7 @@ def memoize_left_rec(method):
 def without_invalid(func):
     def without_invalid_wrapper(self):
         old = self.call_invalid_rules
+        self.call_invalid_rules = False
         try:
             return func(self)
         finally:

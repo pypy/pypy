@@ -131,6 +131,11 @@ stuff = "nothing"
                        "{x, y, z=3, d, e}"]:
             exc = pytest.raises(SyntaxError, self.parse, source).value
             assert exc.msg == msg
+        for source in ["f(2, 4, x=34); 1 $ 2", "dict(x=34); x $ y",
+                       "dict(x=34, (x for x in range 10), 1); x $ y",
+                       "dict(x=34, x=1, y=2); x $ y"]:
+            exc = pytest.raises(SyntaxError, self.parse, source).value
+            assert exc.msg == "invalid syntax"
 
     def test_is(self):
         self.parse("x is y")
