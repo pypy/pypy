@@ -7,6 +7,7 @@ from rpython.flowspace import instr as I
 from rpython.flowspace.bytecode import BytecodeCorruption, LineTable
 from rpython.flowspace.decoder import Decoder
 from rpython.flowspace.operation import op
+from rpython.flowspace.stackanalysis import compute_block_stacks
 
 OPMAP = _host_opcode.opmap
 OPNAMES = dict((num, name) for name, num in OPMAP.items())
@@ -67,6 +68,9 @@ class Py2Decoder(Decoder):
             else:
                 starts.append((addr, line))
         return LineTable(self.code.co_firstlineno, starts)
+
+    def finish(self, instrs):
+        compute_block_stacks(instrs)
 
 
 def decodes(*names):
