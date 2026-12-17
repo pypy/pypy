@@ -31,11 +31,6 @@ the bytecode interpreter:
   Space provides the equivalent of the C structures :c:type:`PyIntObject`,
   :c:type:`PyListObject`, etc.
 
-- various `Object Space proxies`_ wrap another object space (e.g. the standard
-  one) and adds new capabilities, like lazily computed objects (computed only
-  when an operation is performed on them), security-checking objects,
-  distributed objects living on several machines, etc.
-
 The various object spaces documented here can be found in :source:`pypy/objspace`.
 
 Note that most object-space operations take and return
@@ -494,11 +489,3 @@ all other implementations of strings use the same ``typedef`` from
 
 For other examples of multiple implementations of the same Python type,
 see :doc:`interpreter-optimizations`.
-
-
-Object Space proxies
---------------------
-
-We have implemented several *proxy object spaces*, which wrap another object
-space (typically the standard one) and add some capabilities to all objects. To
-find out more, see :doc:`objspace-proxies`.

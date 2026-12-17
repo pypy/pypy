@@ -37,7 +37,6 @@ the PyPy universe.
    discussions
    dev_method
    embedding
-   objspace-proxies
 
 
 Source Code Documentation

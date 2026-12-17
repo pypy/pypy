@@ -80,6 +80,7 @@ class Module(MixedModule):
     subject to change, many are internal. """
     appleveldefs = {
         'remote_exec': 'app_debug.remote_exec',
+        'tproxy': 'app_tproxy.tproxy',
     }
 
     interpleveldefs = {
