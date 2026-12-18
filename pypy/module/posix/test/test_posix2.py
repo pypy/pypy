@@ -1614,6 +1614,27 @@ class AppTestPosix:
             groups = posix.getgrouplist(user, gid)
             assert gid in groups
 
+    if sys.platform == 'darwin':
+        def test_sendfile_headers_trailers(self):
+            import _socket, posix
+            s1, s2 = _socket.socketpair()
+            fd = posix.open(self.path, posix.O_RDONLY)
+            res = posix.sendfile(s1.fileno(), fd, 3, 5, headers=[b'xx', b'y'],
+                                 trailers=(bytearray(b'12'),), flags=0)
+            assert res == 10
+            assert s2.recv(100) == b'xxy' + b'this is a test'[3:8] + b'12'
+            res = posix.sendfile(out_fd=s1.fileno(), in_fd=fd, offset=0,
+                                 count=4, headers=(), trailers=(), flags=0)
+            assert res == 4
+            assert s2.recv(100) == b'this'
+            raises(TypeError, posix.sendfile, s1.fileno(), fd, 0, 4,
+                   headers=None)
+            raises(TypeError, posix.sendfile, s1.fileno(), fd, 0, 4,
+                   trailers=5)
+            posix.close(fd)
+            s2.close()
+            s1.close()
+
     if sys.platform.startswith('linux'):
         def test_sendfile_no_offset(self):
             import _socket, posix
