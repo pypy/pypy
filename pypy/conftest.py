@@ -56,6 +56,7 @@ def pytest_configure(config):
     if mode_D or not mode_A:
         config.addinivalue_line('python_files', APPLEVEL_FN)
     if not mode_A and not mode_D:  # 'own' tests
+        config.pluginmanager.import_plugin('rpython.tool.pytest.assertrewrite')
         from rpython.conftest import LeakFinder
         config.pluginmanager.register(LeakFinder())
     config.addinivalue_line("markers", "flaky: test that sometimes fails")
