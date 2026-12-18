@@ -68,6 +68,7 @@ def names_and_fields(self, _fields_, superclass, anonymous_fields=None):
                              self._ffistruct_.fieldsize(name),
                              value, i, is_bitfield)
 
+    init_names = names
     if anonymous_fields:
         resnames = []
         for i, field in enumerate(all_fields):
@@ -89,6 +90,7 @@ def names_and_fields(self, _fields_, superclass, anonymous_fields=None):
                 resnames.append(name)
         names = resnames
     self._names_ = names
+    self._init_names_ = init_names
     for name, field in fields.items():
         setattr(self, name, field)
 
@@ -181,7 +183,7 @@ def struct_setattr(self, name, value):
         names_and_fields(
             self,
             value, self.__bases__[0],
-            self.__dict__.get('_anonymous_', None))
+            getattr(self, '_anonymous_', None))
         _CDataMeta.__setattr__(self, '_fields_', value)
         return
     _CDataMeta.__setattr__(self, name, value)
@@ -204,15 +206,15 @@ class StructOrUnionMeta(_CDataMeta):
             if not 0 <= typedict['_pack_'] < 2**31:
                 raise ValueError("_pack_ must be a non-negative integer")
         if '_fields_' in typedict:
-            if not hasattr(typedict.get('_anonymous_', []), '__iter__'):
+            if not hasattr(getattr(res, '_anonymous_', []), '__iter__'):
                 raise TypeError("Anonymous field must be iterable")
-            for item in typedict.get('_anonymous_', []):
-                if item not in dict(typedict['_fields_']):
-                    raise AttributeError("Anonymous field not found")
             names_and_fields(
                 res,
                 typedict['_fields_'], cls[0],
-                typedict.get('_anonymous_', None))
+                getattr(res, '_anonymous_', None))
+            for item in getattr(res, '_anonymous_', ()):
+                if item not in res._init_names_:
+                    raise AttributeError("Anonymous field not found")
         return res
 
     def _make_final(self):
@@ -277,7 +279,7 @@ class StructOrUnionMeta(_CDataMeta):
             bo = byteorder[sys.byteorder]
         flds = []
         cum_size = 0
-        for name, obj in self._fields_:
+        for name, obj, *_ in self._fields_:
             offset = self._ffistruct_.fieldoffset(name)
             _append_padding(flds, offset - cum_size)
             flds.append(obj._getformat())
@@ -302,7 +304,7 @@ class StructOrUnion(_CData, metaclass=StructOrUnionMeta):
                                          or cls is union.Union):
             raise TypeError("abstract class")
         if hasattr(cls, '_swappedbytes_'):
-            names_and_fields(cls, cls._fields_, _CData, cls.__dict__.get('_anonymous_', None))
+            names_and_fields(cls, cls._fields_, _CData, getattr(cls, '_anonymous_', None))
         self = super(_CData, cls).__new__(cls)
         if hasattr(cls, '_ffistruct_'):
             self.__dict__['_buffer'] = self._ffistruct_(autofree=True)
@@ -310,9 +312,9 @@ class StructOrUnion(_CData, metaclass=StructOrUnionMeta):
 
     def __init__(self, *args, **kwds):
         type(self)._make_final()
-        if len(args) > len(self._names_):
+        if len(args) > len(self._init_names_):
             raise TypeError("too many initializers")
-        for name, arg in zip(self._names_, args):
+        for name, arg in zip(self._init_names_, args):
             if name in kwds:
                 raise TypeError("duplicate value for argument %r" % (
                     name,))

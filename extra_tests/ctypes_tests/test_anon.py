@@ -53,3 +53,51 @@ def test_anonymous_fields_on_instance():
     assert c.v == 3
     assert c.y == c.a.y == c.a.b.y == -8
     assert not hasattr(c, 'b')
+
+
+def test_anonymous_field_positional_init():
+    # issues #2957: positional initializers map to _fields_, not to the
+    # fields flattened out of the anonymous structure
+    class A(Structure):
+        _fields_ = [("c", c_uint32), ("d", c_uint32)]
+    class B(Structure):
+        _anonymous_ = ("a",)
+        _fields_ = [("first", c_uint8), ("a", A)]
+
+    b = B(2, A(3, 4))
+    assert (b.first, b.c, b.d) == (2, 3, 4)
+    assert (b.a.c, b.a.d) == (3, 4)
+    with pytest.raises(TypeError):
+        B(2, A(3, 4), 5)
+
+
+def test_anonymous_declared_in_base_class():
+    # issue #2958
+    class A(Structure):
+        _fields_ = [("c", c_uint32), ("d", c_uint32)]
+    class Base(Structure):
+        _anonymous_ = ("a",)
+    class B(Base):
+        _fields_ = [("first", c_uint8), ("a", A)]
+
+    b = B(2, A(3, 4))
+    assert (b.first, b.c, b.d) == (2, 3, 4)
+
+
+def test_anonymous_in_base_class_names_missing_field():
+    class Base(Structure):
+        _anonymous_ = ("nothere",)
+    with pytest.raises(AttributeError):
+        class B(Base):
+            _fields_ = [("a", c_int)]
+
+
+def test_anonymous_union_positional_init():
+    class U(Union):
+        _fields_ = [("a", c_int), ("b", c_float)]
+    class S(Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [("u", U), ("z", c_int)]
+
+    s = S(U(3), 4)
+    assert (s.a, s.z) == (3, 4)
