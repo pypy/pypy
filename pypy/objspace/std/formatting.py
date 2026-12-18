@@ -371,6 +371,7 @@ def make_formatter_subclass(do_unicode):
 
         @specialize.arg(2)
         def std_wp(self, r, is_string=False):
+            # r is utf8-encoded unicode
             if do_unicode and is_string:
                 # convert string to unicode using the default encoding
                 r = self.space.utf8_w(self.space.newbytes(r))
