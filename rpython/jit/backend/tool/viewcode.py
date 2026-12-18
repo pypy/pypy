@@ -17,6 +17,7 @@ import re
 import sys
 import subprocess
 from bisect import bisect_left
+from rpython.tool.twothree import long
 
 # ____________________________________________________________
 # Some support code from Psyco.  There is more over there,
@@ -197,6 +198,7 @@ class CodeRange(object):
         return _cmp
     __lt__ = cmpop(operator.lt)
     __le__ = cmpop(operator.le)
+    __hash__ = object.__hash__
     __eq__ = cmpop(operator.eq)
     __ne__ = cmpop(operator.ne)
     __gt__ = cmpop(operator.gt)
