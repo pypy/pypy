@@ -90,6 +90,48 @@ def known_result(mask, true_mask):
     return RESULT_UNKNOWN
 
 
+def _strongest(mask, lt_mask, gt_mask, suffix):
+    # the strongest relation of one family (signed or unsigned) that every
+    # state in mask satisfies, or '' if none does
+    if mask == EQ:
+        return '=='
+    if mask & ~lt_mask == 0:
+        return '<' + suffix
+    if mask & ~gt_mask == 0:
+        return '>' + suffix
+    if mask & ~(lt_mask | EQ) == 0:
+        return '<=' + suffix
+    if mask & ~(gt_mask | EQ) == 0:
+        return '>=' + suffix
+    if mask & EQ == 0:
+        return '!='
+    return ''
+
+def describe(a, b, mask):
+    """A human-readable form of the facts in mask about the pair (a, b),
+    given as strings, for logging: 'i1 < i2, i1 <u i2   [mask 2]'. Only
+    the strongest relation per family is shown, unsigned ones spelled
+    with a 'u' suffix like the rule DSL's '>>u'; the raw mask is kept for
+    the states that the relations cannot express."""
+    if mask == 0:
+        return '%s, %s: contradiction   [mask 0]' % (a, b)
+    signed = _strongest(mask, LT_ULT | LT_UGT, GT_ULT | GT_UGT, '')
+    unsigned = _strongest(mask, LT_ULT | GT_ULT, LT_UGT | GT_UGT, 'u')
+    # a strict order of the other family already implies inequality
+    if signed == '!=' and (unsigned == '<u' or unsigned == '>u'):
+        signed = ''
+    if unsigned == '!=' and (signed == '<' or signed == '>'):
+        unsigned = ''
+    parts = []
+    if signed:
+        parts.append('%s %s %s' % (a, signed, b))
+    if unsigned and unsigned != signed:
+        parts.append('%s %s %s' % (a, unsigned, b))
+    if not parts:
+        parts.append('%s ? %s' % (a, b))
+    return '%s   [mask %d]' % (', '.join(parts), mask)
+
+
 def mask_from_signs(a_may_nonneg, a_may_neg, b_may_nonneg, b_may_neg):
     """The states compatible with sign knowledge about a and b. The
     cross-sign states pin both orders (a negative, b nonnegative means

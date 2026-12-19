@@ -5798,3 +5798,51 @@ class TestComplexIntOpts(BaseTestBasic):
         jump(i0, i1)
         """
         self.optimize_loop(ops, expected)
+
+    def test_ordering_log(self, monkeypatch):
+        # with jit-log-intbounds on, the ordering logs the facts guards
+        # record, facts it combines into stronger ones, and the folds it
+        # decides, together with the operation it folded
+        from rpython.rlib import debug
+        log = debug.DebugLog()
+        monkeypatch.setattr(debug, '_log', log)
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        i5 = uint_ge(i0, i1)
+        guard_false(i5) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+        def flatten(entries):
+            for entry in entries:
+                if entry[0] == 'debug_print':
+                    yield entry[1]
+                else:
+                    # a closed section: (category, [start, stop,] entries)
+                    for line in flatten(entry[-1]):
+                        yield line
+        lines = [line for line in flatten(log) if '# ordering' in line]
+        assert len(lines) == 3
+        assert lines[0].startswith('# ordering recorded: ')
+        assert ' <= ' in lines[0] and '(1/16)' in lines[0]
+        # le and ne combine into lt
+        assert lines[1].startswith('# ordering combined: ')
+        assert ' < ' in lines[1] and '(1/16)' in lines[1]
+        assert lines[2].startswith('# ordering folds ')
+        assert 'uint_ge(' in lines[2]

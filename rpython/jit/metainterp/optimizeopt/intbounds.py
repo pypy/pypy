@@ -54,12 +54,19 @@ class OptIntBounds(Optimization):
 
     def __init__(self):
         self.orderings = orderings.OrderingRing()
+        # the operation currently being optimized, only kept when
+        # jit-log-intbounds is on, so that a fold the ordering decides can
+        # name the operation it folded
+        self._logging_current_op = None
 
     def setup(self):
         self.optimizer.optintbounds = self
 
     def optimize_LABEL(self, op):
         # ordering facts are only used within one trace segment
+        logger = self.optimizer.log_operations_intbounds
+        if logger and self.orderings.occupancy:
+            logger.log_order_cleared(self.orderings.occupancy)
         self.orderings.clear()
         return self.emit(op)
 
@@ -97,6 +104,11 @@ class OptIntBounds(Optimization):
             # of identical boxes never needs the ordering either
             return
         newmask, changed = self.orderings.intersect(box1, box2, mask)
+        logger = self.optimizer.log_operations_intbounds
+        if logger and changed:
+            logger.log_order_recorded(box1, box2, mask, newmask,
+                                      self.orderings.occupancy,
+                                      self.orderings.size)
         if newmask == 0:
             raise InvalidLoop("contradictory order facts about an integer "
                               "pair: unreachable trace")
@@ -171,6 +183,8 @@ class OptIntBounds(Optimization):
         return self.emit_result(OptimizationResult(self, op))
 
     def propagate_forward(self, op):
+        if self.optimizer.log_operations_intbounds:
+            self._logging_current_op = op
         return dispatch_opt(self, op)
 
     def propagate_bounds_backward(self, box):
@@ -867,7 +881,12 @@ class OptIntBounds(Optimization):
 
     def _order_implies(self, box0, bound0, box1, bound1, true_mask):
         mask = self._order_mask(box0, bound0, box1, bound1)
-        return orderings.known_result(mask, true_mask) == orderings.KNOWN_TRUE
+        if orderings.known_result(mask, true_mask) != orderings.KNOWN_TRUE:
+            return False
+        logger = self.optimizer.log_operations_intbounds
+        if logger and self._logging_current_op is not None:
+            logger.log_order_folded(self._logging_current_op, box0, box1, mask)
+        return True
 
     def known_lt(self, box0, bound0, box1, bound1):
         if bound0.known_lt(bound1):
@@ -965,6 +984,31 @@ class IntegerAnalysisLogger(object):
             debug_print("# %s -> %s   %s" % (
                 self.log_operations.repr_of_arg(op), b.__str__(), r))
             self.last_printed_repr_memo[op] = r
+
+    def _describe_order(self, box1, box2, mask):
+        return orderings.describe(self.log_operations.repr_of_arg(box1),
+                                  self.log_operations.repr_of_arg(box2),
+                                  mask)
+
+    def log_order_recorded(self, box1, box2, mask, newmask, occupancy, size):
+        # a guard recorded a fact; "combined" marks that the
+        # ordering merged it with an earlier fact about the same pair into
+        # something stronger than the guard alone said
+        if newmask != mask:
+            what = "combined"
+        else:
+            what = "recorded"
+        debug_print("# ordering %s: %s   (%d/%d)" % (
+            what, self._describe_order(box1, box2, newmask), occupancy, size))
+
+    def log_order_folded(self, op, box0, box1, mask):
+        # the ordering, not the bounds alone, decided a comparison
+        debug_print("# ordering folds %s: %s" % (
+            self.log_operations.repr_of_resop(op),
+            self._describe_order(box0, box1, mask)))
+
+    def log_order_cleared(self, occupancy):
+        debug_print("# ordering cleared: %d facts dropped" % (occupancy,))
 
     def log_inputargs(self, inputargs):
         args = ", ".join([self.log_operations.repr_of_arg(arg) for arg in inputargs])

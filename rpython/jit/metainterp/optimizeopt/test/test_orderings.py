@@ -245,6 +245,8 @@ class TestRingBoundsInteraction(object):
         from rpython.jit.metainterp.optimizeopt import intbounds
 
         class FakeOptimizer(object):
+            log_operations_intbounds = None
+
             def as_operation(self, box, required_opnum=-1):
                 return None  # input arguments are not operations
 
@@ -316,3 +318,18 @@ class TestRingBoundsInteraction(object):
         # the signed strict projection must have been applied
         assert opt.getintbound(i0).upper == MAXINT - 1
         assert opt.getintbound(i1).lower == MININT + 1
+
+
+def test_describe():
+    assert o.describe('a', 'b', o.EQ) == 'a == b   [mask 1]'
+    assert o.describe('a', 'b', o.LT_ULT) == 'a < b, a <u b   [mask 2]'
+    # same-sign lt: signed and unsigned order agree
+    assert o.describe('a', 'b', o.LT_ULT | o.EQ) == (
+        'a <= b, a <=u b   [mask 3]')
+    # a negative, b nonnegative
+    assert o.describe('a', 'b', o.LT_UGT) == 'a < b, a >u b   [mask 4]'
+    # unsigned only
+    assert o.describe('a', 'b', o.LT_ULT | o.GT_ULT) == 'a <u b   [mask 10]'
+    assert o.describe('a', 'b', o.UNKNOWN ^ o.EQ) == 'a != b   [mask 30]'
+    assert o.describe('a', 'b', o.UNKNOWN) == 'a ? b   [mask 31]'
+    assert o.describe('a', 'b', 0) == 'a, b: contradiction   [mask 0]'
