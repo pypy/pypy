@@ -28,18 +28,16 @@ class TestString(BaseTestPyPyC):
             i22 = int_ge(i83, i10)
             guard_false(i22, descr=...)
             i89 = strgetitem(p55, i83)
-            i24 = int_ge(i83, i12)
+            i24 = uint_ge(i83, i12)
             guard_false(i24, descr=...)
-            i93 = int_add(i83, 1)
-            i94 = int_gt(i93, i12)
-            guard_false(i94, descr=...)
+            i90 = strgetitem(p13, i83)
             p96 = newstr(1)
             strsetitem(p96, 0, i89)
             i98 = call_i(ConstClass(first_non_ascii_char), p96, descr=<Calli . r EF=4>)
             guard_no_exception(descr=...)
             i100 = int_lt(i98, 0)
             guard_true(i100, descr=...)
-            i102 = call_i(ConstClass(_ll_4_str_eq_slice_char__rpy_stringPtr_Signed_Signed_Char), p13, i83, 1, i89, descr=<Calli . riii EF=0 OS=27>)
+            i102 = int_eq(i90, i89)
             guard_true(i102, descr=...)
             i104 = int_add(i6, 1)
             --TICK--
@@ -420,3 +418,32 @@ class TestString(BaseTestPyPyC):
         assert "call_may_force_r" not in opnames
         assert "call_r" not in opnames
         assert opnames.count("call_i") == 2 # _strip_none_ascii_unboxed_left/right
+
+    def test_unicode_getitem_bounds_check_removed(self):
+        def main(n):
+            s = u'a' * n
+            total = 0
+            i = 0
+            while i < len(s):
+                total += ord(s[i]) # ID: getitem
+                i += 1
+            return total
+
+        log = self.run(main, [1000])
+        assert log.result == 97 * 1000
+        loop, = log.loops_by_filename(self.filepath)
+        # the ascii fast path in _getitem_result reads the byte directly,
+        # and its unsigned bounds check against _length folds because the
+        # loop condition already compared i < len(s) against the same box.
+        # the ascii check itself is loop-invariant and stays in the preamble
+        assert loop.match("""
+            guard_not_invalidated?
+            i47 = int_lt(i42, i29)
+            guard_true(i47, descr=...)
+            i48 = strgetitem(p33, i42)
+            i49 = int_add_ovf(i40, i48)
+            guard_no_overflow(descr=...)
+            i51 = int_add(i42, 1)
+            --TICK--
+            jump(..., descr=...)
+        """)
