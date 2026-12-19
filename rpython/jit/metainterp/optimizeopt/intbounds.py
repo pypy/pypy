@@ -171,8 +171,58 @@ class OptIntBounds(Optimization):
     def _order_mask(self, box0, bound0, box1, bound1):
         mask = self.orderings.get_mask(box0, box1)
         if mask == orderings.UNKNOWN:
-            return mask
+            # the ordering stores no facts about constants, but a
+            # comparison of a difference with 0 is a comparison of the
+            # difference's operands
+            if bound1.known_eq_const(0):
+                mask = self._sub_mask_vs_zero(box0)
+            elif bound0.known_eq_const(0):
+                mask = orderings.mirror(self._sub_mask_vs_zero(box1))
+            if mask == orderings.UNKNOWN:
+                return mask
         return mask & self._mask_from_bounds(bound0, bound1)
+
+    def _sub_mask_vs_zero(self, box):
+        """The mask of the pair (box, 0) that the ordering implies when
+        box = int_sub(a, b), from the recorded facts about (a, b),
+        sharpened like any query by what the bounds imply about the pair.
+        Without a recorded fact it gives nothing: what the bounds of a
+        and b alone imply about box is already in box's own bound, via
+        sub_bound.
+        - a != b: a - b != 0, even when the subtraction wraps.
+        - a >= b and b >= 0: 0 <= a - b <= a, no overflow.
+        - a <= b and a >= 0: -b <= a - b <= 0, no overflow.
+        - a >=u b and a >= 0: the wrapped difference is the unsigned
+          difference, in [0, a].
+        - a <=u b and b >= 0: likewise, a - b is in [-b, 0].
+        The strict versions follow by intersecting with the first rule."""
+        if self.orderings.occupancy == 0 or box.is_constant():
+            return orderings.UNKNOWN
+        op = self.optimizer.as_operation(box, rop.INT_SUB)
+        if op is None:
+            return orderings.UNKNOWN
+        a = get_box_replacement(op.getarg(0))
+        b = get_box_replacement(op.getarg(1))
+        m = self.orderings.get_mask(a, b)
+        if m == orderings.UNKNOWN:
+            return m
+        ba = self.getintbound(a)
+        bb = self.getintbound(b)
+        m &= self._mask_from_bounds(ba, bb)
+        mask = orderings.UNKNOWN
+        if not m & orderings.EQ:
+            mask &= TM_INT_NE
+        if ((orderings.known_result(m, TM_INT_GE) == orderings.KNOWN_TRUE
+                    and bb.known_nonnegative()) or
+                (orderings.known_result(m, TM_UINT_GE) == orderings.KNOWN_TRUE
+                    and ba.known_nonnegative())):
+            mask &= TM_INT_GE
+        if ((orderings.known_result(m, TM_INT_LE) == orderings.KNOWN_TRUE
+                    and ba.known_nonnegative()) or
+                (orderings.known_result(m, TM_UINT_LE) == orderings.KNOWN_TRUE
+                    and bb.known_nonnegative())):
+            mask &= TM_INT_LE
+        return mask
 
     @objectmodel.specialize.arg(2)
     def _emit_generated(self, op, opnum):

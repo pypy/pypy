@@ -150,6 +150,105 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         pytest.raises(InvalidLoop, self.optimize_loop, ops, ops)
 
+    def test_sub_of_unequal_pair_is_nonzero(self):
+        # i0 != i1 means i0 - i1 != 0, even if the subtraction wraps. No
+        # interval can express != 0, so the comparison with 0 consults
+        # the ordering of the subtraction's operands. The relation is
+        # settled after the subtraction: the lookup happens at query time.
+        ops = """
+        [i0, i1]
+        i2 = int_sub(i0, i1)
+        i3 = int_eq(i0, i1)
+        guard_false(i3) []
+        i4 = uint_ge(0, i2)
+        guard_false(i4) []
+        finish(i2)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_sub(i0, i1)
+        i3 = int_eq(i0, i1)
+        guard_false(i3) []
+        finish(i2)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_sub_of_unequal_pair_nonnegative_is_positive(self):
+        # i0 > i1 gives i2 != 0 (i1 may be negative, so the subtraction
+        # may overflow and i2 >= 0 does not follow). Together with the
+        # guarded i2 >= 0 in i2's bound, i2 > 0.
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_ge(i3, 0)
+        guard_true(i4) []
+        i5 = int_le(i3, 0)
+        guard_false(i5) []
+        finish(i3)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_ge(i3, 0)
+        guard_true(i4) []
+        finish(i3)
+        """
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.parametrize('compare,known', [
+        ('int_le(i1, i0)', 'int_lt(i3, 0)'),    # a >= b, b >= 0: a-b >= 0
+        ('int_lt(i1, i0)', 'int_le(i3, 0)'),    # a > b, b >= 0: a-b > 0
+        ('int_le(i0, i1)', 'int_gt(i3, 0)'),    # a <= b, a >= 0: a-b <= 0
+        ('uint_le(i1, i0)', 'int_lt(i3, 0)'),   # a >=u b, a >= 0: a-b >= 0
+        ('uint_le(i0, i1)', 'int_gt(i3, 0)'),   # a <=u b, b >= 0: a-b <= 0
+    ])
+    def test_sub_of_ordered_nonnegative_pair_sign(self, compare, known):
+        # with both operands nonnegative, the subtraction cannot overflow,
+        # so the operands' order gives the difference's sign
+        ops = """
+        [i0, i1]
+        i10 = int_ge(i0, 0)
+        guard_true(i10) []
+        i11 = int_ge(i1, 0)
+        guard_true(i11) []
+        i2 = %(compare)s
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = %(known)s
+        guard_false(i4) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0, i1]
+        i10 = int_ge(i0, 0)
+        guard_true(i10) []
+        i11 = int_ge(i1, 0)
+        guard_true(i11) []
+        i2 = %(compare)s
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def test_sub_of_ordered_pair_may_overflow(self):
+        # i0 >= i1 alone does not give i0 - i1 >= 0: with i1 negative the
+        # subtraction can overflow
+        ops = """
+        [i0, i1]
+        i2 = int_le(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_lt(i3, 0)
+        guard_false(i4) []
+        finish(i3)
+        """
+        self.optimize_loop(ops, ops)
+
     def test_unsigned_comparison_implied_by_signed(self):
         # the bounds-check pattern: i0 >= 0 and i0 < i1 prove
         # uint_lt(i0, i1). The guarded signed order leaves the states
