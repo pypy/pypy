@@ -419,6 +419,35 @@ class TestString(BaseTestPyPyC):
         assert "call_r" not in opnames
         assert opnames.count("call_i") == 2 # _strip_none_ascii_unboxed_left/right
 
+    def test_unicode_regex_match_at_pos(self):
+        def main(n):
+            import re
+            p = re.compile(u'a')
+            text = u'a' * n
+            pos = 0
+            count = 0
+            while True:
+                m = p.match(text, pos) # ID: match
+                if m is None:
+                    break
+                count += 1
+                pos = m.end()
+            return count
+
+        log = self.run(main, [1000])
+        assert log.result == 1000
+        loop, = log.loops_by_filename(self.filepath)
+        opnames = log.opnames(loop.ops_by_id('match'))
+        # for an ascii string, make_ctx clamps pos and endpos against the
+        # byte length only, without going through the codepoint length and
+        # _index_to_byte: besides the ascii check, only the pos clamp
+        # remains (the default endpos == sys.maxint clamp folds)
+        comparisons = [name for name in opnames
+                       if name in ('int_lt', 'int_le', 'int_gt', 'int_ge',
+                                   'uint_lt', 'uint_le', 'uint_gt', 'uint_ge')]
+        assert len(comparisons) == 1
+        assert opnames.count('int_eq') == 1
+
     def test_unicode_getitem_bounds_check_removed(self):
         def main(n):
             s = u'a' * n
