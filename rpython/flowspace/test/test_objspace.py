@@ -12,6 +12,7 @@ from rpython.conftest import option
 
 import os
 import operator
+from rpython.tool.twothree import unichr, unicode
 
 DISABLED = False
 IS_PYPY = "__pypy__" in sys.builtin_module_names

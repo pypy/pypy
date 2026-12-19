@@ -11,6 +11,7 @@ from __future__ import print_function
 
 import sys
 print(sys.path)
+from rpython.tool.twothree import long
 import types
 import operator
 import py
