@@ -92,6 +92,12 @@ class Writer(object):
         assert rffi.cast(lltype.Signed, short) == item
         return self.append_short(short)
 
+    def append_uint16(self, item):
+        """ append a number that can be up to 0xffff. numbers that don't fit
+        into a (signed) short wrap around. Must be read with next_uint16. """
+        assert 0 <= item <= 0xffff
+        return self.append_short(rffi.cast(rffi.SHORT, item))
+
     def create_numbering(self):
         final = objectmodel.newlist_hint(len(self.current) * 3)
         for item in self.current:
@@ -124,6 +130,9 @@ class Reader(object):
         result, self.cur_pos = numb_next_item(self.code, self.cur_pos)
         self.items_read += 1
         return result
+
+    def next_uint16(self):
+        return self.next_item() & 0xffff
 
     def peek(self):
         result, _ = numb_next_item(self.code, self.cur_pos)

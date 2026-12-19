@@ -249,7 +249,8 @@ class ResumeDataLoopMemo(object):
         for snapshot in snapshot_iter.framestack:
             jitcode_index, pc = snapshot_iter.unpack_jitcode_pc(snapshot)
             numb_state.append_int(jitcode_index)
-            numb_state.append_int(pc)
+            # the bytecode of a jitcode can be up to 0xffff bytes long
+            numb_state.append_uint16(pc)
             self._number_boxes(snapshot_iter, snapshot_iter.iter_array(snapshot), numb_state)
         numb_state.patch_current_size(0)
 
@@ -927,7 +928,7 @@ class AbstractResumeDataReader(object):
 
     def read_jitcode_pos_pc(self):
         jitcode_pos = self.resumecodereader.next_item()
-        pc = self.resumecodereader.next_item()
+        pc = self.resumecodereader.next_uint16()
         return jitcode_pos, pc
 
     def next_int(self):
