@@ -60,3 +60,15 @@ def test_patch(l):
         n = w.create_numbering()
         assert unpack_numbering(n)[1:] == l
         assert unpack_numbering(n)[0] == middle + 1
+
+@given(strategies.lists(strategies.integers(0, 2**16-1)))
+@example([0, 1, 2**15-1, 2**15, 2**15+1, 50000, 2**16-1])
+def test_uint16(l):
+    w = Writer()
+    for num in l:
+        w.append_int(-5)
+        w.append_uint16(num)
+    r = Reader(w.create_numbering())
+    for num in l:
+        assert r.next_item() == -5
+        assert r.next_uint16() == num

@@ -1679,6 +1679,10 @@ class MIFrame(object):
                 metainterp, greenkey, metainterp.history.trace,
                 fake_runtime_boxes, enable_opts, cut_at,
                 patch_jumpop_at_end=False)
+            if target_token is None:
+                # InvalidLoop, eg because a quasi-immutable field was changed
+                # during tracing
+                compile.giveup()
             jd_sd.warmstate.attach_procedure_to_interp(
                 greenkey, target_token.targeting_jitcell_token)
 
