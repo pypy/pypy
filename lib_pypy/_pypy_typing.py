@@ -20,8 +20,37 @@ import sys
 
 __all__ = [
     'TypeVar', 'ParamSpec', 'TypeVarTuple', 'TypeAliasType',
-    'ParamSpecArgs', 'ParamSpecKwargs', 'Generic',
+    'ParamSpecArgs', 'ParamSpecKwargs', 'Generic', 'NoDefault',
 ]
+
+
+class _NoDefaultType:
+    """The type of the NoDefault singleton."""
+    __slots__ = ()
+
+    def __new__(cls):
+        try:
+            return NoDefault
+        except NameError:
+            return object.__new__(cls)
+
+    def __repr__(self):
+        return 'typing.NoDefault'
+
+    def __reduce__(self):
+        return 'NoDefault'
+
+    def __init_subclass__(cls, **kwargs):
+        raise TypeError(
+            "type 'typing._NoDefaultType' is not an acceptable base type")
+
+
+# PEP 696 is a Python 3.13 feature. The 'default' argument of TypeVar,
+# ParamSpec and TypeVarTuple, their __default__ attribute and has_default()
+# method, and this sentinel are backported so that packages requiring 3.13
+# only for them can still be imported. Defaults are stored, not applied:
+# subscripting a generic does not fill in omitted parameters.
+NoDefault = _NoDefaultType()
 
 
 def _caller_module():
@@ -166,6 +195,18 @@ class _BoundVarianceMixin:
         return prefix + self.__name__
 
 
+class _DefaultMixin:
+    """Mixin giving type parameters a PEP 696 default.
+
+    __default__ is deliberately not a readonly attribute: typing_extensions
+    on Python < 3.13 assigns both __default__ and has_default on instances.
+    """
+    __slots__ = ()
+
+    def has_default(self):
+        return self.__default__ is not NoDefault
+
+
 class _LazyEvaluator:
     __slots__ = ('_name',)
 
@@ -181,7 +222,8 @@ class _LazyEvaluator:
         return value
 
 
-class TypeVar(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin):
+class TypeVar(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin,
+              _DefaultMixin):
     """Type variable with support for lazy bound/constraints evaluation.
 
     Usage::
@@ -201,9 +243,11 @@ class TypeVar(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin):
     _getset_attrs = frozenset(('__bound__', '__constraints__'))
 
     def __init__(self, name, *constraints, bound=None, covariant=False,
-                 contravariant=False, infer_variance=False):
+                 contravariant=False, infer_variance=False,
+                 default=NoDefault):
         object.__setattr__(self, '__name__', name)
         super().__init__(bound, covariant, contravariant, infer_variance)
+        object.__setattr__(self, '__default__', default)
         if constraints:
             if len(constraints) == 1:
                 raise TypeError("A single constraint is not allowed")
@@ -233,7 +277,8 @@ class TypeVar(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin):
         raise TypeError("type 'typing.TypeVar' is not an acceptable base type")
 
 
-class ParamSpec(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin):
+class ParamSpec(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin,
+                _DefaultMixin):
     """Parameter specification variable.
 
     The preferred way to construct a parameter specification is via the
@@ -285,9 +330,12 @@ class ParamSpec(_Immutable, _PickleUsingNameMixin, _BoundVarianceMixin):
     ))
     _getset_attrs = frozenset(('args', 'kwargs'))
 
-    def __init__(self, name, *, bound=None, covariant=False, contravariant=False, infer_variance=False):
+    def __init__(self, name, *, bound=None, covariant=False,
+                 contravariant=False, infer_variance=False,
+                 default=NoDefault):
         object.__setattr__(self, '__name__', name)
         super().__init__(bound, covariant, contravariant, infer_variance)
+        object.__setattr__(self, '__default__', default)
 
         object.__setattr__(self, '__module__', _caller_module())
 
@@ -372,7 +420,7 @@ class ParamSpecKwargs(_Immutable):
         raise TypeError("type 'typing.ParamSpecKwargs' is not an acceptable base type")
 
 
-class TypeVarTuple(_Immutable, _PickleUsingNameMixin):
+class TypeVarTuple(_Immutable, _PickleUsingNameMixin, _DefaultMixin):
     """Type variable tuple.
 
     Usage::
@@ -387,8 +435,9 @@ class TypeVarTuple(_Immutable, _PickleUsingNameMixin):
     # instances accept new attributes (Py_TPFLAGS_MANAGED_DICT)
     __slots__ = ('__name__', '__dict__')
 
-    def __init__(self, name):
+    def __init__(self, name, *, default=NoDefault):
         object.__setattr__(self, '__name__', name)
+        object.__setattr__(self, '__default__', default)
         object.__setattr__(self, '__module__', _caller_module())
 
     def __repr__(self):
@@ -623,6 +672,6 @@ class Generic:
 
 # make the __module__ match pickling by their public name.
 for _cls in (TypeVar, ParamSpec, TypeVarTuple, TypeAliasType, Generic,
-             ParamSpecArgs, ParamSpecKwargs):
+             ParamSpecArgs, ParamSpecKwargs, _NoDefaultType):
     type.__setattr__(_cls, '__module__', 'typing')
 del _cls

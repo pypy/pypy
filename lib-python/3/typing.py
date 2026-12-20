@@ -42,6 +42,7 @@ from _typing import (
     ParamSpecKwargs,
     TypeAliasType,
     Generic,
+    NoDefault,  # PyPy: backported from 3.13 (PEP 696)
 )
 
 # Please keep __all__ alphabetized within each category.
@@ -138,6 +139,7 @@ __all__ = [
     'LiteralString',
     'Never',
     'NewType',
+    'NoDefault',  # PyPy: backported from 3.13 (PEP 696)
     'no_type_check',
     'no_type_check_decorator',
     'NoReturn',
