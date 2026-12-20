@@ -320,4 +320,3 @@ class TestIntbound(BaseTestPyPyC):
             guard_no_overflow(descr=...)
             --TICK--
         """ % sys.maxsize.bit_length())
-

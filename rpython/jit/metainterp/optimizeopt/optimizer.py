@@ -276,6 +276,7 @@ class Optimizer(Optimization):
         self.optheap = None
         self.optrewrite = None
         self.optearlyforce = None
+        self.optintbounds = None
         self.optunroll = None
         self._really_emitted_operation = None
 
