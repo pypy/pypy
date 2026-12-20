@@ -53,8 +53,12 @@ class UnionFind(object):
             self.link_to_parent[obj] = obj
             return True, obj, info
 
-        to_root = [obj]
         parent = self.link_to_parent[obj]
+        if self.link_to_parent[parent] is parent:
+            # fast path: nothing to compress
+            return False, parent, self.root_info[parent]
+
+        to_root = [obj]
         while parent is not to_root[-1]:
             to_root.append(parent)
             parent = self.link_to_parent[parent]
