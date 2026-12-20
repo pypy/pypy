@@ -277,14 +277,10 @@ class W_ComplexObject(W_Root):
             return False
         if self.user_overridden_class or w_other.user_overridden_class:
             return self is w_other
-        real1 = space.float_w(space.getattr(self, space.newtext("real")))
-        real2 = space.float_w(space.getattr(w_other, space.newtext("real")))
-        imag1 = space.float_w(space.getattr(self, space.newtext("imag")))
-        imag2 = space.float_w(space.getattr(w_other, space.newtext("imag")))
-        real1 = float2longlong(real1)
-        real2 = float2longlong(real2)
-        imag1 = float2longlong(imag1)
-        imag2 = float2longlong(imag2)
+        real1 = float2longlong(self.realval)
+        real2 = float2longlong(w_other.realval)
+        imag1 = float2longlong(self.imagval)
+        imag2 = float2longlong(w_other.imagval)
         return real1 == real2 and imag1 == imag2
 
     def immutable_unique_id(self, space):
@@ -293,10 +289,9 @@ class W_ComplexObject(W_Root):
         from rpython.rlib.longlong2float import float2longlong
         from pypy.objspace.std.util import IDTAG_COMPLEX as tag
         from pypy.objspace.std.util import IDTAG_SHIFT
-        real = space.float_w(space.getattr(self, space.newtext("real")))
-        imag = space.float_w(space.getattr(self, space.newtext("imag")))
-        real_b = rbigint.fromrarith_int(float2longlong(real))
-        imag_b = rbigint.fromrarith_int(r_ulonglong(float2longlong(imag)))
+        real_b = rbigint.fromrarith_int(float2longlong(self.realval))
+        imag_b = rbigint.fromrarith_int(
+            r_ulonglong(float2longlong(self.imagval)))
         val = real_b.lshift(64).or_(imag_b).lshift(IDTAG_SHIFT).int_or_(tag)
         return space.newlong_from_rbigint(val)
 

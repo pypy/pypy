@@ -8,7 +8,7 @@ set -e
 pmaj=2  # python main version: 2 or 3
 pmin=7  # python minor version
 maj=8
-min=0
+min=1
 rev=1
 #rc=rc2  # comment this line for actual release
 

@@ -12,7 +12,7 @@ from rpython.rlib.rarithmetic import widen, byteswap, r_ulonglong, \
     most_neg_value_of, LONG_BIT
 from rpython.rlib.rawstorage import (alloc_raw_storage,
     raw_storage_getitem_unaligned, raw_storage_setitem_unaligned)
-from rpython.rlib.rstring import StringBuilder, UnicodeBuilder
+from rpython.rlib.rstring import StringBuilder
 from rpython.rlib.rstruct.ieee import (float_pack, float_unpack, unpack_float,
                                        pack_float80, unpack_float80)
 from rpython.rlib.rstruct.nativefmttable import native_is_bigendian
@@ -2277,12 +2277,6 @@ class UnicodeType(FlexibleType):
             value = space.utf8_w(space.unicode_from_object(w_item))
         return boxes.W_UnicodeBox(value)
 
-    def convert_utf8_to_unichar_list(self, utf8):
-        l = []
-        for ch in Utf8StringIterator(utf8):
-            l.append(unichr(ch))
-        return l
-
     def store(self, arr, i, offset, box, native):
         assert isinstance(box, boxes.W_UnicodeBox)
         with arr as storage:
@@ -2290,14 +2284,17 @@ class UnicodeType(FlexibleType):
 
     @jit.unroll_safe
     def _store(self, storage, i, offset, box, width):
-        v = self.convert_utf8_to_unichar_list(box._value)
-        size = min(width // 4, len(v))
-        for k in range(size):
+        max_chars = width // 4
+        k = 0
+        for ch in Utf8StringIterator(box._value):
+            if k >= max_chars:
+                break
             index = i + offset + 4*k
-            data = rffi.cast(Int32.T, ord(v[k]))
+            data = rffi.cast(Int32.T, ch)
             raw_storage_setitem_unaligned(storage, index, data)
+            k += 1
         # zero out the remaining memory
-        for index in range(size * 4 + i + offset, width):
+        for index in range(k * 4 + i + offset, width):
             data = rffi.cast(Int8.T, 0)
             raw_storage_setitem_unaligned(storage, index, data)
 
@@ -2324,9 +2321,8 @@ class UnicodeType(FlexibleType):
             return self.space.text_w(self.space.repr(w_unicode))
         else:
             # Same as W_UnicodeBox.descr_repr() but without quotes and prefix
-            from rpython.rlib.runicode import unicode_encode_unicode_escape
-            return unicode_encode_unicode_escape(item._value,
-                                                 len(item._value), 'strict')
+            from pypy.interpreter.unicodehelper import _utf8_encode_unicode_escape
+            return _utf8_encode_unicode_escape(item._value)
 
     def to_builtin_type(self, space, box):
         assert isinstance(box, boxes.W_UnicodeBox)

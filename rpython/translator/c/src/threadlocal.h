@@ -45,8 +45,15 @@ RPY_EXTERN struct pypy_threadlocal_s *_RPython_ThreadLocals_Head(void);
 
 #include <pthread.h>
 
-RPY_EXTERN __thread struct pypy_threadlocal_s pypy_threadlocal;
+/* initial-exec: avoid a __tls_get_addr call per access from a .so */
+#ifdef __linux__
+#define RPY_TLS __thread __attribute__((tls_model("initial-exec")))
+#else
+#define RPY_TLS __thread
+#endif
 
+RPY_EXTERN RPY_TLS struct pypy_threadlocal_s pypy_threadlocal;
+ 
 #define OP_THREADLOCALREF_ADDR(r)               \
     do {                                        \
         r = (void *)&pypy_threadlocal;          \
@@ -80,7 +87,7 @@ RPY_EXTERN __thread struct pypy_threadlocal_s pypy_threadlocal;
 #ifdef _WIN32
 #  include <WinSock2.h>
 #  include <windows.h>
-#  define _RPy_ThreadLocals_Get()   TlsGetValue(pypy_threadlocal_key)
+/* _RPy_ThreadLocals_Get() is defined below pypy_threadlocal_key */
 #  define _RPy_ThreadLocals_Set(x)  TlsSetValue(pypy_threadlocal_key, x)
 typedef DWORD pthread_key_t;
 #else
@@ -116,6 +123,19 @@ typedef DWORD pthread_key_t;
 
 
 RPY_EXTERN pthread_key_t pypy_threadlocal_key;
+
+#if !defined(USE___THREAD) && defined(_WIN32)
+/* TlsGetValue() resets the Windows last error to ERROR_SUCCESS. Preserve it, like
+   CPython's PyThread_tss_get(): reading a thread-local (e.g. re-acquiring the GIL in
+   Py_END_ALLOW_THREADS) must not hide the caller's previous GetLastError(). */
+static INLINE void *_RPy_ThreadLocals_Get(void)
+{
+    DWORD error = GetLastError();
+    void *result = TlsGetValue(pypy_threadlocal_key);
+    SetLastError(error);
+    return result;
+}
+#endif
 
 
 #define OP_THREADLOCALREF_LOAD(RESTYPE, offset, r)              \

@@ -1229,7 +1229,10 @@ def record_known_result(result, func, *args):
     from rpython.rtyper.lltypesystem.lloperation import llop
     if not we_are_translated():
         # consistency check
-        assert func(*args) == result
+        actual = func(*args)
+        assert actual == result, (
+            "record_known_result: %s%r returned %r, expected %r, recomputed %r"
+            % (func.__name__, args, actual, result, func(*args)))
         assert func._elidable_function_
         return
     if not we_are_jitted():

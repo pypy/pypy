@@ -947,3 +947,13 @@ class AppTestBytesObject:
         assert 'a' is not ''
         assert '' is not 'a'
         assert '' is ''
+
+    def test_id_preserved(self):
+        a = "abc!"
+        assert a * 1 is a
+
+        class Sub(str):
+            pass
+
+        a = Sub("abc!")
+        assert a * 1 is not a

@@ -94,9 +94,9 @@ if rwin32.WIN32:
                                      startingpos, endingpos):
         assert endingpos >= 0
         if errors == 'replace':
-            return u'\ufffd', endingpos
+            return '\xef\xbf\xbd', endingpos
         if errors == 'ignore':
-            return u'', endingpos
+            return '', endingpos
         raise UnicodeDecodeError(encoding, s, startingpos, endingpos, msg)
 
     def str_decode_mbcs(s, size, errors, final=False, errorhandler=None,

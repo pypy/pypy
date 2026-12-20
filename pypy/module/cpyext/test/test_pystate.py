@@ -26,6 +26,55 @@ class AppTestThreads(AppTestCpythonExtensionBase):
         # Should compile at least
         module.test()
 
+    def test_allow_threads_preserves_lasterror(self):
+        # pypy/pypy#5862: like CPython, Py_END_ALLOW_THREADS and calls
+        # into the interpreter must not reset the Windows last error
+        import sys
+        if sys.platform != 'win32':
+            skip("Windows-only")
+        if not self.runappdirect:
+            skip("ll2ctypes may change the Windows last error")
+        module = self.import_extension('foo', [
+            ("gil_released", "METH_NOARGS",
+             """
+                DWORD err;
+                Py_BEGIN_ALLOW_THREADS
+                SetLastError(ERROR_PATH_NOT_FOUND);
+                Py_END_ALLOW_THREADS
+                err = GetLastError();
+                return PyLong_FromUnsignedLong(err);
+             """),
+            ("across_callback", "METH_O",
+             """
+                PyObject *res;
+                DWORD err;
+                SetLastError(ERROR_ACCESS_DENIED);
+                res = PyObject_CallObject(args, NULL);
+                err = GetLastError();
+                if (res == NULL)
+                    return NULL;
+                Py_DECREF(res);
+                return PyLong_FromUnsignedLong(err);
+             """),
+            ("set_last_error", "METH_O",
+             """
+                DWORD value = (DWORD)PyLong_AsUnsignedLong(args);
+                if (PyErr_Occurred())
+                    return NULL;
+                Py_INCREF(Py_None);
+                SetLastError(value);
+                return Py_None;
+             """),
+            ("get_last_error", "METH_NOARGS",
+             """
+                return PyLong_FromUnsignedLong(GetLastError());
+             """),
+            ], prologue="#include <windows.h>")
+        assert module.gil_released() == 3  # ERROR_PATH_NOT_FOUND
+        assert module.across_callback(lambda: None) == 5  # ERROR_ACCESS_DENIED
+        module.set_last_error(5)
+        assert module.get_last_error() == 5
+
     def test_gilstate(self):
         module = self.import_extension('foo', [
             ("double_ensure", "METH_O",

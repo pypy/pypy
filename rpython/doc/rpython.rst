@@ -74,18 +74,28 @@ We are using
 
 **strings**
 
-  a lot of, but not all string methods are supported and those that are
-  supported, not necessarily accept all arguments.  Indexes can be
-  negative.  In case they are not, then you get slightly more efficient
-  code if the translator can prove that they are non-negative.  When
-  slicing a string it is necessary to prove that the slice start and
-  stop indexes are non-negative. There is no implicit str-to-unicode cast
-  anywhere. Simple string formatting using the ``%`` operator works, as long
-  as the format string is known at translation time; the only supported
-  formatting specifiers are ``%s``, ``%d``, ``%x``, ``%o``, ``%f``, plus
-  ``%r`` but only for user-defined instances. Modifiers such as conversion
-  flags, precision, length etc. are not supported. Moreover, it is forbidden
-  to mix unicode and strings when formatting.
+  byte strings (Python 2.7 ``str``).  A lot of, but not all string methods are
+  supported and those that are supported do not necessarily accept all
+  arguments.  Indexes can be negative.  In case they are not, then you get
+  slightly more efficient code if the translator can prove that they are
+  non-negative.  When slicing a string it is necessary to prove that the slice
+  start and stop indexes are non-negative.  Simple string formatting using the
+  ``%`` operator works, as long as the format string is known at translation
+  time; the only supported formatting specifiers are ``%s``, ``%d``, ``%x``,
+  ``%o``, ``%f``, plus ``%r`` but only for user-defined instances.  Modifiers
+  such as conversion flags, precision, length etc. are not supported.
+
+**unicode**
+
+  RPython-level ``unicode`` strings (together with ``unicode()``,
+  ``str.decode()``, and ``unicode.encode()``) are legacy and discouraged in
+  RPython code.  There is no implicit ``str``-to-``unicode`` cast anywhere,
+  it is forbidden to mix ``unicode`` and ``str`` when formatting, and
+  ``unicode()``, ``str.decode()``, or ``unicode.encode()`` can raise
+  RPython-level ``UnicodeDecodeError`` or ``UnicodeEncodeError``.  New RPython
+  code and interpreters should represent Unicode text as UTF-8 encoded byte
+  strings (``str``) using the :ref:`rutf8` module.  See ``W_UnicodeObject``
+  in :source:`pypy/objspace/std/unicodeobject.py` for an example.
 
 **tuples**
 

@@ -81,6 +81,7 @@ To sum up, there are various possible patterns of interaction:
    also call RPyGilAcquire/RPyGilRelease; see test_standalone.TestShared.
 */
 
+#include <errno.h>
 #include "src/threadlocal.h"
 
 Signed rpy_fastgil = 0;
@@ -116,7 +117,16 @@ void RPyGilAcquireSlowPath(void)
     /* Acquires the GIL.  This is the slow path after which we failed
        the compare-and-swap (after point (5)).  Another thread is busy
        with the GIL.
+
+       Like CPython, preserve errno and the Windows last error: C
+       extensions read them after Py_END_ALLOW_THREADS, but waiting
+       below can change them (e.g. SetWaitableTimerEx() resets the last
+       error when it succeeds).  The fast path doesn't touch them.
      */
+    int saved_errno = errno;
+#ifdef _WIN32
+    DWORD saved_lasterror = GetLastError();
+#endif
     if (1) {      /* preserve commit history */
         int n;
         Signed old_waiting_threads;
@@ -230,6 +240,10 @@ void RPyGilAcquireSlowPath(void)
         mutex1_unlock(&mutex_gil_stealer);
     }
     assert(RPY_FASTGIL_LOCKED(rpy_fastgil));
+#ifdef _WIN32
+    SetLastError(saved_lasterror);
+#endif
+    errno = saved_errno;
 }
 
 Signed RPyGilYieldThread(void)

@@ -2,9 +2,7 @@ from rpython.rlib import rutf8
 from rpython.rlib.objectmodel import specialize
 from rpython.rlib.rstring import StringBuilder
 from rpython.rlib.rarithmetic import r_uint, r_ulonglong, intmask
-from rpython.rtyper.annlowlevel import llunicode
 from rpython.rtyper.lltypesystem import lltype, rffi
-from rpython.rtyper.lltypesystem.rstr import copy_unicode_to_raw
 
 
 class OutOfRange(Exception):

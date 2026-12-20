@@ -791,6 +791,22 @@ if sys.platform == "darwin":
         assert recvd  == sent
 
 
+   def test_sendfile_headers_trailers():
+        from rpython.rlib.rsocket import socketpair
+        s1, s2 = socketpair()
+        filename = str(udir.join('test_sendfile_headers_trailers'))
+        fd = os.open(filename, os.O_RDWR|os.O_CREAT, 0o777)
+        os.write(fd, 'abcdefghij')
+        res = rposix.sendfile(s1.fd, fd, 3, 5, headers=['xx', 'y'],
+                              trailers=['123', '45'], flags=0)
+        assert res == 13
+        data = os.read(s2.fd, 100)
+        assert data == 'xxydefgh12345'
+        os.close(fd)
+        s2.close()
+        s1.close()
+
+
 @rposix_requires('pread')
 def test_pread():
     fname = str(udir.join('os_test.txt'))

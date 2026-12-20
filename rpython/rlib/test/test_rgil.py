@@ -162,6 +162,69 @@ class BaseTestGIL(StandaloneTests):
         data = cbuilder.cmdexec('')
         assert data == "OK\n"
 
+    def test_acquire_preserves_errno_and_lasterror(self):
+        # C extensions read errno and GetLastError() after
+        # Py_END_ALLOW_THREADS, so reacquiring the GIL must not change
+        # them, even when another thread holds it and we have to wait.
+        import sys
+        from rpython.rlib import rposix, rthread
+        from rpython.rtyper.lltypesystem import lltype, rffi
+        # Computed outside the RPython functions: the flow space does not
+        # constant-fold 'sys.platform' when 'sys' is a closure variable
+        IS_WINDOWS = sys.platform == 'win32'
+        if IS_WINDOWS:
+            from rpython.rlib import rwin32
+
+        N_THREADS = 4
+        N_ITERATIONS = 20000
+
+        class Glob:
+            def __init__(self):
+                self.my_locks = []
+                self.n_threads = 0
+                self.lost_errno = 0
+                self.lost_lasterror = 0
+        glob = Glob()
+
+        def do_work():
+            thread_index = glob.n_threads
+            glob.n_threads += 1
+            for i in range(N_ITERATIONS):
+                value = thread_index * N_ITERATIONS + i + 1    # never 0
+                rgil.release()
+                rposix._set_errno(rffi.cast(rffi.INT, value))
+                if IS_WINDOWS:
+                    rwin32._SetLastError(rffi.cast(rwin32.DWORD, value))
+                rgil.acquire()
+                if rffi.cast(lltype.Signed, rposix._get_errno()) != value:
+                    glob.lost_errno += 1
+                if IS_WINDOWS:
+                    if rffi.cast(lltype.Signed, rwin32._GetLastError()) != value:
+                        glob.lost_lasterror += 1
+            glob.my_locks[thread_index].release()
+
+        def main(argv):
+            for j in range(N_THREADS):
+                lock = rthread.allocate_lock()
+                lock.acquire(True)
+                glob.my_locks.append(lock)
+
+            for j in range(N_THREADS):
+                rthread.start_new_thread(do_work, ())
+
+            for j in range(N_THREADS):
+                glob.my_locks[j].acquire(True)
+
+            print("lost errno: %d, lost lasterror: %d" % (
+                glob.lost_errno, glob.lost_lasterror))
+            return 0
+
+        self.config = get_combined_translation_config(
+            overrides={"translation.thread": True})
+        t, cbuilder = self.compile(main)
+        data = cbuilder.cmdexec('')
+        assert data == "lost errno: 0, lost lasterror: 0\n"
+
 
 class TestGILShadowStack(BaseTestGIL):
     gc = 'minimark'

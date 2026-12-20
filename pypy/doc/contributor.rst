@@ -33,8 +33,8 @@ Contributors
   Aurelien Campeas
   Edd Barrett
   Niklaus Haldimann
-  Seo Sanghyeon
   Yusuke Izawa
+  Seo Sanghyeon
   Laura Creighton
   Leonardo Santagada
   Alexander Schremmer
@@ -42,12 +42,12 @@ Contributors
   Stefano Rivera
   Raffael Tfirst
   Lawrence Oluyede
+  Ronny Pfannschmidt
   Gregor Wegberg
   Jakub Gustak
   Romain Guillebert
   Batuhan Taskaya
   Guido Wesdorp
-  Ronny Pfannschmidt
   Nico Rittinghaus
   Alexander Hesse
   Justin Peel
@@ -57,8 +57,8 @@ Contributors
   stian
   Alex Martelli
   Adrien Di Mascio
-  Anders Hammarquist
   Oskar Haarklou Veileborg
+  Anders Hammarquist
   Ondrej Baranovič
   Logan Chien
   Mark Young
@@ -74,15 +74,17 @@ Contributors
   Tomek Meka
   Andrew Lawrence
   Patrick Maupin
-  Bob Ippolito
   David Malcolm
+  Bob Ippolito
   Bruno Gola
   Devin Jeanpierre
+  Stan Ulbrych
   Yannick Jadoul
   Daniel Roberts
   Marius Gedminas
   Squeaky
   Camillo Bruni
+  Maxwell Bernstein
   Nicolas Truessel
   Simon Burton
   Bartosz Skowron
@@ -98,7 +100,6 @@ Contributors
   Greg Price
   Jeremy Thurgood
   Mark Pearse
-  Stan Ulbrych
   Julian Berman
   Ivan Sichmann Freitas
   Adrian Kuhn
@@ -114,6 +115,7 @@ Contributors
   quejebo
   Dario Bertini
   tav
+  Jeongseop Lim
   Paweł Piotr Przeradowski
   Mike Blume
   Oscar Nierstrasz
@@ -126,9 +128,9 @@ Contributors
   Christoph Jung
   Dodan Mihai
   Rami Chowdhury
+  Jeong YunWon
   Colin Valliant
   Eugene Oden
-  Maxwell Bernstein
   marky1991
   Vasily Kuznetsov
   Boris Feigin
@@ -138,6 +140,7 @@ Contributors
   Joannah Nanjekye
   Tim Felgentreff
   Guenter Jantzen
+  Pierre-Yves Le Borgne
   Georg Brandl
   Andrew Chambers
   Preston Timmons
@@ -148,7 +151,6 @@ Contributors
   Samuel Ytterbrink
   Yusuke Tsutsumi
   Dusty Phillips
-  Jeong YunWon
   Jasper Schulz
   Jason Chu
   Michael Twomey
@@ -168,6 +170,7 @@ Contributors
   Beatrice During
   Jared Grubb
   Olivier Dormond
+  Hyunbin Kim
   Nils Müller
   Sergey Matyunin
   Brian Dorsey
@@ -180,13 +183,15 @@ Contributors
   Jason Creighton
   Stuart Williams
   Gintautas Miliauskas
+  Daniel Diniz
   Matt Jackson
   Berkin Ilbeyi
   Stanislaw Halik
   Michael Cheng
   Lucian Branescu Mihaila
   Justas Sadzevicius
-  devdanzin
+  Philipp Lachowski
+  Justin Turner Arthur
   Oliver Margetts
   Ricky Zhou
   Mihnea Saracin
@@ -194,6 +199,7 @@ Contributors
   Elmo Mäntynen
   Anders Qvist
   Jonathan David Riehl
+  Mathieu Dupuy
   Rodrigo Tobar
   Felix C. Stegerman
   cptpcrd
@@ -206,6 +212,7 @@ Contributors
   Christopher Pope
   Mike Pavone
   Alan McIntyre
+  Avasam
   Thomas Grainger
   Caleb Burns
   Sebastian Berg
@@ -222,7 +229,7 @@ Contributors
   Andreas Stührk
   Gasper Zejn
   Jens-Uwe Mager
-  Jeongseop Lim
+  gianw-k
   Charalampos Stratakis
   Petr Vaněk
   Wenzel Jakob
@@ -242,7 +249,6 @@ Contributors
   Gabriel
   Aaron Iles
   Jacek Generowicz
-  Philipp Lachowski
   Dennis Sweeney
   Pierre Augier
   Ilya Egorov
@@ -270,7 +276,6 @@ Contributors
   Jacob Oscarson
   Ignas Mikalajunas
   Lutz Paelike
-  Hyunbin Kim
   Victorien
   Julian Waters
   Sam James
@@ -323,6 +328,8 @@ Contributors
   Yusei Tahara
   Joshua Gilbert
   Andrew Thompson
+  Sivakorn Lerttripinyo
+  Ferdinando Ametrano
   Stanley C
   Alex Willmer
   Ariel Volovik
@@ -353,6 +360,7 @@ Contributors
   Zsolt Cserna
   DeVerne Jones
   whitequark
+  Alex Kashirin
   Joannah Nanjekye nanjekyejoannah@gmail.com
   Paul Graydon
   Hervé Beraud

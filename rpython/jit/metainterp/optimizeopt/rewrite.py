@@ -90,6 +90,19 @@ class OptRewrite(Optimization):
             if self.try_boolinvers(op, top):
                 return True
 
+        candidates = op.stronger_comparisons
+        optpure = self.optimizer.optpure
+        if candidates is not None and optpure is not None:
+            arg0 = get_box_replacement(arg0)
+            arg1 = get_box_replacement(arg1)
+            for opcode, swap, either_order, required, result in candidates:
+                a, b = arg0, arg1
+                if swap:
+                    a, b = b, a
+                if optpure.has_known_comparison(opcode, a, b, required,
+                                                either_order):
+                    self.make_constant_int(op, result)
+                    return True
         return False
 
     def _optimize_CALL_INT_UDIV(self, op):
@@ -723,6 +736,8 @@ class OptRewrite(Optimization):
     def _optimize_CALL_INT_PY_DIV(self, op):
         from rpython.jit.metainterp.optimizeopt.intutils import MININT
         def _replace_with_shift(self, op, arg1, shiftvar):
+            # Python floor division gives x // (2**shift) == x >> shift,
+            # even when x is negative.
             op = self.replace_op_with(op, rop.INT_RSHIFT,
                         args=[arg1, shiftvar],
                         descr=DONT_CHANGE)  # <- xxx rename? means "kill"
@@ -742,8 +757,7 @@ class OptRewrite(Optimization):
             if (shiftop and
                     shiftop.getarg(0).is_constant() and
                     shiftop.getarg(0).getint() == 1):
-                # x // (1 << y) == 1 >> y
-                # but only if 0 <= y < LONG_BIT - 1
+                # 1 << y must be a positive power of two in a signed word.
                 shiftvar = get_box_replacement(shiftop.getarg(1))
                 shiftbound = self.getintbound(shiftvar)
                 if shiftbound.known_nonnegative() and shiftbound.known_lt_const(LONG_BIT - 1):
@@ -785,8 +799,10 @@ class OptRewrite(Optimization):
             self.make_constant_int(op, 0)
             self.last_emitted_operation = REMOVED
             return True
-        # This is Python's integer division: 'x // (2**shift)' can always
-        # be replaced with 'x >> shift', even for negative values of x
+        if b1.mod_is_dividend(b2):
+            self.make_equal_to(op, arg1)
+            self.last_emitted_operation = REMOVED
+            return True
         if not b2.is_constant():
             return False
         val = b2.get_constant_int()

@@ -195,7 +195,7 @@ class AppTestUfuncs(BaseNumpyAppTest):
                           )
         ai = arange(12*3*3, dtype='int32').reshape(12,3,3)
         exc = raises(ValueError, ufunc, ai[:,:,0])
-        assert "perand 0 has a mismatch in its core dimension 1" in exc.value.message
+        assert "perand 0 has a mismatch in its core dimension 1" in str(exc.value)
         ai3 = ufunc(ai[0,:,:])
         ai2 = ufunc(ai)
         assert (ai2 == ai * 2).all()

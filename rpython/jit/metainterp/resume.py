@@ -249,7 +249,8 @@ class ResumeDataLoopMemo(object):
         for snapshot in snapshot_iter.framestack:
             jitcode_index, pc = snapshot_iter.unpack_jitcode_pc(snapshot)
             numb_state.append_int(jitcode_index)
-            numb_state.append_int(pc)
+            # the bytecode of a jitcode can be up to 0xffff bytes long
+            numb_state.append_uint16(pc)
             self._number_boxes(snapshot_iter, snapshot_iter.iter_array(snapshot), numb_state)
         numb_state.patch_current_size(0)
 
@@ -927,7 +928,7 @@ class AbstractResumeDataReader(object):
 
     def read_jitcode_pos_pc(self):
         jitcode_pos = self.resumecodereader.next_item()
-        pc = self.resumecodereader.next_item()
+        pc = self.resumecodereader.next_uint16()
         return jitcode_pos, pc
 
     def next_int(self):
@@ -1314,6 +1315,15 @@ def blackhole_from_resumedata(blackholeinterpbuilder, jitcodes,
                               deadframe, all_virtuals=None):
     # The initialization is stack-critical code: it must not be interrupted by
     # StackOverflow, otherwise the jit_virtual_refs are left in a dangling state.
+    # This includes building the chain of blackhole interpreters: reading a
+    # section can allocate virtuals, and so hit a stack check, after the
+    # frames below have already pushed their rvmprof entries.  Nobody would
+    # pop those, and the inlined frames, which exist only as resume data,
+    # would never be finished (issue #5761).
+    # MetaInterp.initialize_state_from_guard_failure() does the same.  The
+    # next stack check, in code run by the blackhole interpreters, raises
+    # the StackOverflow, which then unwinds frame by frame through
+    # handle_exception_in_frame(), popping the entries.
     metainterp_sd = blackholeinterpbuilder.metainterp_sd
     rstack._stack_criticalcode_start()
     try:
@@ -1323,23 +1333,23 @@ def blackhole_from_resumedata(blackholeinterpbuilder, jitcodes,
         ginfo = jitdriver_sd.greenfield_info
         vrefinfo = metainterp_sd.virtualref_info
         resumereader.consume_vref_and_vable(vrefinfo, vinfo, ginfo)
+        #
+        # First get a chain of blackhole interpreters whose length is given
+        # by the positions in the numbering.  The first one we get must be
+        # the bottom one, i.e. the last one in the chain, in order to make
+        # the comment in BlackholeInterpreter.setposition() valid.
+        curbh = None
+        while not resumereader.done_reading():
+            nextbh = blackholeinterpbuilder.acquire_interp()
+            nextbh.nextblackholeinterp = curbh
+            curbh = nextbh
+            jitcode_pos, pc = resumereader.read_jitcode_pos_pc()
+            jitcode = jitcodes[jitcode_pos]
+            curbh.setposition(jitcode, pc)
+            resumereader.consume_one_section(curbh)
+            curbh.handle_rvmprof_enter()
     finally:
         rstack._stack_criticalcode_stop()
-    #
-    # First get a chain of blackhole interpreters whose length is given
-    # by the positions in the numbering.  The first one we get must be
-    # the bottom one, i.e. the last one in the chain, in order to make
-    # the comment in BlackholeInterpreter.setposition() valid.
-    curbh = None
-    while not resumereader.done_reading():
-        nextbh = blackholeinterpbuilder.acquire_interp()
-        nextbh.nextblackholeinterp = curbh
-        curbh = nextbh
-        jitcode_pos, pc = resumereader.read_jitcode_pos_pc()
-        jitcode = jitcodes[jitcode_pos]
-        curbh.setposition(jitcode, pc)
-        resumereader.consume_one_section(curbh)
-        curbh.handle_rvmprof_enter()
     return curbh
 
 def force_from_resumedata(metainterp_sd, storage, deadframe, vinfo, ginfo):

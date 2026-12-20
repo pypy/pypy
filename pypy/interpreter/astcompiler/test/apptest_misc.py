@@ -15,4 +15,4 @@ def wrong1():
            assert err.lineno is not None
            assert err.filename is not None
            assert err.offset is not None
-           assert err.message is not None
+           assert err.msg is not None

@@ -80,7 +80,10 @@ def make_test(loop=100, prebuilt=None):
         if d.get(k1) is not None: return 41
         if d.get(k3) is not v3: return 42
         if d.get(ky) is not vy: return 43
-        if d.length() != 2: return 44
+        length = d.length()
+        # same as k2 above: k3 and ky must outlive the length() call
+        keepalive_until_here(k3, ky)
+        if length != 2: return 44
         return 0
     return f
 

@@ -12,6 +12,19 @@ MAX_STRING_LENGTH = 500
 global_buf = lltype.malloc(rffi.CCHARP.TO, MAX_STRING_LENGTH, flavor='raw',
                            immortal=True, zero=True)
 
+def _const(s):
+    return rffi.str2charp(s, track_allocation=False)
+
+# literals are written from prebuilt C strings: copying them through
+# _dump() makes gcc emit bogus -Warray-bounds warnings once it is inlined
+S_FILE_UNKNOWN = _const("  File ???")
+S_FILE = _const('  File "')
+S_LINE = _const('", line ')
+S_IN = _const(" in ")
+S_JITTED = _const(" [jitted]")
+S_JIT_INLINED = _const(" [jit inlined]")
+S_NEWLINE = _const("\n")
+
 def _dump(fd, s):
     assert isinstance(s, str)
     l = len(s)
@@ -31,19 +44,19 @@ def _dump_nonneg_int(fd, i):
 
 def dump_code(pycode, loc, fd):
     if pycode is None:
-        _dump(fd, "  File ???")
+        pypy_faulthandler_write(fd, S_FILE_UNKNOWN)
     else:
-        _dump(fd, '  File "')
+        pypy_faulthandler_write(fd, S_FILE)
         _dump(fd, pycode.co_filename)
-        _dump(fd, '", line ')
+        pypy_faulthandler_write(fd, S_LINE)
         _dump_nonneg_int(fd, pycode.co_firstlineno)
-        _dump(fd, " in ")
+        pypy_faulthandler_write(fd, S_IN)
         _dump(fd, pycode.co_name)
     if loc == traceback.LOC_JITTED:
-        _dump(fd, " [jitted]")
+        pypy_faulthandler_write(fd, S_JITTED)
     elif loc == traceback.LOC_JITTED_INLINED:
-        _dump(fd, " [jit inlined]")
-    _dump(fd, "\n")
+        pypy_faulthandler_write(fd, S_JIT_INLINED)
+    pypy_faulthandler_write(fd, S_NEWLINE)
 
 
 @rgc.no_collect

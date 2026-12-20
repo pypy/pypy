@@ -12,7 +12,7 @@ from rpython.tool.udir import udir
 from rpython.translator.c import gc
 from rpython.translator.c.database import LowLevelDatabase
 from rpython.translator.c.extfunc import pre_include_code_lines
-from rpython.translator.c.support import log
+from rpython.translator.c.support import log, c_char_array_constant
 from rpython.translator.gensupp import uniquemodulename, NameManager
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 
@@ -677,7 +677,6 @@ class SourceGenerator:
         print('/***  Implementations                                    ***/', file=f)
         print(file=f)
 
-        print('#define PYPY_FILE_NAME "%s"' % os.path.basename(f.name), file=f)
         print('#include "src/g_include.h"', file=f)
         if self.database.reverse_debugger:
             print('#include "revdb_def.h"', file=f)
@@ -712,19 +711,48 @@ class SourceGenerator:
                     print('/***  Implementations                                    ***/', file=fc)
                     print(file=fc)
                     print('#include "singleheader.h"', file=fc)
-                    print('#define PYPY_FILE_NAME "%s"' % name, file=fc)
                     print('#include "src/g_include.h"', file=fc)
                     if self.database.reverse_debugger:
                         print('#include "revdb_def.h"', file=fc)
                     print(file=fc)
                 print(MARKER, file=fc)
+                # nodeiter generates the code of each function lazily
+                self.database.debug_traceback_cfilename = (
+                    os.path.basename(fc.name))
                 for node, impl in nodeiter:
                     print('\n'.join(impl), file=fc)
                     print(MARKER, file=fc)
+                self.database.debug_traceback_cfilename = None
                 print('/***********************************************************/', file=fc)
+        with self.write_on_maybe_separate_source(
+                f, 'debug_traceback_names.c') as fc:
+            if fc is not f:
+                print('#include "singleheader.h"', file=fc)
+                print('#include "src/g_include.h"', file=fc)
+            gen_debug_traceback_names(fc, self.database)
         print(file=f)
         if self.database.all_field_names is not None:
             gen_fieldstats(f, self)
+
+
+def gen_debug_traceback_names(f, database):
+    offsets = {'': 0}
+    strings = ['\x00']
+    size = 1
+    names = []
+    for cfilename, funcname in database.debug_traceback_names:
+        for s in (cfilename, funcname):
+            if s not in offsets:
+                offsets[s] = size
+                strings.append(s + '\x00')
+                size += len(s) + 1
+            names.append('%d,' % offsets[s])
+    print('const int pypy_debug_traceback_names[] = {', file=f)
+    for i in range(0, len(names), 16):
+        print(''.join(names[i:i+16]), file=f)
+    print('0};', file=f)    # the array must not be empty
+    print('const char pypy_debug_traceback_strings[%d] = %s;' % (
+        size, c_char_array_constant(''.join(strings))), file=f)
 
 
 def gen_structdef(f, database):

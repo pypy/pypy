@@ -1,13 +1,9 @@
 ===============================================================
-PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-XX-XX
+PyPy v8.1.1: release of python 2.7 and 3.12 released 2026-12-03
 ===============================================================
 
 ..
-  updated to 3cc8dde36581e48a6d0b21ebc0ffabe10476c399
-
-.. note::
-   This is a pre-release announcement. When the release actually happens, it
-   will be announced on the PyPy blog_
+  updated to 70419549acb
 
 The PyPy team is proud to release version 8.1.1 of PyPy after the previous
 release on Oct 14, 2026. We have dropped 3.11. Increased compatibility with
@@ -20,16 +16,16 @@ vestiges of RPython unicode from the interpreter, allowing us to simplify
 RPython. This becomes important as the long-term effort to make RPython
 compatible with python3 (rpython3_ )has move forward.
 
-The release includes three different interpreters:
+The release includes two different interpreters:
 
 - PyPy2.7, supporting the syntax and the features of
   Python 2.7 including the stdlib for CPython 2.7.18+ (the ``+`` is for
   backported security updates)
 
 - PyPy3.12, supporting the syntax and features of Python 3.12, including the
-  stdlib for CPython 3.12.15.
+  stdlib for CPython 3.12.16.
 
-The interpreters are based on much the same codebase, thus the triple
+The interpreters are based on much the same codebase, thus the double
 release.
 
 We recommend updating. You can find links to download the releases here:
@@ -92,23 +88,9 @@ conda, OpenBSD, FreeBSD, Gentoo, and more.
 Changelog
 =========
 
-RPython3
---------
-
-- Refactor backticks, has_key, ``ur""``, and bare tuples in comprehensions
-  (:issue:`5740`)
-- ``print()`` instead of the ``print`` statement (:issue:`5741`, :issue:`5744`)
-- extregistry: build FlexibleWeakDict on object instead of DictMixin (:issue:`5749`)
-- alias ``__bool__`` and ``__next__`` to the Python 2 names (:issue:`5747`)
-- ``sorted()`` and Python 3 style iteration in host code (:issue:`5745`)
-- flow space looks up host built-ins through ``twothree.builtins`` (:issue:`5751`)
-- ``sys.maxsize`` instead of ``sys.maxint`` (:issue:`5746`)
-- rename stdlib modules, via Python 2.7 spellings or twothree (:issue:`5753`)
-- flowspace: decode bytecode into an instruction list before flowing (:issue:`5763`)
-
 
 For all python versions
-----------------
+-------------------------
 
 - Lazily import rpython.conftest (and hence pytest) during translation
   (:issue:`5654`)
@@ -119,6 +101,7 @@ For all python versions
 - remove rpython unicode from pypy, rpython/rlib, and associated tests (:issue:`5759`)
 - packaging: speed up openssl ``'make install'``, extend macos gha translate timeout
 - Add proofs for missing cases in knownbits shrinking (:issue:`5809`)
+- Update libexpat to 2.9.0
 
 Bugfixes
 ~~~~~~~~
@@ -147,11 +130,14 @@ Bugfixes
 - rsre: apply the zero-width protection of MIN_UNTIL to backtracked items
   (:issue:`5773`, :issue:`5798`)
 - Windows: speed up GIL handoffs between threads (:issue:`5797`)
+- Mark the blackhole interpreter chain as "stack-critical" code (:issue:`5761`)
+- Fix forked JIT execution on threads on macos-arm64 by making the page counter
+  a thread-local symbol
 
 Speedups and enhancements
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- rbigint: make shift loops vectorizable, no carry between iterations (:issue:`5707`)
+- rbigint: make shift loops vectorizable, no carry between iterations (:issue:`5708`). Speeds up shifts for big integers in PyPy.
 - rbigint: improve arithmetic, shifts, and float conversion (:issue:`5750`)
 - rbigint: vectorize bitwise operations (and/or/xor) (:issue:`5754`)
 - Make ruleopt generate more compact and faster code (:issue:`5655`)
@@ -159,6 +145,7 @@ Speedups and enhancements
   overflow checks (:issue:`5633`)
 - ruleopt IntBounds method contracts (:issue:`5732`)
 - port the integer comparison optimizations to the rule DSL (:issue:`5722`)
+- jit: improve intbound arithmetic (:issue:`5832`)
 
 Python 3.12
 -----------
@@ -170,9 +157,10 @@ Python 3.12
 - Allow importing cp312-abi3 c-extension modules, including building a
   python3.dll mapping library on windows and hacking at wheel tags supported by
   pip et.al to allow cp312-abi3 (:issue:`5578`)
+- Update to stdlib 3.12.16 and port an ``_ssl`` verify callback
 
-C API
-~~~~~
+C API (cpyext)
+~~~~~~~~~~~~~~
 
 - Respect ``Py_TPFLAGS_SEQUENCE`` and ``Py_TPFLAGS_MAPPING`` in static types
   (:issue:`5736`)
@@ -192,14 +180,30 @@ C API
   ``m_ml``, so the ``PyCFunction_GET_*`` macros work (:issue:`5803`)
 - ``getsetdescr_attach``: fall back to the owning class when unbound (:issue:`5803`)
 - Decrement tick counter on c-extension callbacks to allow GIL release (:issue:`5803`)
+- Route exceptions from the dispatch-entry action tick to the frame's handlers
 - testing: fix emulated GIL and untranslated GIL test in cpyext (:issue:`5803`)
 - make strides, shape on Py_Buffer be pointers to view-owned data for
   compatibility with CPython for ABI3 (:issue:`5802`)
 - Add a fast path through ``wrap_call`` for vectorcall (:issue:`5802`)
 - Prefer running cpyext deallocators in the main thread (:issue:`5802`)
 - cdatetime: use internal attributes instead of public setters for W_Datetime* attach (:issue:`5805`)
-- Handle StackOverflow better in wraped cpyext calls (:issue:`5810`, :issue:`5811`)
-
+- Handle StackOverflow better in wrapped cpyext calls (:issue:`5810`, :issue:`5811`)
+- Leave stack headroom for C code after a cpyext RecursionError (:issue:`5810`)
+- Ready an unready static ``tp_base`` in cpyext ``PyType_Ready`` (:issue:`5821`)
+- Prefer cts.decl over cpython_api declarations to clear up long/int confusion
+  (:issue:`5819`)
+- Implement stubbed-out ``PyFrame_GetCode`` and ``PyFrame_GetBack``
+  (:issue:`5820`)
+- Only refresh slots that changed in ``PyType_Modified`` to preserve possible
+  attributes
+- Properly export ``PyModuleDef_Type``
+- Only add a ``__getattr__`` wrapper for ``tp_getattr``, not ``tp_getattro``
+- Don't apply the ``_getattr__`` fallback when ``tp_getattro`` owns attribute
+  lookup
+- Improve safety checks for args to ``Base.__new__`` and fix edge cases in
+  ``tp_new``
+- Fix edge case (align with CPython bug?) in ``PyNumber_InPlacePower`` for
+  compatibility
 
 Testing
 ~~~~~~~
@@ -211,7 +215,7 @@ Testing
 - rmmap: untranslated macOS arm64 JIT memory uses mprotect, not MAP_JIT
   (:issue:`5662`)
 - PyPY's ``switchinterval`` is much higher than CPython's, causing races in some
-  tests. Add explicit waits to improve reproducability
+  tests. Add explicit waits to improve reproducibility
 - Backport ``_pytest`` changes to main (:issue:`5767`)
 - Add a delay after starting the first test worker thread to prevent cache races (:issue:`5800`)
 - Convert some app-level tests to new-style apptests (i.e. moving from test_abc.py to apptest_abc.py) (:issue:`5812`).
@@ -268,7 +272,9 @@ Other bugfixes including missing compatibility
 - add a ``ReopeningLookup`` subclass to read the central ``ZipFile`` directory
   once and close the archive, allowing windows to release the file
 - update CFFI's pycparser to 3.12
-- Fix start position in ``CALL_METHOD``
+- Fix the source range highlighted in tracebacks when a method call raises an
+  exception
+  (`6f3bc549eca <https://github.com/pypy/pypy/commit/6f3bc549eca6993bd140a1577b41071db88950fe>`__)
 - Check ``global`` arg to ``warn_explicit``
 - Remove ``f`` -> ``g`` formatting conversion for large floats (:issue:`5706`)
 - Get rid of RPython unicode and use ``surrogatepass`` on windows (:issue:`5709`)
@@ -371,9 +377,45 @@ Other bugfixes including missing compatibility
   (:issue:`5801`, :issue:`5806`)
 - Fix ``readinto()`` of BufferedRandom reading buffered data twice
   (:issue:`5801`, :issue:`5813`)
+- Close the exception scopes of ``finally`` and ``with`` blocks on every early
+  exit (:issue:`5801`, :issue:`5815`)
+- Lessen chances for a GIL <-> lock race when building rlib cache entries
+- Sync ``builtins.__debug__`` with ``-O`` on the command line
+- Do not allow instantiating ``dict.keys``, ``values``, ``items`` except as
+  subclasses
+- Fix ``_cffi_backend._offset_in_bytes`` (:issue:`5840`)
+- Finish the generator in frame.clear() even when it has no handler
+  (:issue:`5801`, :issue:`5837`)
+- Check ``usedforsecurity`` when copying in ``_hashlib`` (:issue:`5844`)
+- Backport :issue:`python/cpython#140036` fix for `_pydecimal` floor division
+  hang (:issue:`5814`)
 
 Speedups
 ~~~~~~~~
 
 - Use a proxy for unicode dict keys that does not require wrapping them into
   W_Unicode objects
+  (`ebf6514ecd9 <https://github.com/pypy/pypy/commit/ebf6514ecd999cee7bad99426fc90fa7c71edc0d>`__)
+- Remove old workaround to get ``CFLAGS`` from setuptools. This was causing all
+  the cffi extension modules (like ``blake2``) to compile with ``-O0``, they
+  now use ``-O2`` (:issue:`5838`)
+- Use the CPython version of blake2
+
+RPython3
+--------
+
+We are slowly starting the investigation whether RPython can be ported to be
+based on Python 3. We merged some preliminary PRs in this direction:
+
+- Refactor backticks, ``has_key``, ``ur""``, and bare tuples in comprehensions
+  (:issue:`5740`)
+- ``print()`` instead of the ``print`` statement (:issue:`5741`, :issue:`5744`)
+- extregistry: build FlexibleWeakDict on object instead of DictMixin (:issue:`5749`)
+- alias ``__bool__`` and ``__next__`` to the Python 2 names (:issue:`5747`)
+- ``sorted()`` and Python 3 style iteration in host code (:issue:`5745`)
+- flow space looks up host built-ins through ``twothree.builtins`` (:issue:`5751`)
+- ``sys.maxsize`` instead of ``sys.maxint`` (:issue:`5746`)
+- rename stdlib modules, via Python 2.7 spellings or twothree (:issue:`5753`)
+- flowspace: decode bytecode into an instruction list before flowing (:issue:`5763`)
+- Some missed 2to3 fixes (:issue:`5817`)
+

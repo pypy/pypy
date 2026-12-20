@@ -4,6 +4,17 @@
 class AppTestExc(object):
     spaceconfig = dict(usemodules=('exceptions',))
 
+    def w_get_message(self, exc):
+        # reading the deprecated .message must warn
+        import warnings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            message = exc.message
+        assert len(w) == 1
+        assert w[0].category is DeprecationWarning
+        assert str(w[0].message).startswith("BaseException.message")
+        return message
+
     def test_import(self):
         import exceptions
         assert exceptions.SyntaxError is SyntaxError
@@ -13,8 +24,8 @@ class AppTestExc(object):
 
         assert str(BaseException()) == ''
         assert repr(BaseException()) == 'BaseException()'
-        assert BaseException().message == ''
-        assert BaseException(3).message == 3
+        assert self.get_message(BaseException()) == ''
+        assert self.get_message(BaseException(3)) == 3
         assert repr(BaseException(3)) == 'BaseException(3,)'
         assert str(BaseException(3)) == '3'
         assert BaseException().args == ()
@@ -22,7 +33,7 @@ class AppTestExc(object):
         assert BaseException(3, "x").args == (3, "x")
         assert repr(BaseException(3, "x")) == "BaseException(3, 'x')"
         assert str(BaseException(3, "x")) == "(3, 'x')"
-        assert BaseException(3, "x").message == ''
+        assert self.get_message(BaseException(3, "x")) == ''
         x = BaseException()
         x.xyz = 3
         assert x.xyz == 3
@@ -97,7 +108,7 @@ class AppTestExc(object):
         assert ut.end == 5
         assert ut.reason == 'bah'
         assert ut.args == (u'x', 1, 5, 'bah')
-        assert ut.message == ''
+        assert self.get_message(ut) == ''
         ut.object = u'y'
         assert ut.object == u'y'
         assert str(ut) == "can't translate characters in position 1-4: bah"
@@ -169,7 +180,7 @@ class AppTestExc(object):
         assert ud.end == 5
         assert ud.reason == 'bah'
         assert ud.args == ('x', 'y', 1, 5, 'bah')
-        assert ud.message == ''
+        assert self.get_message(ud) == ''
         ud.object = 'z9'
         assert ud.object == 'z9'
         assert str(ud) == "'x' codec can't decode bytes in position 1-4: bah"
@@ -185,7 +196,7 @@ class AppTestExc(object):
         assert ue.end == 5
         assert ue.reason == 'bah'
         assert ue.args == ('x', u'y', 1, 5, 'bah')
-        assert ue.message == ''
+        assert self.get_message(ue) == ''
         ue.object = u'z9'
         assert ue.object == u'z9'
         assert str(ue) == "'x' codec can't encode characters in position 1-4: bah"

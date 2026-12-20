@@ -212,6 +212,65 @@ class TraceLimitTests:
         self.check_trace_count(10)
         self.check_jitcell_token_count(1)
 
+    def test_segmented_trace_invalid_loop(self):
+        # a quasi-immutable field is changed by a residual call while tracing,
+        # therefore optimizing the segmented trace raises InvalidLoop
+        def p(pc, code):
+            return "%s %d %s" % (code, pc, code[pc])
+        myjitdriver = JitDriver(greens=['pc', 'code'], reds=['n'],
+                                get_printable_location=p,
+                                is_recursive=True)
+
+        class A(object):
+            _immutable_fields_ = ['x?']
+        a = A()
+        a.x = 1
+
+        @dont_look_inside
+        def change():
+            a.x += 1
+
+        @unroll_safe
+        def longtrace(x, n):
+            # the trace limit is only checked when the frame changes
+            for i in range(x):
+                n -= 1
+            return n
+
+        def f(code, n):
+            pc = 0
+            while pc < len(code):
+                myjitdriver.jit_merge_point(n=n, code=code, pc=pc)
+                op = code[pc]
+                if op == "-":
+                    n = longtrace(3, n)
+                elif op == "r":
+                    n -= a.x & 1
+                elif op == "w":
+                    change()
+                elif op == "l":
+                    if n > 0:
+                        myjitdriver.can_enter_jit(n=n, code=code, pc=0)
+                        pc = 0
+                        continue
+                else:
+                    assert 0
+                pc += 1
+            return n
+        def g(m):
+            set_param(None, 'trace_limit', 40)
+            if m > 1000000:
+                f('', 0)
+            a.x = 1
+            return f('rw' + '-' * 50 + 'l', m)
+        res = self.meta_interp(g, [1000], backendopt=True,
+                               ProfilerClass=Profiler)
+        assert res == g(1000)
+        stats = get_stats()
+        counters = stats.metainterp_sd.profiler.counters
+        assert counters[Counters.ABORT_TOO_LONG] > 0
+        assert counters[Counters.ABORT_BRIDGE] > 0 # from compile.giveup
+
     def test_huge_tracelimit_raises_exception(self):
         def g(i):
             f(0)

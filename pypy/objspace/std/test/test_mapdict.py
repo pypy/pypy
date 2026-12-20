@@ -373,6 +373,65 @@ def test_attr_immutability_delete():
     assert obj.map.ever_mutated == True
     assert obj.map is map1
 
+def test_attr_immutability_delete_earlier_attr():
+    # gh-5903: deleting "a" moves "b" and "c" to another branch
+    cls = Class()
+    obj = cls.instantiate()
+    obj.setdictvalue(space, "a", 10)
+    obj.setdictvalue(space, "b", 20)
+    obj.setdictvalue(space, "c", 30)
+    obj.deldictvalue(space, "a")
+    map1 = obj.map
+    assert obj.getdictvalue(space, "c") == 30
+    obj.deldictvalue(space, "b")
+    obj.deldictvalue(space, "c")
+    obj.setdictvalue(space, "b", 20)
+    obj.setdictvalue(space, "c", 40)
+    assert obj.map is map1
+    assert obj.getdictvalue(space, "c") == 40
+    assert obj.map.ever_mutated == True
+
+def test_attr_immutability_reorder():
+    cls = Class()
+    obj1 = cls.instantiate()
+    obj1.setdictvalue(space, "a", 10)
+    obj1.setdictvalue(space, "b", 20)
+    obj = cls.instantiate()
+    obj.setdictvalue(space, "b", 30)
+    map1 = obj.map
+    # adding "a" moves obj to the branch of obj1
+    obj.setdictvalue(space, "a", 40)
+    assert obj.map is obj1.map
+    obj.deldictvalue(space, "b")
+    obj.deldictvalue(space, "a")
+    obj.setdictvalue(space, "b", 50)
+    assert obj.map is map1
+    assert obj.map.ever_mutated == True
+
+def test_attr_immutability_setclass():
+    cls1 = Class()
+    cls2 = Class()
+    obj = cls1.instantiate()
+    obj.setdictvalue(space, "a", 10)
+    map1 = obj.map
+    obj.setclass(space, cls2)
+    obj.setdictvalue(space, "a", 20)
+    obj.setclass(space, cls1)
+    assert obj.map is map1
+    assert obj.getdictvalue(space, "a") == 20
+    assert obj.map.ever_mutated == True
+
+def test_attr_immutability_clear():
+    cls = Class()
+    obj = cls.instantiate()
+    obj.setdictvalue(space, "a", 10)
+    w_dict = obj.getdict(space)
+    map1 = obj.map
+    w_dict.clear()
+    obj.setdictvalue(space, "a", 20)
+    assert obj.map is map1
+    assert obj.map.ever_mutated == True
+
 def test_delete():
     for i, dattr in enumerate(["a", "b", "c"]):
         c = Class()
@@ -1748,6 +1807,39 @@ class AppTestWithMapDictAndCounters(object):
         got = x.a
         assert got == 'd'
 
+    def test_load_shadowing_slot_from_unrelated_class_raises_type_error(self):
+        # A slot descriptor from Class assigned onto Sneaky.shadowing must
+        # raise TypeError when accessed on a Sneaky instance via LOAD_ATTR.
+        # The mapdict fast path must not bypass the descriptor's typecheck.
+        class Class(object):
+            __slots__ = ('slot',)
+
+        class Sneaky(object):
+            __slots__ = ('shadowed',)
+            shadowing = Class.slot
+
+        def f(o):
+            return o.shadowing  # LOAD_ATTR bytecode -- exercises mapdict cache
+
+        o = Sneaky()
+        o.shadowed = 42
+        raises(TypeError, f, o)
+
+    def test_store_shadowing_slot_from_unrelated_class_raises_type_error(self):
+        class Class(object):
+            __slots__ = ('slot',)
+
+        class Sneaky(object):
+            __slots__ = ('shadowed',)
+            shadowing = Class.slot
+
+        def f(o):
+            o.shadowing = 99  # STORE_ATTR bytecode -- exercises mapdict cache
+
+        o = Sneaky()
+        o.shadowed = 42  # populate the slot so the map has attrkind 3
+        raises(TypeError, f, o)
+
     def test_bug_builtin_types_callmethod(self):
         import sys
         class D(type(sys)):
@@ -1815,6 +1907,21 @@ class AppTestWithMapDictAndCounters(object):
         res = self.check(f, 'x')
         assert res == (0, 1, 0)
         assert a.x == 12
+
+    def test_store_attr_with_class_default(self):
+        class A(object):
+            x = 0
+        a = A()
+        a.x = 1
+        def f():
+            a.x = 12
+            return 42
+        res = self.check(f, 'x')
+        assert res == (1, 0, 0)
+        res = self.check(f, 'x')
+        assert res == (0, 1, 0)
+        assert a.x == 12
+        assert A.x == 0
 
     def test_store_attr_simple_shared_with_load(self):
         class A(object):

@@ -1,8 +1,8 @@
 from rpython.tool.udir import udir
-import os, sys, pytest
+import contextlib, gc, os, sys, pytest
 from rpython.rtyper.test.test_llinterp import interpret
 from rpython.rtyper.lltypesystem import rffi, lltype
-from rpython.rlib.rarithmetic import intmask
+from rpython.rlib.rarithmetic import intmask, r_longlong
 from rpython.rlib import rmmap as mmap
 from rpython.rlib.rmmap import RTypeError, RValueError, alloc, free
 from rpython.rlib.rmmap import madvise_free
@@ -525,6 +525,158 @@ class TestMMap:
             m1.close()
             f.close()
 
+    @contextlib.contextmanager
+    def _windows_temp_file(self, path):
+        completed = False
+        try:
+            yield
+            completed = True
+        finally:
+            gc.collect()
+            if os.path.exists(path):
+                try:
+                    os.unlink(path)
+                except OSError:
+                    if completed:
+                        raise
+
+    def _create_windows_sparse_file(self, path, size, markers):
+        import ctypes
+        import msvcrt
+        FSCTL_SET_SPARSE = 0x000900C4
+        f = open(path, "wb+")
+        try:
+            handle = msvcrt.get_osfhandle(f.fileno())
+            bytes_ret = ctypes.c_ulong(0)
+            ok = ctypes.windll.kernel32.DeviceIoControl(
+                ctypes.c_void_p(handle), FSCTL_SET_SPARSE,
+                None, 0, None, 0, ctypes.byref(bytes_ret), None)
+            if not ok:
+                f.close()
+                if os.path.exists(path):
+                    os.unlink(path)
+                pytest.skip("NTFS sparse files not supported on test volume")
+            f.seek(size - 1)
+            f.write(b"\x00")
+            for offset, data in markers:
+                f.seek(offset)
+                f.write(data)
+            f.flush()
+        finally:
+            f.close()
+
+    def test_windows_get_file_size_invalid_handle(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        def func():
+            try:
+                mmap._get_file_size(mmap.INVALID_HANDLE)
+            except WindowsError:
+                return 1
+            return 0
+        pytest.raises(WindowsError, mmap._get_file_size, mmap.INVALID_HANDLE)
+        assert interpret(func, []) == 1
+
+    def test_windows_offset_equals_file_size(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        path = self.tmpname + "eqsize"
+        gran = mmap.ALLOCATIONGRANULARITY
+        with open(path, "wb+") as f:
+            f.write(b"x" * gran)
+            f.flush()
+        with self._windows_temp_file(path):
+            def func(no, offset):
+                try:
+                    m = mmap.mmap(no, 0, offset=offset)
+                except RValueError:
+                    return 1
+                m.close()
+                return 0
+            with open(path, "rb") as f:
+                exc = pytest.raises(
+                    RValueError, mmap.mmap, f.fileno(), 0, offset=gran)
+                assert "greater than file size" in exc.value.message
+                assert interpret(func, [f.fileno(), gran]) == 1
+
+    def test_windows_large_file_over_2gb(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        path = self.tmpname + "over2gb"
+        file_size = r_longlong(0xC0010000)
+        map_offset = r_longlong(0xC0000000)
+        self._create_windows_sparse_file(
+            path, file_size, [(map_offset, b"Z")])
+        with self._windows_temp_file(path):
+            def func(no):
+                m = mmap.mmap(no, 0, offset=map_offset,
+                              access=mmap.ACCESS_READ)
+                try:
+                    sz = m.file_size()
+                    assert sz == file_size
+                    assert m.len() == 0x10000
+                    assert m.getitem(0) == "Z"
+                    return sz
+                finally:
+                    m.close()
+            with open(path, "rb") as f:
+                assert func(f.fileno()) == file_size
+                assert interpret(func, [f.fileno()]) == file_size
+
+    def test_windows_large_file_over_4gb(self):
+        if sys.platform != "win32":
+            pytest.skip("Windows-only test")
+        from rpython.translator.c.test.test_genc import compile
+        path = self.tmpname + "over4gb"
+        file_size = r_longlong(0x140010000)
+        map_offset = r_longlong(0x140000000)
+        resized_file_size = r_longlong(0x140020000)
+        self._create_windows_sparse_file(
+            path, file_size,
+            [(map_offset, b"A"), (map_offset + 0xFFFF, b"B")])
+        with self._windows_temp_file(path):
+            def read_func(no):
+                m = mmap.mmap(no, 0, offset=map_offset,
+                              access=mmap.ACCESS_READ)
+                try:
+                    sz = m.file_size()
+                    assert sz == file_size
+                    assert m.len() == 0x10000
+                    assert m.getitem(0) == "A"
+                    assert m.getitem(0xFFFF) == "B"
+                    return sz
+                finally:
+                    m.close()
+
+            with open(path, "rb") as f:
+                assert read_func(f.fileno()) == file_size
+                assert interpret(read_func, [f.fileno()]) == file_size
+
+            O_BINARY = getattr(os, "O_BINARY", 0)
+
+            def resize_func(p):
+                fd = os.open(p, os.O_RDWR | O_BINARY, 0o666)
+                try:
+                    m = mmap.mmap(fd, 0x10000, offset=map_offset,
+                                  access=mmap.ACCESS_WRITE)
+                    try:
+                        assert m.file_size() == file_size
+                        m.resize(0x20000)
+                        assert m.file_size() == resized_file_size
+                        assert m.len() == 0x20000
+                        m.setitem(0x1FFFF, "C")
+                    finally:
+                        m.close()
+                finally:
+                    os.close(fd)
+                return 0
+
+            compiled_resize = compile(resize_func, [str])
+            assert compiled_resize(path) == 0
+            with open(path, "rb") as f:
+                f.seek(map_offset + 0x1FFFF)
+                assert f.read(1) == b"C"
+
     @pytest.mark.skipif("not mmap.has_madvise")
     def test_madvise(self):
         m = mmap.mmap(-1, 8096)
@@ -598,3 +750,104 @@ def test_compile_alloc_free():
 
     fn = compile(test_alloc_free, [], gcpolicy='boehm')
     fn()
+
+@pytest.mark.skipif("sys.platform != 'darwin' or __import__('platform').machine() != 'arm64'")
+def test_compile_jit_writing_per_thread():
+    # A enters, B enters, A leaves, B leaves: with a process-wide count
+    # A's leave does not toggle, so A is left unable to execute JIT code
+    from rpython.translator.c.test.test_genc import compile
+    from rpython.translator.tool.cbuild import ExternalCompilationInfo
+    from rpython.rlib import rthread
+    from rpython.rlib.rmmap import (enter_assembler_writing,
+                                    leave_assembler_writing)
+    FUNC = lltype.Ptr(lltype.FuncType([], lltype.Signed))
+    icache_invalidate = rffi.llexternal('sys_icache_invalidate',
+        [rffi.VOIDP, rffi.SIZE_T], lltype.Void, _nowrapper=True,
+        compilation_info=ExternalCompilationInfo(
+            includes=['libkern/OSCacheControl.h']))
+
+    class State:
+        pass
+    state = State()
+
+    def thread_b():
+        state.go_enter.acquire(True)
+        enter_assembler_writing()
+        state.b_entered.release()
+        state.go_leave.acquire(True)
+        leave_assembler_writing()
+        state.b_done.release()
+
+    def f():
+        state.go_enter = rthread.allocate_lock()
+        state.b_entered = rthread.allocate_lock()
+        state.go_leave = rthread.allocate_lock()
+        state.b_done = rthread.allocate_lock()
+        for lock in [state.go_enter, state.b_entered,
+                     state.go_leave, state.b_done]:
+            lock.acquire(True)
+        map_size = 16384
+        data = alloc(map_size)
+        rthread.start_new_thread(thread_b, ())
+
+        enter_assembler_writing()
+        for i, word in enumerate([0xd2800540, 0xd65f03c0]):  # mov x0, #42; ret
+            for b in range(4):
+                data[i * 4 + b] = chr((word >> (8 * b)) & 0xff)
+        state.go_enter.release()
+        state.b_entered.acquire(True)
+        leave_assembler_writing()
+        state.go_leave.release()
+        state.b_done.acquire(True)
+
+        icache_invalidate(rffi.cast(rffi.VOIDP, data), rffi.cast(rffi.SIZE_T, 8))
+        res = rffi.cast(FUNC, data)()
+        free(data, map_size)
+        return res
+
+    fn = compile(f, [], gcpolicy='boehm', thread=True)
+    assert fn() == 42
+
+@pytest.mark.skipif("sys.platform != 'darwin' or __import__('platform').machine() != 'arm64'")
+def test_compile_jit_writing_after_fork():
+    # macOS fork() hands the child the write-protect state saved at the
+    # last context switch: get descheduled in write mode, leave in user
+    # space, fork, and the child faults executing JIT code
+    from rpython.translator.c.test.test_genc import compile
+    from rpython.translator.tool.cbuild import ExternalCompilationInfo
+    from rpython.rlib.rmmap import (enter_assembler_writing,
+                                    leave_assembler_writing)
+    FUNC = lltype.Ptr(lltype.FuncType([], lltype.Signed))
+    icache_invalidate = rffi.llexternal('sys_icache_invalidate',
+        [rffi.VOIDP, rffi.SIZE_T], lltype.Void, _nowrapper=True,
+        compilation_info=ExternalCompilationInfo(
+            includes=['libkern/OSCacheControl.h']))
+    usleep = rffi.llexternal('usleep', [rffi.UINT], rffi.INT,
+                             _nowrapper=True)
+
+    def f():
+        map_size = 16384
+        data = alloc(map_size)
+        enter_assembler_writing()
+        for i, word in enumerate([0xd2800540, 0xd65f03c0]):  # mov x0, #42; ret
+            for b in range(4):
+                data[i * 4 + b] = chr((word >> (8 * b)) & 0xff)
+        leave_assembler_writing()
+        icache_invalidate(rffi.cast(rffi.VOIDP, data), rffi.cast(rffi.SIZE_T, 8))
+        failures = 0
+        for i in range(50):
+            enter_assembler_writing()
+            usleep(rffi.cast(rffi.UINT, 1000))
+            leave_assembler_writing()
+            pid = os.fork()
+            if pid == 0:
+                res = rffi.cast(FUNC, data)()
+                os._exit(0 if res == 42 else 1)
+            _, status = os.waitpid(pid, 0)
+            if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+                failures += 1
+        free(data, map_size)
+        return failures
+
+    fn = compile(f, [], gcpolicy='boehm', thread=True)
+    assert fn() == 0

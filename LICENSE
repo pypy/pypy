@@ -68,8 +68,8 @@ copyrighted by one or more of the following people and organizations:
   Aurelien Campeas
   Edd Barrett
   Niklaus Haldimann
-  Seo Sanghyeon
   Yusuke Izawa
+  Seo Sanghyeon
   Laura Creighton
   Leonardo Santagada
   Alexander Schremmer
@@ -77,12 +77,12 @@ copyrighted by one or more of the following people and organizations:
   Stefano Rivera
   Raffael Tfirst
   Lawrence Oluyede
+  Ronny Pfannschmidt
   Gregor Wegberg
   Jakub Gustak
   Romain Guillebert
   Batuhan Taskaya
   Guido Wesdorp
-  Ronny Pfannschmidt
   Nico Rittinghaus
   Alexander Hesse
   Justin Peel
@@ -92,8 +92,8 @@ copyrighted by one or more of the following people and organizations:
   stian
   Alex Martelli
   Adrien Di Mascio
-  Anders Hammarquist
   Oskar Haarklou Veileborg
+  Anders Hammarquist
   Ondrej Baranovič
   Logan Chien
   Mark Young
@@ -109,15 +109,17 @@ copyrighted by one or more of the following people and organizations:
   Tomek Meka
   Andrew Lawrence
   Patrick Maupin
-  Bob Ippolito
   David Malcolm
+  Bob Ippolito
   Bruno Gola
   Devin Jeanpierre
+  Stan Ulbrych
   Yannick Jadoul
   Daniel Roberts
   Marius Gedminas
   Squeaky
   Camillo Bruni
+  Maxwell Bernstein
   Nicolas Truessel
   Simon Burton
   Bartosz Skowron
@@ -133,7 +135,6 @@ copyrighted by one or more of the following people and organizations:
   Greg Price
   Jeremy Thurgood
   Mark Pearse
-  Stan Ulbrych
   Julian Berman
   Ivan Sichmann Freitas
   Adrian Kuhn
@@ -149,6 +150,7 @@ copyrighted by one or more of the following people and organizations:
   quejebo
   Dario Bertini
   tav
+  Jeongseop Lim
   Paweł Piotr Przeradowski
   Mike Blume
   Oscar Nierstrasz
@@ -161,9 +163,9 @@ copyrighted by one or more of the following people and organizations:
   Christoph Jung
   Dodan Mihai
   Rami Chowdhury
+  Jeong YunWon
   Colin Valliant
   Eugene Oden
-  Maxwell Bernstein
   marky1991
   Vasily Kuznetsov
   Boris Feigin
@@ -173,6 +175,7 @@ copyrighted by one or more of the following people and organizations:
   Joannah Nanjekye
   Tim Felgentreff
   Guenter Jantzen
+  Pierre-Yves Le Borgne
   Georg Brandl
   Andrew Chambers
   Preston Timmons
@@ -202,7 +205,7 @@ copyrighted by one or more of the following people and organizations:
   Beatrice During
   Jared Grubb
   Olivier Dormond
-  Jeong, YunWon
+  Hyunbin Kim
   Nils Müller
   Sergey Matyunin
   Brian Dorsey
@@ -215,13 +218,15 @@ copyrighted by one or more of the following people and organizations:
   Jason Creighton
   Stuart Williams
   Gintautas Miliauskas
-  devdanzin
+  Daniel Diniz
   Matt Jackson
   Berkin Ilbeyi
   Stanislaw Halik
   Michael Cheng
   Lucian Branescu Mihaila
   Justas Sadzevicius
+  Philipp Lachowski
+  Justin Turner Arthur
   Oliver Margetts
   Ricky Zhou
   Mihnea Saracin
@@ -229,6 +234,7 @@ copyrighted by one or more of the following people and organizations:
   Elmo Mäntynen
   Anders Qvist
   Jonathan David Riehl
+  Mathieu Dupuy
   Rodrigo Tobar
   Felix C. Stegerman
   cptpcrd
@@ -241,6 +247,7 @@ copyrighted by one or more of the following people and organizations:
   Christopher Pope
   Mike Pavone
   Alan McIntyre
+  Avasam
   Thomas Grainger
   Caleb Burns
   Sebastian Berg
@@ -257,7 +264,7 @@ copyrighted by one or more of the following people and organizations:
   Andreas Stührk
   Gasper Zejn
   Jens-Uwe Mager
-  Jeongseop Lim
+  gianw-k
   Charalampos Stratakis
   Petr Vaněk
   Wenzel Jakob
@@ -277,8 +284,6 @@ copyrighted by one or more of the following people and organizations:
   Gabriel
   Aaron Iles
   Jacek Generowicz
-  Jeong YunWon
-  Philipp Lachowski
   Dennis Sweeney
   Pierre Augier
   Ilya Egorov
@@ -306,7 +311,6 @@ copyrighted by one or more of the following people and organizations:
   Jacob Oscarson
   Ignas Mikalajunas
   Lutz Paelike
-  Hyunbin Kim
   Victorien
   Julian Waters
   Sam James
@@ -359,6 +363,9 @@ copyrighted by one or more of the following people and organizations:
   Yusei Tahara
   Joshua Gilbert
   Andrew Thompson
+  Sivakorn Lerttripinyo
+  Ferdinando Ametrano
+  CaQtimlTP_WSL
   Stanley C
   Alex Willmer
   Ariel Volovik
@@ -389,6 +396,7 @@ copyrighted by one or more of the following people and organizations:
   Zsolt Cserna
   DeVerne Jones
   whitequark
+  Alex Kashirin
   Joannah Nanjekye nanjekyejoannah@gmail.com
   Paul Graydon
   Hervé Beraud

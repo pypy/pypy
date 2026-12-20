@@ -1,7 +1,7 @@
 from test.test_support import (TESTFN, run_unittest, import_module, unlink,
                                requires, _2G, _4G, gc_collect, cpython_only)
 import unittest
-import os, re, itertools, socket, sys
+import os, re, itertools, socket, sys, errno
 
 mmap = import_module('mmap')
 
@@ -250,10 +250,16 @@ class MmapTests(unittest.TestCase):
             # Try writing with PROT_EXEC and without PROT_WRITE
             prot = mmap.PROT_READ | getattr(mmap, 'PROT_EXEC', 0)
             with open(TESTFN, "r+b") as f:
-                m = mmap.mmap(f.fileno(), mapsize, prot=prot)
-                self.assertRaises(TypeError, m.write, b"abcdef")
-                self.assertRaises(TypeError, m.write_byte, 0)
-                m.close()
+                try:
+                    m = mmap.mmap(f.fileno(), mapsize, prot=prot)
+                except mmap.error as e:
+                    # on macOS 14, PROT_READ | PROT_EXEC is not allowed
+                    if e.errno != errno.EPERM:
+                        raise
+                else:
+                    self.assertRaises(TypeError, m.write, b"abcdef")
+                    self.assertRaises(TypeError, m.write_byte, 0)
+                    m.close()
 
     def test_bad_file_desc(self):
         # Try opening a bad file descriptor...

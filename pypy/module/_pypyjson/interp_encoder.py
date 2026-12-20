@@ -57,7 +57,7 @@ def raw_encode_basestring_ascii(space, w_string):
                 continue
             sb.append(chr(c))
         else:
-            if c <= ord(u'\uffff'):
+            if c <= 0xffff:
                 sb.append('\\u')
                 sb.append(HEX[c >> 12])
                 sb.append(HEX[(c >> 8) & 0x0f])

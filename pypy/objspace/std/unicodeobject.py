@@ -9,8 +9,7 @@ from rpython.rlib.buffer import StringBuffer
 from rpython.rlib.mutbuffer import MutableStringBuffer
 from rpython.rlib.rarithmetic import ovfcheck
 from rpython.rlib.rstring import (
-    StringBuilder, split, rsplit, UnicodeBuilder, replace_count, startswith,
-    endswith)
+    StringBuilder, split, rsplit, replace_count, startswith, endswith)
 from rpython.rlib import rutf8, jit
 
 from pypy.interpreter import unicodehelper
@@ -27,9 +26,9 @@ from pypy.objspace.std.sliceobject import (W_SliceObject,
 from pypy.objspace.std.stringmethods import StringMethods
 from pypy.objspace.std.util import IDTAG_SPECIAL, IDTAG_SHIFT
 
-__all__ = ['W_UnicodeObject', 'wrapunicode', 'plain_str2unicode',
-           'encode_object', 'decode_object', 'unicode_from_object',
-           'unicode_from_string', 'unicode_to_decimal_w']
+__all__ = ['W_UnicodeObject', 'encode_object', 'decode_object',
+           'unicode_from_object', 'unicode_from_string',
+           'unicode_to_decimal_w']
 
 MAX_UNROLL_NEXT_CODEPOINT_POS = 4
 
@@ -173,16 +172,6 @@ class W_UnicodeObject(W_Root):
 
     def convert_to_w_unicode(self, space):
         return self
-
-    @specialize.argtype(1)
-    def _chr(self, char):
-        assert len(char) == 1
-        return unichr(ord(char[0]))
-
-    def _multi_chr(self, unichar):
-        return unichar
-
-    _builder = UnicodeBuilder
 
     def _isupper(self, ch):
         return unicodedb.isupper(ch)
@@ -602,8 +591,14 @@ class W_UnicodeObject(W_Root):
         value = self._utf8
         if space.isinstance_w(w_prefix, space.w_tuple):
             return self._startswith_tuple(space, value, w_prefix, start, end)
-        return space.newbool(self._startswith(space, value, w_prefix, start,
+        try:
+            return space.newbool(self._startswith(space, value, w_prefix, start,
                                               end))
+        except OperationError as e:
+            if e.match(space, space.w_TypeError):
+                raise oefmt(space.w_TypeError, 'startswith first arg must be '
+                        'str, unicode, or tuple, not %T', w_prefix)
+            raise
 
     def _startswith(self, space, value, w_prefix, start, end):
         prefix = self.convert_arg_to_w_unicode(space, w_prefix)._utf8
@@ -616,8 +611,14 @@ class W_UnicodeObject(W_Root):
         value = self._utf8
         if space.isinstance_w(w_suffix, space.w_tuple):
             return self._endswith_tuple(space, value, w_suffix, start, end)
-        return space.newbool(self._endswith(space, value, w_suffix, start,
+        try:
+            return space.newbool(self._endswith(space, value, w_suffix, start,
                                             end))
+        except OperationError as e:
+            if e.match(space, space.w_TypeError):
+                raise oefmt(space.w_TypeError, 'endswith first arg must be '
+                        'str, unicode, or tuple, not %T', w_suffix)
+            raise
 
     def _endswith(self, space, value, w_prefix, start, end):
         prefix = self.convert_arg_to_w_unicode(space, w_prefix)._utf8
@@ -834,15 +835,15 @@ class W_UnicodeObject(W_Root):
     @unwrap_spec(width=int, w_fillchar=WrappedDefault(' '))
     def descr_center(self, space, width, w_fillchar):
         value = self._utf8
-        fillchar = self.convert_arg_to_w_unicode(space, w_fillchar)._utf8
-        if len(fillchar) != 1:
+        w_fillchar = self.convert_arg_to_w_unicode(space, w_fillchar)
+        if w_fillchar._len() != 1:
             raise oefmt(space.w_TypeError,
                         "center() argument 2 must be a single character")
+        fillchar = w_fillchar._utf8
 
         d = width - self._len()
         if d > 0:
             offset = d//2 + (d & width & 1)
-            fillchar = fillchar[0]
             centered = offset * fillchar + value + (d - offset) * fillchar
         else:
             centered = value
@@ -936,14 +937,13 @@ class W_UnicodeObject(W_Root):
         return W_UnicodeObject(res, newlength)
 
     def descr_mul(self, space, w_times):
-        try:
-            times = space.getindex_w(w_times, space.w_OverflowError)
-        except OperationError as e:
-            if e.match(space, space.w_TypeError):
-                return space.w_NotImplemented
-            raise
+        times = space.getindex_w(w_times, space.w_OverflowError)
         if times <= 0:
             return self._empty()
+        if times == 1:
+            from pypy.objspace.std.bytesobject import W_BytesObject
+            if type(self) is W_UnicodeObject:
+                return self
         if len(self._utf8) == 1:
             return W_UnicodeObject(self._utf8[0] * times, times)
         return W_UnicodeObject(self._utf8 * times, times * self._len())
@@ -1142,11 +1142,26 @@ class W_UnicodeObject(W_Root):
             lpos = 0
             rpos = len(value)
             if left:
-                lpos = StringMethods._strip_none_bytes_unboxed_left(value)
+                lpos = self._strip_none_bytes_unboxed_left(value, lpos, rpos)
             if right:
-                rpos = StringMethods._strip_none_bytes_unboxed_right(value, lpos)
+                rpos = self._strip_none_bytes_unboxed_right(value, lpos, rpos)
             return self._utf8_sliced(lpos, rpos, rpos - lpos)
         return self._strip_none_unboxed(value, lgt, left, right)
+
+    @staticmethod
+    @jit.elidable
+    def _strip_none_bytes_unboxed_left(value, lpos, rpos):
+        while lpos < rpos and rutf8.isspace(value, lpos):
+            lpos += 1
+        return lpos
+
+    @staticmethod
+    @jit.elidable
+    def _strip_none_bytes_unboxed_right(value, lpos, rpos):
+        while rpos > lpos and rutf8.isspace(value, rpos - 1):
+            rpos -= 1
+        return rpos
+
 
     @staticmethod
     @jit.elidable
@@ -1218,27 +1233,6 @@ class W_UnicodeObject(W_Root):
         return space.newtuple([W_UnicodeObject(self._utf8, self._length)])
 
     _starts_ends_unicode = True
-
-
-def wrapunicode(space, uni):
-    return W_UnicodeObject(uni)
-
-
-def plain_str2unicode(space, s):
-    try:
-        return unicode(s)
-    except UnicodeDecodeError:
-        for i in range(len(s)):
-            if ord(s[i]) > 127:
-                raise OperationError(
-                    space.w_UnicodeDecodeError,
-                    space.newtuple([
-                    space.newtext('ascii'),
-                    space.newbytes(s),
-                    space.newint(i),
-                    space.newint(i+1),
-                    space.newtext("ordinal not in range(128)")]))
-        assert False, "unreachable"
 
 
 # stuff imported from bytesobject for interoperability

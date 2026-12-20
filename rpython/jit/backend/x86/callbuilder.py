@@ -267,7 +267,13 @@ class CallBuilderX86(AbstractCallBuilder):
                 lasterror = llerrno.get_rpy_lasterror_offset(self.asm.cpu)
             self.save_result_value(save_edx=True)   # save eax/edx/xmm0
             self.result_value_saved_early = True
+            # the result was saved at [esp+0], which is the shadow space
+            # of the next call on win64: reserve a fresh one
+            if WIN64:
+                mc.SUB_ri(esp.value, 4 * WORD)
             mc.CALL(imm(follow_jump(GetLastError_addr)))
+            if WIN64:
+                mc.ADD_ri(esp.value, 4 * WORD)
             #
             tlofsreg = self.get_tlofs_reg()    # => esi or r12 (possibly reused)
             mc.MOV32_mr((tlofsreg.value, lasterror), eax.value)
@@ -296,7 +302,11 @@ class CallBuilderX86(AbstractCallBuilder):
             cb = self.callbuilder
             if not cb.result_value_saved_early:
                 cb.save_result_value(save_edx=False)
+            if WIN64:
+                mc.SUB_ri(esp.value, 4 * WORD)    # shadow space, see above
             mc.CALL(imm(follow_jump(assembler.reacqgil_addr)))
+            if WIN64:
+                mc.ADD_ri(esp.value, 4 * WORD)
             if not cb.result_value_saved_early:
                 cb.restore_result_value(save_edx=False)
 

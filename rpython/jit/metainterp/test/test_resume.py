@@ -9,7 +9,7 @@ from rpython.jit.metainterp.resume import (
     VArrayInfoNotClear, VStrPlainInfo, VStrConcatInfo, VStrSliceInfo,
     VUniPlainInfo, VUniConcatInfo, VUniSliceInfo,
     ResumeDataLoopMemo, UNASSIGNEDVIRTUAL, INT, annlowlevel, PENDINGFIELDSP,
-    TAG_CONST_OFFSET)
+    TAG_CONST_OFFSET, blackhole_from_resumedata)
 from rpython.jit.metainterp.resumecode import (
     unpack_numbering, create_numbering)
 from rpython.jit.metainterp.opencoder import Trace
@@ -374,6 +374,79 @@ def test_prepare_virtuals():
                                     "deadframe")
     cache = reader.force_all_virtuals()
     assert cache.virtuals_ptr_cache == ["allocated", reader.virtual_ptr_default]
+
+def test_blackhole_from_resumedata_is_stack_critical(monkeypatch):
+    # Issue #5761: reading a section can hit a stack check (when allocating
+    # virtuals) after the frames below have pushed their rvmprof entries.
+    # A StackOverflow there would leave those entries on the rvmprof stack.
+    # So the whole chain of blackhole interpreters must be built as
+    # stack-critical code, not only consume_vref_and_vable().
+    from rpython.rlib import rstack
+    state = {'critical': False}
+    def start():
+        assert not state['critical']
+        state['critical'] = True
+    def stop():
+        assert state['critical']
+        state['critical'] = False
+    monkeypatch.setattr(rstack, '_stack_criticalcode_start', start)
+    monkeypatch.setattr(rstack, '_stack_criticalcode_stop', stop)
+    log = []
+
+    class FakeBlackholeInterp(object):
+        def setposition(self, jitcode, pc):
+            log.append(('setposition', jitcode.name, state['critical']))
+            self.jitcode = jitcode
+        def get_current_position_info(self):
+            # called by consume_one_section()
+            log.append(('consume_one_section', self.jitcode.name,
+                        state['critical']))
+            return 0      # offset of "\x00\x00\x00": no live registers
+        def handle_rvmprof_enter(self):
+            log.append(('handle_rvmprof_enter', self.jitcode.name,
+                        state['critical']))
+            if self.jitcode.name == builder.fail_in_rvmprof_enter:
+                raise ValueError
+
+    class FakeBuilder(object):
+        fail_in_rvmprof_enter = None
+        def acquire_interp(self):
+            return FakeBlackholeInterp()
+
+    class FakeJitDriverSD(object):
+        virtualizable_info = None
+        greenfield_info = None
+
+    builder = FakeBuilder()
+    builder.metainterp_sd = MyMetaInterp()
+    builder.metainterp_sd.liveness_info = "\x00\x00\x00"
+    builder.metainterp_sd.virtualref_info = None
+    jitcodes = [FakeJitCode("outer", 0), FakeJitCode("inner", 1)]
+    storage = Storage()
+    # count, no virtualizable, no vrefs, two frames (jitcode index, pc)
+    storage.rd_numb = Numbering([0, 0, 0, 0, 10, 1, 20])
+    #
+    curbh = blackhole_from_resumedata(builder, jitcodes, FakeJitDriverSD(),
+                                      storage, "deadframe")
+    assert curbh.jitcode.name == "inner"
+    assert curbh.nextblackholeinterp.jitcode.name == "outer"
+    assert curbh.nextblackholeinterp.nextblackholeinterp is None
+    assert log == [
+        ('setposition', 'outer', True),
+        ('consume_one_section', 'outer', True),
+        ('handle_rvmprof_enter', 'outer', True),
+        ('setposition', 'inner', True),
+        ('consume_one_section', 'inner', True),
+        ('handle_rvmprof_enter', 'inner', True),
+    ]
+    assert not state['critical']
+    #
+    # an exception leaves the stack-critical code too
+    builder.fail_in_rvmprof_enter = "inner"
+    with py.test.raises(ValueError):
+        blackhole_from_resumedata(builder, jitcodes, FakeJitDriverSD(),
+                                  storage, "deadframe")
+    assert not state['critical']
 
 # ____________________________________________________________
 

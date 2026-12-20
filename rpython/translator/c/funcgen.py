@@ -92,6 +92,7 @@ class FunctionCodeGenerator(object):
 
         self.illtypes = None
         self._uses_computed_goto = self._check_for_computed_goto()
+        self.debugtracebackindex = -1
 
     def _iter_computed_goto_blocks(self):
         """Yield (block, non_default_links) for every block that uses computed goto."""
@@ -1214,23 +1215,27 @@ class FunctionCodeGenerator(object):
             self.expr(op.args[1]),
             self.expr(op.args[2]))
 
-    def getdebugfunctionname(self):
-        name = self.functionname
-        if name.startswith('pypy_g_'):
-            name = name[7:]
-        return name
+    def getdebugtracebackindex(self):
+        if self.debugtracebackindex < 0:
+            name = self.functionname
+            if name.startswith('pypy_g_'):
+                name = name[7:]
+            names = self.db.debug_traceback_names
+            self.debugtracebackindex = len(names)
+            names.append((self.db.debug_traceback_cfilename, name))
+        return self.debugtracebackindex
 
     def OP_DEBUG_RECORD_TRACEBACK(self, op):
-        return 'PYPY_DEBUG_RECORD_TRACEBACK("%s");' % (
-            self.getdebugfunctionname(),)
+        return 'PYPY_DEBUG_RECORD_TRACEBACK(%d);' % (
+            self.getdebugtracebackindex(),)
 
     def OP_DEBUG_CATCH_EXCEPTION(self, op):
         gottype = self.expr(op.args[0])
         exprs = []
         for c_limited_type in op.args[1:]:
             exprs.append('%s == %s' % (gottype, self.expr(c_limited_type)))
-        return 'PYPY_DEBUG_CATCH_EXCEPTION("%s", %s, %s);' % (
-            self.getdebugfunctionname(), gottype, ' || '.join(exprs))
+        return 'PYPY_DEBUG_CATCH_EXCEPTION(%d, %s, %s);' % (
+            self.getdebugtracebackindex(), gottype, ' || '.join(exprs))
 
     def OP_INT_BETWEEN(self, op):
         if (isinstance(op.args[0], Constant) and

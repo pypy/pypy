@@ -38,5 +38,5 @@ class Hurd(BaseHurd):
     shared_only = () # it seems that on 32-bit GNU, compiling with -fPIC
                      # gives assembler that asmgcc is not happy about.
 
-class HurdPIC(BaseHurd):
+class Hurd_64(BaseHurd):
     pass

@@ -53,7 +53,8 @@ class NiceCompile(object):
             srcname = srcname[:-1]
         if os.path.exists(srcname):
             self.srcname = srcname
-            self.srctext = open(srcname).read()
+            with open(srcname) as f:
+                self.srctext = f.read()
         else:
             # missing source, what to do?
             self.srctext = None

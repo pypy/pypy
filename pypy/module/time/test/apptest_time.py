@@ -127,6 +127,7 @@ def test_asctime():
     raises(TypeError, time.asctime, (1, 2))
     raises(TypeError, time.asctime, (1, 2, 3, 4, 5, 6, 'f', 8, 9))
     raises(TypeError, time.asctime, "foo")
+    raises(OverflowError, time.asctime, (2 ** 31,) + (0,) * 8)
     res = time.asctime()
     assert isinstance(res, str)
     time.asctime(time.localtime())

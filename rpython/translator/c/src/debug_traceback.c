@@ -11,7 +11,8 @@ void pypy_debug_traceback_print(void)
   int i;
   int skipping;
   void *my_etype = RPyFetchExceptionType();
-  struct pypydtpos_s *location;
+  unsigned long long location;
+  const int *names;
   void *etype;
   int has_loc;
 
@@ -31,7 +32,7 @@ void pypy_debug_traceback_print(void)
 
       location = pypy_debug_tracebacks[i].location;
       etype    = pypy_debug_tracebacks[i].exctype;
-      has_loc  = location != NULL && location != PYPYDTPOS_RERAISE;
+      has_loc  = location != 0 && location != PYPYDTPOS_RERAISE;
 
       if (skipping && has_loc && etype == my_etype)
         skipping = 0;     /* found the matching "f:17, &KeyError */
@@ -39,11 +40,16 @@ void pypy_debug_traceback_print(void)
       if (!skipping)
         {
           if (has_loc)
-            fprintf(stderr, "  File \"%s\", line %d, in %s\n",
-                    location->filename, location->lineno, location->funcname);
+            {
+              names = &pypy_debug_traceback_names[2 * (location >> 32)];
+              fprintf(stderr, "  File \"%s\", line %d, in %s\n",
+                      pypy_debug_traceback_strings + names[0],
+                      (int)(location & 0xffffffff),
+                      pypy_debug_traceback_strings + names[1]);
+            }
           else
             {
-              /* line "NULL, &KeyError" or "RERAISE, &KeyError" */
+              /* line "0, &KeyError" or "RERAISE, &KeyError" */
               if (!my_etype)
                 my_etype = etype;
               if (etype != my_etype)
@@ -52,7 +58,7 @@ void pypy_debug_traceback_print(void)
                                   "incomplete or corrupted!\n");
                   break;
                 }
-              if (location == NULL)  /* found the place that raised the exc */
+              if (location == 0)  /* found the place that raised the exc */
                 break;
               skipping = 1;     /* RERAISE: skip until "f:17, &KeyError" */
             }

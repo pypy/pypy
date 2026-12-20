@@ -19,11 +19,14 @@ from rpython.jit.metainterp.optimizeopt.intutils import (
     unmask_one,
     unmask_zero,
     next_pow2_m1,
+    _min_or, _max_or, _unsigned_xor_range,
     lowest_set_bit_only,
     leading_zeros_mask,
     flip_msb,
     msbonly,
     same_sign,
+    tnum_add,
+    tnum_join,
 )
 from rpython.jit.metainterp.optimize import InvalidLoop
 
@@ -92,6 +95,12 @@ def z3_tnum_condition(variable, tvalue, tmask):
 
 def z3_tvalue_tmask_are_valid(tvalue, tmask):
     return tvalue & ~tmask == tvalue
+
+def z3_tnum_subset(a, b):
+    """Every bit fixed by b must also be fixed to the same value by a."""
+    av, am = a
+    bv, bm = b
+    return z3.And((am & ~bm) == 0, (av & ~bm) == bv)
 
 def to_z3(bound, variable=None):
     global varname_counter
@@ -425,6 +434,32 @@ def test_xor(b1, b2):
     var3, formula3 = to_z3(b3, var1 ^ var2)
     check_implies(formula1, formula2, conclusion=formula3)
 
+@given(ints, ints, ints, ints)
+def test_bitwise_range_endpoints(a, b, c, d):
+    # Only interval constraints on the inputs: the signed endpoints must
+    # both be attainable, including after the IntBound constructor shrinks.
+    lhs = IntBound(min(a, b), max(a, b))
+    rhs = IntBound(min(c, d), max(c, d))
+    x, y = z3.BitVecs('x y', LONG_BIT)
+    s = z3.Solver()
+    s.add(lhs.lower <= x, x <= lhs.upper, rhs.lower <= y, y <= rhs.upper)
+    for result, bound in [(x & y, lhs.and_bound(rhs)),
+                          (x | y, lhs.or_bound(rhs)),
+                          (x ^ y, lhs.xor_bound(rhs))]:
+        assert s.check(result == bound.lower) == z3.sat
+        assert s.check(result == bound.upper) == z3.sat
+        assert s.check(z3.Or(result < bound.lower, result > bound.upper)) == z3.unsat
+
+
+@given(bounds)
+def test_signext(b1):
+    x, premise = to_z3(b1)
+    for numbytes in (1, 2, 4):
+        width = numbytes * 8
+        result = z3.SignExt(LONG_BIT - width, z3.Extract(width - 1, 0, x))
+        _, conclusion = to_z3(b1.signext_bound(numbytes), result)
+        check_implies(premise, conclusion=conclusion)
+
 @given(bounds)
 def test_invert(b1):
     b2 = b1.invert_bound()
@@ -597,6 +632,11 @@ class Z3IntBound(IntBound):
         return res
 
     @staticmethod
+    def _signext_uint(x, numbytes):
+        width = numbytes * 8
+        return z3.SignExt(LONG_BIT - width, z3.Extract(width - 1, 0, x))
+
+    @staticmethod
     def intmask(x):
         # casts from unsigned to signed don't actually matter to Z3
         return x
@@ -688,6 +728,22 @@ class Z3IntBound(IntBound):
     def get_constant_int(self):
         unknown = z3.FreshConst(z3.BitVecSort(LONG_BIT), 'get_constant_int')
         return z3.If(self.is_constant(), self.lower, unknown)
+
+    def signext_bound(self, numbytes):
+        numbits = numbytes * 8
+        if numbits == LONG_BIT:
+            return self.clone()
+        signbit = BitVecVal(1 << (numbits - 1))
+        tvalue = self._signext_uint(self.tvalue, numbytes)
+        tmask = self._signext_uint(self.tmask, numbytes)
+        slower = self._signext_uint(self.lower, numbytes)
+        supper = self._signext_uint(self.upper, numbytes)
+        monotonic = z3.And(slower <= supper,
+                           z3.ULT(self.upper - self.lower,
+                                  BitVecVal(1) << numbits))
+        return Z3IntBound(z3.If(monotonic, slower, -signbit),
+                          z3.If(monotonic, supper, signbit - 1),
+                          tvalue, tmask)
     # ____________________________________________________________
 
     def z3_formula(self, variable=None, must_be_minimal=False):
@@ -759,6 +815,16 @@ def make_z3_intbounds_instance(name, concrete_variable=None):
     lower = BitVec(name + "_lower")
     return Z3IntBound(lower, upper, tvalue, tmask, variable)
 
+@pytest.mark.parametrize("numbytes", [1, 2, 4] + ([8] if LONG_BIT == 64 else []))
+def test_prove_signext_bound_logic(numbytes):
+    bound = make_z3_intbounds_instance('self')
+    result = bound.signext_bound(numbytes)
+    shift = LONG_BIT - numbytes * 8
+    # Move the source sign bit to the top, then shift back arithmetically.
+    concrete = (bound.concrete_variable << shift) >> shift
+    bound.prove_implies(conclusion=result.z3_formula(concrete))
+
+
 def test_prove_invert():
     bound = make_z3_intbounds_instance('self')
     b2 = bound.invert_bound()
@@ -795,98 +861,137 @@ def test_prove_min_max_signed_by_knownbits():
         conclusion=z3_tnum_condition(maximum, bound.tvalue, bound.tmask),
     )
 
-def test_prove_or():
+# ____________________________________________________________
+# bitwise operations
+
+@pytest.mark.parametrize('method,operation', [
+    ('_tnum_and', operator.and_), ('_tnum_or', operator.or_), ('_tnum_xor', operator.xor),
+])
+def test_prove_bitwise_knownbits(method, operation):
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
-    b3 = b1.or_bound(b2)
-    b3.concrete_variable = b1.concrete_variable | b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3
-    )
+    value, mask = getattr(b1, method)(b2)
+    result = operation(b1.concrete_variable, b2.concrete_variable)
+    b1.prove_implies(b2, conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                                           z3_tnum_condition(result, value, mask)))
 
-def test_prove_or_bounds_implied_by_knownbits():
+
+@pytest.mark.parametrize('method', ['_tnum_or', '_tnum_xor'])
+def test_prove_bitwise_bounds_implied_by_knownbits(method):
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
-    b3 = b1.or_bound(b2)
-    # similar to test_prove_xor_bounds_implied_by_knownbits, the following
-    # logic was used to give explicit bounds for or of two nonnegative numbers.
-    mostsignificant = b1.upper | b2.upper
-    upper = next_pow2_m1(mostsignificant)
-    result = b1.concrete_variable | b2.concrete_variable
-    b1.prove_implies(
-        b1.z3_formula(must_be_minimal=True),
-        b2.z3_formula(must_be_minimal=True),
-        b1.lower >= 0,
-        b2.lower >= 0,
-        conclusion=z3.And(b3.upper <= upper, b3.lower >= 0),
-    )
+    result = Z3IntBound.from_knownbits(*getattr(b1, method)(b2))
+    # For nonnegative operands, the known bits alone give this interval.
+    upper = next_pow2_m1(b1.upper | b2.upper)
+    prove_implies(b1.z3_formula(must_be_minimal=True),
+                  b2.z3_formula(must_be_minimal=True),
+                  b1.lower >= 0, b2.lower >= 0,
+                  conclusion=z3.And(result.lower >= 0, result.upper <= upper))
 
-def test_prove_xor():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    b3 = b1.xor_bound(b2)
-    b3.concrete_variable = b1.concrete_variable ^ b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3,
-    )
 
-def test_prove_xor_bounds_implied_by_knownbits():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
+def z3_crossing_interval_first(a, b, c, d):
+    # Both range helpers swap operands if only the second interval crosses zero.
+    return z3.Implies(z3.And(c < 0, d >= 0), z3.And(a < 0, b >= 0))
 
-    # for non-negative b1 and b2, xor_bound used to contain code that set the
-    # lower bound to 0, and an upper bound to:
-    mostsignificant = b1.upper | b2.upper
-    upper = next_pow2_m1(mostsignificant)
-    # this is unnecessary, because the information is implied by the knownbits,
-    # which we prove here
 
-    result = b1.concrete_variable ^ b2.concrete_variable
+@pytest.fixture
+def symbolic_or_range(monkeypatch):
+    from rpython.jit.metainterp.optimizeopt import intutils
+    # Run _min_or itself, replacing Python's max on symbolic signed words.
+    monkeypatch.setattr(intutils, 'max', z3_max, raising=False)
+    return z3_or_range
 
-    b3 = b1.xor_bound(b2)
-    b3.concrete_variable = result
-    b1.prove_implies(
-        b1.z3_formula(must_be_minimal=True),
-        b2.z3_formula(must_be_minimal=True),
-        b1.lower >= 0,
-        b2.lower >= 0,
-        # check that the maximum implied by the known bits is not worse than
-        # the maximum computed by the expression above
-        conclusion=z3.And(b3.upper <= upper, b3.lower >= 0),
-    )
 
-def test_prove_and():
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    tvalue, tmask = b1._tnum_and(b2)
-    b1.prove_implies(
-        b2,
-        conclusion=z3.And(
-            z3_tvalue_tmask_are_valid(tvalue, tmask),
-            z3_tnum_condition(b1.concrete_variable & b2.concrete_variable, tvalue, tmask)),
-    )
+def z3_or_range(a, b, c, d):
+    crossing = z3.And(a < 0, b >= 0)
+    negative_rhs = z3.And(crossing, d < 0)
+    last = z3.If(crossing, -1, b)
+    lower = z3.If(z3.And(crossing, c < 0), z3_min(a, c), _min_or(a, last, c, d))
+    a = z3.If(crossing, 0, a)
+    first_rhs = z3.If(crossing, z3_max(c, 0), c)
+    upper = _max_or(b, d, next_pow2_m1((a ^ b) | (first_rhs ^ d)))
+    return z3.If(negative_rhs, c, lower), z3.If(negative_rhs, -1, upper)
 
-def test_prove_and_bound_logic():
-    def and_bound(self, other):
-        # Model the result before the runtime constructor calls shrink().
-        pos1 = self.known_nonnegative()
-        pos2 = other.known_nonnegative()
-        lower = z3.If(z3.Or(pos1, pos2), BitVecVal(0), MININT)
-        upper = z3.If(pos1, self.upper, MAXINT)
-        upper = z3.If(pos2, z3_min(upper, other.upper), upper)
-        tvalue, tmask = self._tnum_and(other)
-        return Z3IntBound(lower, upper, tvalue, tmask)
 
-    b1 = make_z3_intbounds_instance('self')
-    b2 = make_z3_intbounds_instance('other')
-    b3 = and_bound(b1, b2)
-    b3.concrete_variable = b1.concrete_variable & b2.concrete_variable
-    b1.prove_implies(
-        b2,
-        conclusion=b3,
-    )
+def test_prove_unsigned_xor_range():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = _unsigned_xor_range(a, b, c, d)
+    prove_implies(z3.ULE(a, x), z3.ULE(x, b), z3.ULE(c, y), z3.ULE(y, d),
+                  conclusion=z3.And(z3.ULE(lower, x ^ y), z3.ULE(x ^ y, upper)))
+
+
+def z3_xor_range(a, b, c, d):
+    # Bias x and the result by the sign bit. Only the second interval needs splitting.
+    signbit = 1 << (a.size() - 1)
+    full_range = z3.Or(z3.And(a == -signbit, b == signbit - 1),
+                       z3.And(c == -signbit, d == signbit - 1))
+    a, b = a ^ signbit, b ^ signbit
+    lo, hi = _unsigned_xor_range(a, b, c, d)
+    neg_lo, neg_hi = _unsigned_xor_range(a, b, c, -1)
+    pos_lo, pos_hi = _unsigned_xor_range(a, b, 0, d)
+    split = z3.And(c < 0, d >= 0)
+    lower = z3.If(split, z3_min(neg_lo ^ signbit, pos_lo ^ signbit), lo ^ signbit)
+    upper = z3.If(split, z3_max(neg_hi ^ signbit, pos_hi ^ signbit), hi ^ signbit)
+    return z3.If(full_range, -signbit, lower), z3.If(full_range, signbit - 1, upper)
+
+
+def test_prove_or_range_logic(symbolic_or_range):
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = symbolic_or_range(a, b, c, d)
+    prove_implies(z3_crossing_interval_first(a, b, c, d), a <= x, x <= b, c <= y, y <= d,
+                  conclusion=z3.And(lower <= (x | y), (x | y) <= upper))
+
+
+def test_prove_xor_range_logic():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    lower, upper = z3_xor_range(a, b, c, d)
+    prove_implies(z3_crossing_interval_first(a, b, c, d), a <= x, x <= b, c <= y, y <= d,
+                  conclusion=z3.And(lower <= (x ^ y), (x ^ y) <= upper))
+
+
+@z3_with_reduced_bitwidth(5)
+def test_prove_xor_range_endpoints_logic():
+    a, b, c, d, x, y = z3.BitVecs('a b c d x y', LONG_BIT)
+    for endpoint in z3_xor_range(a, b, c, d):
+        prove_implies(z3_crossing_interval_first(a, b, c, d), a <= b, c <= d, conclusion=z3.Exists(
+            [x, y], z3.And(a <= x, x <= b, c <= y, y <= d, (x ^ y) == endpoint)))
+
+
+def test_prove_or_range_endpoints_logic(symbolic_or_range):
+    a, b, c, d = z3.BitVecs('a b c d', LONG_BIT)
+    lower, upper = symbolic_or_range(a, b, c, d)
+    crossing = z3.And(a < 0, b >= 0)
+
+    def attains(endpoint, x, y):
+        return z3.And(a <= x, x <= b, c <= y, y <= d, (x | y) == endpoint)
+
+    # Raise one lower endpoint at the highest candidate bit and clear its
+    # suffix. The other operand already has that bit set. When an interval
+    # crosses zero, the minimum can also be the other operand ORed with zero.
+    last = z3.If(crossing, -1, b)
+    candidates = (~a & c & next_pow2_m1(a ^ last)) | (a & ~c & next_pow2_m1(c ^ d))
+    suffix = next_pow2_m1(candidates)
+    bit = suffix ^ z3.LShR(suffix, 1)
+    prove_implies(a <= b, c <= d, z3_crossing_interval_first(a, b, c, d), conclusion=z3.Or(
+        attains(lower, (a & ~suffix) | bit, c), attains(lower, a, (c & ~suffix) | bit),
+        attains(lower, 0, c), attains(lower, a, 0)))
+
+    # Lower one upper endpoint at a shared one and fill its suffix. If the
+    # first interval contains -1, that can already attain the maximum.
+    first = z3.If(crossing, 0, a)
+    second = z3.If(crossing, z3_max(c, 0), c)
+    suffix = next_pow2_m1(b & d & next_pow2_m1((first ^ b) | (second ^ d)))
+    ones = z3.LShR(suffix, 1)
+    prove_implies(a <= b, c <= d, z3_crossing_interval_first(a, b, c, d), conclusion=z3.Or(
+        attains(upper, (b & ~suffix) | ones, d), attains(upper, b, (d & ~suffix) | ones),
+        attains(upper, -1, d)))
+
+
+def test_prove_and_range_via_or():
+    x, y = z3.BitVecs('x y', LONG_BIT)
+    prove((x <= y) == (~y <= ~x))
+    prove((x & y) == ~(~x | ~y))
+
 
 def test_prove_add_knownbits():
     b1 = make_z3_intbounds_instance('self')
@@ -945,6 +1050,18 @@ def test_prove_mul2_bound_no_overflow():
         no_ovf,
         conclusion=z3.And(b2.tvalue & 1 == 0, b2.tmask & 1 == 0)
     )
+
+def test_prove_force_ge_zero_bound_logic():
+    bound = make_z3_intbounds_instance('self')
+    x = bound.concrete_variable
+    result = z3.If(x < 0, BitVecVal(0), x)
+    bound.prove_implies(bound.known_nonnegative(), conclusion=bound.z3_formula(result))
+    zero = BitVecVal(0)
+    value, mask = tnum_join(bound.tvalue, bound.tmask, zero, zero)
+    bound.prove_implies(z3.Not(bound.known_nonnegative()),
+                        conclusion=z3.And(0 <= result, result <= z3_max(zero, bound.upper),
+                                          z3_tnum_condition(result, value, mask)))
+
 
 def test_prove_neg_logic():
     b1 = make_z3_intbounds_instance('self')
@@ -1156,6 +1273,70 @@ def test_prove_known_cmp():
         b1.known_ge(b2),
         conclusion=b1.concrete_variable >= b2.concrete_variable,
     )
+
+def test_prove_tnum_subset():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    x = BitVec('x')
+    valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_condition(x, *a),
+                  conclusion=z3_tnum_condition(x, *b))
+
+    # Conversely, if the subset check fails, exhibit a word in a outside b.
+    # Choose a's unknown bits to disagree with b wherever b fixes a bit.
+    av, am = a
+    bv, bm = b
+    witness = av | (am & ~bv)
+    prove_implies(valid, z3.Not(z3_tnum_subset(a, b)),
+                  conclusion=z3.And(z3_tnum_condition(witness, *a),
+                                    z3.Not(z3_tnum_condition(witness, *b))))
+
+
+def test_prove_tnum_subset_partial_order():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    c = z3.BitVecs('cv cm', LONG_BIT)
+    valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b),
+                   z3_tvalue_tmask_are_valid(*c))
+    prove_implies(valid, conclusion=z3_tnum_subset(a, a))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_subset(b, a),
+                  conclusion=z3.And(a[0] == b[0], a[1] == b[1]))
+    prove_implies(valid, z3_tnum_subset(a, b), z3_tnum_subset(b, c),
+                  conclusion=z3_tnum_subset(a, c))
+
+
+def test_prove_tnum_join():
+    a = z3.BitVecs('av am', LONG_BIT)
+    b = z3.BitVecs('bv bm', LONG_BIT)
+    inputs_valid = z3.And(z3_tvalue_tmask_are_valid(*a), z3_tvalue_tmask_are_valid(*b))
+    av, am = a
+    bv, bm = b
+    c = tnum_join(av, am, bv, bm)
+    prove_implies(inputs_valid, conclusion=z3.And(
+        z3_tvalue_tmask_are_valid(*c), z3_tnum_subset(a, c), z3_tnum_subset(b, c)))
+
+    # If z is another valid join of a and b, it must contain c.
+    z = z3.BitVecs('zv zm', LONG_BIT)
+    prove_implies(inputs_valid, z3_tvalue_tmask_are_valid(*z),
+                  z3_tnum_subset(a, z), z3_tnum_subset(b, z),
+                  conclusion=z3_tnum_subset(c, z))
+
+
+def test_prove_tnum_join_algebraic_laws():
+    av, am, bv, bm, cv, cm = z3.BitVecs('av am bv bm cv cm', LONG_BIT)
+    abv, abm = tnum_join(av, am, bv, bm)
+    bav, bam = tnum_join(bv, bm, av, am)
+    aav, aam = tnum_join(av, am, av, am)
+    bcv, bcm = tnum_join(bv, bm, cv, cm)
+    left_v, left_m = tnum_join(abv, abm, cv, cm)
+    right_v, right_m = tnum_join(av, am, bcv, bcm)
+    prove_implies(z3_tvalue_tmask_are_valid(av, am),
+                  z3_tvalue_tmask_are_valid(bv, bm),
+                  z3_tvalue_tmask_are_valid(cv, cm),
+                  conclusion=z3.And(abv == bav, abm == bam,
+                                    aav == av, aam == am,
+                                    left_v == right_v, left_m == right_m))
+
 
 def test_prove_tnum_intersect():
     b1 = make_z3_intbounds_instance('self')
@@ -1515,7 +1696,72 @@ def test_prove_lshift_knownbits():
         conclusion=z3_tnum_condition(result, tvalue, tmask)
     )
 
-def test_prove_lshift_knownbits_logic():
+def test_prove_variable_shift_seed_logic():
+    counts = make_z3_intbounds_instance('counts')
+    count = counts.concrete_variable
+    _, largest = z3_shrink_endpoints(counts)
+    oversized = counts.upper >= LONG_BIT
+    stop = z3.If(oversized, BitVecVal(LONG_BIT), largest)
+    # The seed covers the largest in-range count or all oversized counts.
+    # Every other feasible count must be visited by range(lower, stop).
+    seeded = z3.If(oversized, count >= LONG_BIT, count == stop)
+    visited = z3.And(counts.lower <= count, count < stop, counts.z3_formula(count))
+    counts.prove_implies(counts.known_nonnegative(), conclusion=z3.And(
+        z3.Implies(z3.Not(oversized), counts.z3_formula(stop)),
+        z3.Xor(seeded, visited)))
+
+
+def test_prove_tnum_join_definite_possible():
+    av, am, bv, bm = z3.BitVecs('av am bv bm', LONG_BIT)
+    value, mask = tnum_join(av, am, bv, bm)
+    # Joining one more candidate gives exactly the unrolled proof's update.
+    prove_implies(z3_tvalue_tmask_are_valid(av, am), z3_tvalue_tmask_are_valid(bv, bm),
+                  conclusion=z3.And(value == (av & bv),
+                                    (value | mask) == ((av | am) | (bv | bm))))
+
+
+@pytest.mark.parametrize('method,operation', [
+    ('_tnum_lshift', operator.lshift), ('_tnum_rshift', operator.rshift),
+    ('_tnum_urshift', z3.LShR),
+])
+def test_prove_variable_shift_knownbits_logic(method, operation):
+    operand = make_z3_intbounds_instance('operand')
+    counts = make_z3_intbounds_instance('counts')
+    shift = getattr(operand, method)
+    zero, ones = BitVecVal(0), BitVecVal(-1)
+    value, mask = shift(LONG_BIT - 1) if method == '_tnum_rshift' else (zero, zero)
+    definite = z3.If(counts.upper >= LONG_BIT, value, ones)
+    possible = z3.If(counts.upper >= LONG_BIT, value | mask, zero)
+
+    # The seed proof accounts for all candidates, and the join proof above
+    # lets us flatten the loop into bitwise ANDs and ORs. Once all bits
+    # are unknown these accumulators stay at (zero, ones), as at early exit.
+    for i in range(LONG_BIT):
+        included = counts.z3_formula(BitVecVal(i))
+        value, mask = shift(i)
+        definite &= z3.If(included, value, ones)
+        possible |= z3.If(included, value | mask, zero)
+    value = z3.If(counts.lower < 0, zero, definite)
+    mask = z3.If(counts.lower < 0, ones, possible & ~definite)
+
+    # Split only the concrete count. Its interval and known bits remain
+    # symbolic in every query, so each proof checks the entire join.
+    for i in range(LONG_BIT + 1):
+        if i == LONG_BIT:
+            count = counts.concrete_variable
+            # Unsigned comparison includes negative counts as well.
+            case = z3.UGE(count, LONG_BIT)
+        else:
+            count = BitVecVal(i)
+            case = True
+        result = operation(operand.concrete_variable, count)
+        operand.prove_implies(
+            counts.z3_formula(count), case,
+            conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                              z3_tnum_condition(result, value, mask)))
+
+
+def test_prove_lshift_constant_knownbits_logic():
     def lshift_knownbits(self, other):
         c = other.lower
         shifted_value, shifted_mask = self._tnum_lshift(c)
@@ -1530,7 +1776,7 @@ def test_prove_lshift_knownbits_logic():
     tvalue, tmask = lshift_knownbits(b1, b2)
     result = b1.concrete_variable << b2.concrete_variable
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )
@@ -1601,7 +1847,7 @@ def test_prove_rshift_bound_logic():
         conclusion=z3.And(lower <= result, result <= upper),
     )
 
-def test_prove_rshift_knownbits_logic():
+def test_prove_rshift_constant_knownbits_logic():
     def rshift_knownbits(self, other):
         c = other.lower
         shifted_value, shifted_mask = self._tnum_rshift(c)
@@ -1623,7 +1869,7 @@ def test_prove_rshift_knownbits_logic():
     tvalue, tmask = rshift_knownbits(b1, b2)
     result = b1.concrete_variable >> b2.concrete_variable
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )
@@ -1638,7 +1884,7 @@ def test_prove_urshift_knownbits():
         conclusion=z3_tnum_condition(result, tvalue, tmask),
     )
 
-def test_prove_urshift_knownbits_logic():
+def test_prove_urshift_constant_knownbits_logic():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
     result = z3.LShR(b1.concrete_variable, b2.concrete_variable)
@@ -1649,7 +1895,7 @@ def test_prove_urshift_knownbits_logic():
     tvalue = z3.If(large_shift, 0, z3.If(valid_shift, shifted_value, 0))
     tmask = z3.If(large_shift, 0, z3.If(valid_shift, shifted_mask, -1))
     b1.prove_implies(
-        b2,
+        b2, b2.is_constant(),
         conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
                           z3_tnum_condition(result, tvalue, tmask)),
     )
@@ -1690,14 +1936,13 @@ def test_prove_lshift_bound_backwards_logic():
         ),
     )
 
-def test_prove_rshift_bound_backwards_logic():
+@pytest.mark.parametrize("rshift", [operator.rshift, z3.LShR])
+def test_prove_rshift_bound_backwards_knownbits(rshift):
     b1 = make_z3_intbounds_instance('self')
     c_other = BitVec('const')
-    res = b1.concrete_variable >> c_other
+    res = rshift(b1.concrete_variable, c_other)
     bresult = make_z3_intbounds_instance('result', res)
-    tvalue = bresult.tvalue << c_other
-    tmask = bresult.tmask << c_other
-    tmask |= (1 << c_other) - 1
+    tvalue, tmask = bresult._tnum_rshift_backwards(c_other)
     b1.prove_implies(
         bresult,
         0 <= c_other,
@@ -1705,6 +1950,55 @@ def test_prove_rshift_bound_backwards_logic():
         conclusion=z3_tnum_condition(b1.concrete_variable, tvalue, tmask)
     )
 
+
+def test_prove_rshift_bound_backwards_range_logic():
+    x, lower, upper = z3.BitVecs("x lower upper", LONG_BIT)
+    for shift in range(LONG_BIT):
+        result = x >> shift
+        min_result = BitVecVal(MININT >> shift)
+        max_result = BitVecVal(MAXINT >> shift)
+        lo = z3.If(lower > min_result, lower, min_result)
+        hi = z3.If(upper < max_result, upper, max_result)
+        input_lower = lo << shift
+        input_upper = (hi << shift) | ((1 << shift) - 1)
+        prove(z3.And(lower <= result, result <= upper) ==
+              z3.And(lo <= hi, input_lower <= x, x <= input_upper))
+
+
+def test_prove_inverse_odd_word_logic():
+    c, inv, x = z3.BitVecs('c inv x', LONG_BIT)
+    # Starting with inv = 1 gives one correct bit.
+    prove_implies((c & 1) == 1, conclusion=((1 - c) & 1) == 0)
+    error = 1 - c * inv
+    updated = inv * (2 - c * inv)
+    prove(z3.simplify(1 - c * updated == error * error, som=True))
+    # Each Newton step doubles the number of low zero bits in the error.
+    e = BitVec('e')
+    bits = 1
+    while bits < LONG_BIT:
+        low = (1 << bits) - 1
+        bits *= 2
+        prove_implies((e & low) == 0, conclusion=((e * e) & ((1 << bits) - 1)) == 0)
+    # Now c*inv == 1, so the inverse recovers x even when c*x wraps.
+    prove(z3.simplify(inv * (c * x) - x == (inv * c - 1) * x, som=True))
+
+
+@z3_with_reduced_bitwidth(6)
+def test_prove_mul_knownbits_logic():
+    a = make_z3_intbounds_instance('a')
+    b = make_z3_intbounds_instance('b')
+    value = mask = BitVecVal(0)
+    # Unroll the scan in _tnum_mul. Either operand can be the multiplier.
+    for i in range(LONG_BIT):
+        added_value, added_mask = tnum_add(value, mask, b.tvalue << i, b.tmask << i)
+        joined_value, joined_mask = tnum_join(value, mask, added_value, added_mask)
+        known_one = (a.tvalue & (1 << i)) != 0
+        unknown = (a.tmask & (1 << i)) != 0
+        value = z3.If(known_one, added_value, z3.If(unknown, joined_value, value))
+        mask = z3.If(known_one, added_mask, z3.If(unknown, joined_mask, mask))
+    product = a.concrete_variable * b.concrete_variable
+    a.prove_implies(b, conclusion=z3.And(z3_tvalue_tmask_are_valid(value, mask),
+                                         z3_tnum_condition(product, value, mask)))
 
 @z3_with_reduced_bitwidth(8)
 def test_prove_mul_bound_logic():
@@ -1723,6 +2017,16 @@ def test_prove_mul_bound_logic():
         conclusion=z3.And(min1 <= result, result <= max1, no_ovf),
     )
 
+@z3_with_reduced_bitwidth(5)
+def test_prove_mul_bound_no_overflow_logic():
+    a = make_z3_intbounds_instance('a')
+    b = make_z3_intbounds_instance('b')
+    result, no_ovf = z3_mul_overflow(a.concrete_variable, b.concrete_variable)
+    corners = [z3_saturating_mul(x, y) for x in (a.lower, a.upper)
+                                       for y in (b.lower, b.upper)]
+    a.prove_implies(b, no_ovf, conclusion=z3.And(
+        z3_min(*corners) <= result, result <= z3_max(*corners)))
+
 @z3_with_reduced_bitwidth(8)
 def test_prove_mul_bound_cannot_overflow_logic():
     b1 = make_z3_intbounds_instance('self')
@@ -1737,6 +2041,15 @@ def test_prove_mul_bound_cannot_overflow_logic():
         z3.And(no_ovf1, no_ovf2, no_ovf3, no_ovf4),
         conclusion=no_ovf_result,
     )
+
+@z3_with_reduced_bitwidth(12)
+def test_prove_square_known_zero_bits_logic():
+    a = make_z3_intbounds_instance('a')
+    p = lowest_set_bit_only(a.tvalue | a.tmask)
+    square_bit = p * p
+    zeros = (square_bit << 1) | z3.If((a.tvalue & p) != 0, square_bit << 2, 0)
+    product = a.concrete_variable * a.concrete_variable
+    a.prove_implies(conclusion=(product & zeros) == 0)
 
 @z3_with_reduced_bitwidth(12)
 def test_prove_square_bound_no_overflow_logic():
@@ -1759,12 +2072,34 @@ def z3_pymod_nonzero(x, y):
     return res, y != 0
 
 @z3_with_reduced_bitwidth(16)
+def test_prove_mod_is_dividend_logic():
+    dividend = make_z3_intbounds_instance('dividend')
+    divisor = make_z3_intbounds_instance('divisor')
+    x = dividend.concrete_variable
+    result, nonzero = z3_pymod_nonzero(x, divisor.concrete_variable)
+    # Prove each branch of mod_is_dividend separately. Removing the call
+    # also removes its exception guard, so nonzero is a conclusion.
+    for condition in (z3.And(dividend.known_nonnegative(), dividend.known_lt(divisor)),
+                      z3.And(dividend.known_le_const(0), dividend.known_gt(divisor))):
+        dividend.prove_implies(divisor, condition,
+                               conclusion=z3.And(nonzero, result == x))
+
+@z3_with_reduced_bitwidth(16)
 def test_prove_mod_bound_logic():
     b1 = make_z3_intbounds_instance('self')
     b2 = make_z3_intbounds_instance('other')
     result, nonzero = z3_pymod_nonzero(b1.concrete_variable, b2.concrete_variable)
+    tvalue, tmask = b1._tnum_mod(b2)
+    b1.prove_implies(
+        b2, nonzero,
+        conclusion=z3.And(z3_tvalue_tmask_are_valid(tvalue, tmask),
+                          z3_tnum_condition(result, tvalue, tmask)))
     b1.prove_implies(
         b2,
         nonzero,
         conclusion=z3.And(result <= z3_max(b2.upper - 1, 0), z3_min(b2.lower + 1, 0) <= result)
     )
+    b1.prove_implies(b2, nonzero, b1.known_nonnegative(),
+                     conclusion=result <= b1.upper)
+    b1.prove_implies(b2, nonzero, b1.known_le_const(0),
+                     conclusion=result >= b1.lower)

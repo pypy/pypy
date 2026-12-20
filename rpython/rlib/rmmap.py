@@ -12,7 +12,7 @@ from rpython.rlib import rposix
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.rlib.objectmodel import we_are_translated, specialize
 from rpython.rlib.nonconst import NonConstant
-from rpython.rlib.rarithmetic import intmask
+from rpython.rlib.rarithmetic import intmask, r_longlong, r_uint
 
 import sys
 import os
@@ -23,7 +23,6 @@ from rpython.tool.twothree import xrange
 
 _POSIX = os.name == "posix"
 _MS_WINDOWS = os.name == "nt"
-_64BIT = "64bit" in platform.architecture()[0]
 _CYGWIN = "cygwin" == sys.platform
 _DARWIN = "darwin" == sys.platform
 _ARM64 = "arm64" == platform.machine()
@@ -53,10 +52,10 @@ class CConfig:
         # ^^^ _GNU_SOURCE is always defined by the ExternalCompilationInfo now
     )
     size_t = rffi_platform.SimpleType("size_t", rffi.LONG)
-    off_t = rffi_platform.SimpleType("off_t", rffi.LONG)
 
 constants = {}
 if _POSIX:
+    CConfig.off_t = rffi_platform.SimpleType("off_t", rffi.LONG)
     # constants, look in sys/mman.h and platform docs for the meaning
     # some constants are linux only so they will be correctly exposed outside
     # depending on the OS
@@ -146,7 +145,10 @@ locals().update(constants)
 
 _ACCESS_DEFAULT, ACCESS_READ, ACCESS_WRITE, ACCESS_COPY = range(4)
 
-if rffi.sizeof(off_t) > rffi.sizeof(lltype.Signed):
+if _MS_WINDOWS:
+    HAVE_LARGEFILE_SUPPORT = (
+        rffi.sizeof(rffi.LONGLONG) > rffi.sizeof(lltype.Signed))
+elif rffi.sizeof(off_t) > rffi.sizeof(lltype.Signed):
     HAVE_LARGEFILE_SUPPORT = True
 else:
     HAVE_LARGEFILE_SUPPORT = False
@@ -313,22 +315,22 @@ elif _MS_WINDOWS:
         finally:
             lltype.free(si, flavor="raw")
 
+    LOW32_MASK = r_longlong(0xFFFFFFFF)
+
+    def _split_64bit(val):
+        val64 = rffi.cast(rffi.LONGLONG, val)
+        return (rffi.cast(DWORD, val64 >> 32),
+                rffi.cast(DWORD, val64 & LOW32_MASK))
+
     def _set_file_size(handle, size):
         """Truncate 'handle' to 'size', leaving the error saved on failure."""
-        if _64BIT:
-            size_high = size >> 32
-            size_low = size & 0xFFFFFFFF
-        else:
-            size_high = 0
-            size_low = size
+        size64 = rffi.cast(rffi.LONGLONG, size)
+        size_high = rffi.cast(LONG, size64 >> 32)
+        size_low = rffi.cast(LONG, size64 & LOW32_MASK)
         FILE_BEGIN = 0
-        high_ref = lltype.malloc(PLONG.TO, 1, flavor='raw')
-        try:
-            high_ref[0] = rffi.cast(LONG, size_high)
-            res = SetFilePointer(handle, rffi.cast(LONG, size_low), high_ref,
-                                 FILE_BEGIN)
-        finally:
-            lltype.free(high_ref, flavor='raw')
+        with lltype.scoped_alloc(PLONG.TO, 1) as high_ref:
+            high_ref[0] = size_high
+            res = SetFilePointer(handle, size_low, high_ref, FILE_BEGIN)
         # a legal position can equal INVALID_SET_FILE_POINTER, so check the
         # error too
         if (rffi.cast(lltype.Unsigned, res) == INVALID_SET_FILE_POINTER and
@@ -337,28 +339,19 @@ elif _MS_WINDOWS:
         return bool(SetEndOfFile(handle))
 
     def _get_file_size(handle):
-        # XXX use native Windows types like WORD
-        high_ref = lltype.malloc(LPDWORD.TO, 1, flavor='raw')
-        try:
+        with lltype.scoped_alloc(LPDWORD.TO, 1, zero=True) as high_ref:
             low = GetFileSize(handle, high_ref)
-            low = rffi.cast(lltype.Signed, low)
-            # XXX should be propagate the real type, allowing
-            # for 2*sys.maxsize?
-            high = high_ref[0]
-            high = rffi.cast(lltype.Signed, high)
-            # low might just happen to have the value INVALID_FILE_SIZE
-            # so we need to check the last error also
-            INVALID_FILE_SIZE = -1
-            if low == INVALID_FILE_SIZE:
+            if rffi.cast(lltype.Unsigned, low) == INVALID_FILE_SIZE:
                 err = rwin32.GetLastError_saved()
                 if err:
                     raise WindowsError(err, "mmap")
-            return low, high
-        finally:
-            lltype.free(high_ref, flavor='raw')
+            high = high_ref[0]
+            return ((rffi.cast(rffi.LONGLONG, high) << 32) |
+                    rffi.cast(rffi.LONGLONG, low))
 
     INVALID_HANDLE = INVALID_HANDLE_VALUE
-    INVALID_SET_FILE_POINTER = 0xFFFFFFFF
+    INVALID_FILE_SIZE = r_uint(0xFFFFFFFF)
+    INVALID_SET_FILE_POINTER = r_uint(0xFFFFFFFF)
     ERROR_ALREADY_EXISTS = 183
     ERROR_USER_MAPPED_FILE = 1224
     has_madvise = False
@@ -544,21 +537,14 @@ class MMap(object):
         return self.pos
 
     def file_size(self):
-        size = self.size
         if _MS_WINDOWS:
             if self.file_handle != INVALID_HANDLE:
-                low, high = _get_file_size(self.file_handle)
-                if not high and low <= sys.maxsize:
-                    return low
-                # not so sure if the signed/unsigned strictness is a good idea:
-                high = rffi.cast(lltype.Unsigned, high)
-                low = rffi.cast(lltype.Unsigned, low)
-                size = (high << 32) + low
-                size = rffi.cast(lltype.Signed, size)
+                return _get_file_size(self.file_handle)
+            return rffi.cast(rffi.LONGLONG, self.size)
         elif _POSIX:
             st = os.fstat(self.fd)
-            size = st[stat.ST_SIZE]
-        return size
+            return st[stat.ST_SIZE]
+        return self.size
 
     def write(self, data):
         data_len = len(data)
@@ -657,21 +643,17 @@ class MMap(object):
                 if not UnmapViewOfFile(self.data):
                     raise rwin32.lastSavedWindowsError()
                 self.setdata(NODATA, 0)
-                if not _set_file_size(self.file_handle, self.offset + newsize):
+                total_size = (rffi.cast(rffi.LONGLONG, self.offset) +
+                              rffi.cast(rffi.LONGLONG, newsize))
+                if not _set_file_size(self.file_handle, total_size):
                     # resizing failed, so remap the file at its old size
                     file_resize_error = rwin32.GetLastError_saved()
                     newsize = old_size
 
-            if _64BIT:
-                newsize_high = (self.offset + newsize) >> 32
-                newsize_low = (self.offset + newsize) & 0xFFFFFFFF
-                offset_high = self.offset >> 32
-                offset_low = self.offset & 0xFFFFFFFF
-            else:
-                newsize_high = 0
-                newsize_low = self.offset + newsize
-                offset_high = 0
-                offset_low = self.offset
+            total_size = (rffi.cast(rffi.LONGLONG, self.offset) +
+                          rffi.cast(rffi.LONGLONG, newsize))
+            newsize_high, newsize_low = _split_64bit(total_size)
+            offset_high, offset_low = _split_64bit(self.offset)
 
             # create another mapping object and remap the file view
             self.map_handle = CreateFileMapping(self.file_handle, NULL,
@@ -750,8 +732,15 @@ if _DARWIN and _ARM64:
         def __init__(self):
             self.counter = 0
 
+    # untranslated: mprotect is process-wide, so the count is too
     nester = Nester()
     _untranslated_jit_chunks = []
+
+    # translated: pthread_jit_write_protect_np is per thread, so the
+    # count must be as well
+    from rpython.rlib import rthread
+    _tl_jit_writing = rthread.ThreadLocalField(lltype.Signed,
+                                               'jit_writing_nesting')
 
     def _untranslated_protect_jit_chunks(prot):
         for addr, map_size in _untranslated_jit_chunks:
@@ -760,28 +749,46 @@ if _DARWIN and _ARM64:
             assert rffi.cast(lltype.Signed, res) == 0
 
     def enter_assembler_writing():
-        if nester.counter == 0:
-            if we_are_translated():
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw()
+            if count == 0:
                 c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, 0))
-            else:
+            _tl_jit_writing.setraw(count + 1)
+        else:
+            if nester.counter == 0:
                 _untranslated_protect_jit_chunks(PROT_READ | PROT_WRITE)
-        nester.counter += 1
+            nester.counter += 1
     enter_assembler_writing._gctransformer_hint_cannot_collect_ = True
 
     def leave_assembler_writing():
-        nester.counter -= 1
-        if nester.counter == 0:
-            if we_are_translated():
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw() - 1
+            _tl_jit_writing.setraw(count)
+            if count == 0:
                 c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, 1))
-            else:
+        else:
+            nester.counter -= 1
+            if nester.counter == 0:
                 _untranslated_protect_jit_chunks(PROT_READ | PROT_EXEC)
     leave_assembler_writing._gctransformer_hint_cannot_collect_ = True
+
+    def restore_assembler_writing_after_fork():
+        # macOS fork() gives the child the write-protect state saved at the
+        # thread's last context switch, not the live one. fork() is never
+        # called inside an enter/leave bracket, so the count is 0 here.
+        if we_are_translated():
+            count = _tl_jit_writing.get_or_make_raw()
+            c_pthread_jit_write_protect_np(rffi.cast(rffi.INT, count == 0))
+    restore_assembler_writing_after_fork._gctransformer_hint_cannot_collect_ = True
 
 else:
     def enter_assembler_writing():
         pass
 
     def leave_assembler_writing():
+        pass
+
+    def restore_assembler_writing_after_fork():
         pass
 
 if _POSIX:
@@ -1023,30 +1030,20 @@ elif _MS_WINDOWS:
             # libc._lseek(fileno, 0, SEEK_SET)
 
             # check file size
-            try:
-                low, high = _get_file_size(fh)
-            except OSError:
-                pass     # ignore non-seeking files and errors and trust map_size
-            else:
-                if not high and low <= sys.maxsize:
-                    size = low
-                else:
-                    # not so sure if the signed/unsigned strictness is a good idea:
-                    high = rffi.cast(lltype.Unsigned, high)
-                    low = rffi.cast(lltype.Unsigned, low)
-                    size = (high << 32) + low
-                    size = rffi.cast(lltype.Signed, size)
-                if map_size == 0:
-                    if size == 0:
-                        raise RValueError("cannot mmap an empty file")
-                    if offset > size:
-                        raise RValueError(
-                            "mmap offset is greater than file size")
-                    map_size = int(size - offset)
-                    if map_size != size - offset:
-                        raise RValueError("mmap length is too large")
+            if map_size == 0:
+                size = _get_file_size(fh)
+                offset64 = rffi.cast(rffi.LONGLONG, offset)
+                if size == 0:
+                    raise RValueError("cannot mmap an empty file")
+                if offset64 >= size:
+                    raise RValueError(
+                        "mmap offset is greater than file size")
+                diff = size - offset64
+                if diff > r_longlong(sys.maxsize):
+                    raise RValueError("mmap length is too large")
+                map_size = intmask(diff)
 
-        m = MMap(access, offset)
+        m = MMap(access, rffi.cast(rffi.LONGLONG, offset))
         m.file_handle = INVALID_HANDLE
         m.map_handle = INVALID_HANDLE
         if fh:
@@ -1068,31 +1065,14 @@ elif _MS_WINDOWS:
             finally:
                 lltype.free(handle_ref, flavor='raw')
 
-            if not map_size:
-                low, high = _get_file_size(fh)
-                if _64BIT:
-                    map_size = (low << 32) + 1
-                else:
-                    if high:
-                        # file is too large to map completely
-                        map_size = -1
-                    else:
-                        map_size = low
-
         if tagname:
             m.tagname = tagname
 
         # DWORD is a 4-byte int. If int > 4-byte it must be divided
-        if _64BIT:
-            size_hi = (map_size + offset) >> 32
-            size_lo = (map_size + offset) & 0xFFFFFFFF
-            offset_hi = offset >> 32
-            offset_lo = offset & 0xFFFFFFFF
-        else:
-            size_hi = 0
-            size_lo = map_size + offset
-            offset_hi = 0
-            offset_lo = offset
+        total_size = (rffi.cast(rffi.LONGLONG, map_size) +
+                      rffi.cast(rffi.LONGLONG, offset))
+        size_hi, size_lo = _split_64bit(total_size)
+        offset_hi, offset_lo = _split_64bit(offset)
 
         flProtect |= flags
         m.map_handle = CreateFileMapping(m.file_handle, NULL, flProtect,
@@ -1100,7 +1080,7 @@ elif _MS_WINDOWS:
 
         if m.map_handle:
             data = MapViewOfFile(m.map_handle, dwDesiredAccess,
-                                 offset_hi, offset_lo, length)
+                                 offset_hi, offset_lo, map_size)
             if data:
                 # XXX we should have a real LPVOID which must always be casted
                 charp = rffi.cast(LPCSTR, data)

@@ -1,14 +1,8 @@
-import py
-py.test.skip("in-progress, maybe", allow_module_level=True)
+import pytest
+pytest.skip("in-progress, maybe", allow_module_level=True)
 
-class AppTest_Stackless:
-    spaceconfig = dict(usemodules=('_continuation', '_socket'))
-
-    def setup_class(cls):
-        if cls.runappdirect:
-            cls.w_lev = cls.space.wrap(14)
-        else:
-            cls.w_lev = cls.space.wrap(2)
+class Test_Stackless:
+    lev = 14
 
     def test_pickle(self):
         import new, sys

@@ -423,16 +423,18 @@ class Optimizer(Optimization):
 
     def make_equal_to(self, op, newop):
         op = get_box_replacement(op)
+        newop = get_box_replacement(newop)
         if op is newop:
             return
         opinfo = op.get_forwarded()
-        if opinfo is not None:
+        if opinfo is not None and not isinstance(newop, Const):
             assert isinstance(opinfo, info.AbstractInfo)
-            op.set_forwarded(newop)
-            if not isinstance(newop, Const):
-                newop.set_forwarded(opinfo)
-        else:
-            op.set_forwarded(newop)
+            if isinstance(opinfo, IntBound):
+                newinfo = newop.get_forwarded()
+                if isinstance(newinfo, IntBound) and opinfo is not newinfo:
+                    opinfo.intersect(newinfo)
+            newop.set_forwarded(opinfo)
+        op.set_forwarded(newop)
 
     def replace_op_with(self, op, newopnum, args=None, descr=None):
         newop = op.copy_and_change(newopnum, args, descr)

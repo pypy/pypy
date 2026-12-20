@@ -319,6 +319,7 @@ class AppTestPosix:
             fid.read(10)
         except (IOError, OSError) as e:
             assert e.errno == errno.EBADF
+            assert e.strerror
         else:
             assert False, "using result of fdopen(fd) on closed file must raise"
 
