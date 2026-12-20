@@ -38,7 +38,7 @@ from rpython.jit.backend.llgraph.runner import LLGraphCPU
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.jit.metainterp.optimizeopt.intutils import MININT, MAXINT
 from rpython.jit.metainterp.history import new_ref_dict
-from rpython.rtyper.lltypesystem import lltype
+from rpython.rtyper.lltypesystem import lltype, rstr
 
 try:
     import z3
@@ -146,7 +146,7 @@ class Checker(object):
                 return self.constptr_to_z3[box.value]
             res = z3.BitVec('constPTR_%s' % len(self.constptr_to_z3), LONG_BIT)
             self.constptr_to_z3[box.value] = res
-            is_array = False
+            is_array = is_string = False
             try:
                 typeptr = lltype.cast_opaque_ptr(rclass.OBJECTPTR, box.value).typeptr
             except lltype.InvalidCast:
@@ -154,6 +154,8 @@ class Checker(object):
                 typ = self._lltype_heaptypes_index(T)
                 if isinstance(T, lltype.GcArray):
                     is_array = True
+                elif T == rstr.STR or T == rstr.UNICODE:
+                    is_string = True
             else:
                 typ = typeptr.subclassrange_min
             self.solver_add(self.state.heaptypes[res] == typ)
@@ -161,6 +163,9 @@ class Checker(object):
                 self.solver_add(freshptr != res)
             if is_array:
                 self.solver_add(self.state.arraylength[res] == box.value._obj.container.getlength())
+            elif is_string:
+                # strings share the length map with arrays (see strlen)
+                self.solver_add(self.state.arraylength[res] == box.value._obj.container.chars.getlength())
             else:
                 self.solver_add(self.state.arraylength[res] == -1)
             return res
@@ -214,7 +219,13 @@ class Checker(object):
         print("=============", label, "==================")
         for op in chunk:
             if op in self.box_to_z3:
-                text = "-----> " + hex(intmask(r_uint(int(str(model[self.box_to_z3[op]])))))
+                value = model[self.box_to_z3[op]]
+                if value is None:
+                    # e.g. the op whose precondition failed to prove: its
+                    # result is not constrained yet
+                    text = "-----> unassigned in the model"
+                else:
+                    text = "-----> " + hex(intmask(r_uint(int(str(value)))))
             else:
                 text = ""
             print(op, text)
@@ -623,7 +634,8 @@ class Checker(object):
             for i in range(beforelast.numargs()):
                 beforearg = beforelast.getarg(i)
                 if beforearg.type == 'r' and isinstance(beforearg, AbstractResOp):
-                    if beforearg.opnum in (rop.NEW_WITH_VTABLE, rop.NEW, rop.NEW_ARRAY, rop.NEW_ARRAY_CLEAR):
+                    if beforearg.opnum in (rop.NEW_WITH_VTABLE, rop.NEW, rop.NEW_ARRAY, rop.NEW_ARRAY_CLEAR,
+                                          rop.NEWSTR, rop.NEWUNICODE):
                         continue # the pointer addresses might be different
                 before = self.convertarg(beforelast, i)
                 after = self.convertarg(afterlast, i)
@@ -779,6 +791,21 @@ class TestBuggyTestsFail(BaseCheckZ3):
         setarrayitem_gc(p1, i1, p2, descr=arraydescr2)
         setarrayitem_gc(p1, 0, p3, descr=arraydescr2)
         jump(p2)
+        """
+        self.check_z3_throws_error(ops, expected)
+
+    def test_call_with_possibly_zero_divisor_introduced(self):
+        # the optimized trace must not make a py_div call whose divisor
+        # may be zero; reported as CheckError, with the call's result
+        # unassigned in the printed counterexample
+        ops = """
+        [i1, i2]
+        finish(i1)
+        """
+        expected = """
+        [i1, i2]
+        i4 = call_i(321, i1, i2, descr=int_py_div_descr)
+        finish(i1)
         """
         self.check_z3_throws_error(ops, expected)
 

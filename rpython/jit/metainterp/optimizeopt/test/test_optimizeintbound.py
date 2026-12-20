@@ -345,6 +345,28 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """
         self.optimize_loop(ops, expected)
 
+    def test_strlen_of_constant_string(self):
+        ops = """
+        []
+        i1 = strlen(s"abc")
+        finish(i1)
+        """
+        expected = """
+        []
+        finish(3)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_newstr_escapes(self):
+        # the string is virtual and re-emitted when forced by finish: the
+        # Z3 checker must not compare the two fresh pointers
+        ops = """
+        [i0]
+        p1 = newstr(i0)
+        finish(p1)
+        """
+        self.optimize_loop(ops, ops)
+
     def test_very_simple(self):
         ops = """
         [i]
