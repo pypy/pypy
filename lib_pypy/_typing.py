@@ -13,6 +13,7 @@ from _pypy_typing import (   # noqa: F401
     ParamSpecKwargs,
     TypeAliasType,
     Generic,
+    NoDefault,
 )
 
 
