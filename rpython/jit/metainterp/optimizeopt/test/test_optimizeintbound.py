@@ -203,12 +203,15 @@ class TestOptimizeIntBounds(BaseTestBasic):
         ('int_le(i1, i0)', 'int_lt(i3, 0)'),    # a >= b, b >= 0: a-b >= 0
         ('int_lt(i1, i0)', 'int_le(i3, 0)'),    # a > b, b >= 0: a-b > 0
         ('int_le(i0, i1)', 'int_gt(i3, 0)'),    # a <= b, a >= 0: a-b <= 0
-        ('uint_le(i1, i0)', 'int_lt(i3, 0)'),   # a >=u b, a >= 0: a-b >= 0
-        ('uint_le(i0, i1)', 'int_gt(i3, 0)'),   # a <=u b, b >= 0: a-b <= 0
+        ('uint_le(i1, i0)', 'int_lt(i3, 0)'),
+        ('uint_le(i0, i1)', 'int_gt(i3, 0)'),
     ])
     def test_sub_of_ordered_nonnegative_pair_sign(self, compare, known):
         # with both operands nonnegative, the subtraction cannot overflow,
-        # so the operands' order gives the difference's sign
+        # so the operands' order gives the difference's sign. Here the
+        # signed and the unsigned order imply each other, so the signed
+        # and the unsigned rules both decide every case; the individual
+        # rules are tested in test_sub_of_ordered_pair_sign_one_operand
         ops = """
         [i0, i1]
         i10 = int_ge(i0, 0)
@@ -230,6 +233,41 @@ class TestOptimizeIntBounds(BaseTestBasic):
         guard_true(i11) []
         i2 = %(compare)s
         guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.parametrize('compare,nonneg,known', [
+        ('int_le(i1, i0)', 'i1', 'int_lt(i3, 0)'),   # a >= b, b >= 0: a-b >= 0
+        ('int_le(i0, i1)', 'i0', 'int_gt(i3, 0)'),   # a <= b, a >= 0: a-b <= 0
+        ('uint_le(i1, i0)', 'i0', 'int_lt(i3, 0)'),  # a >=u b, a >= 0: a-b >= 0
+        ('uint_le(i0, i1)', 'i1', 'int_gt(i3, 0)'),  # a <=u b, b >= 0: a-b <= 0
+    ])
+    def test_sub_of_ordered_pair_sign_one_operand(self, compare, nonneg, known):
+        # only the operand the rule needs is known nonnegative, and only
+        # after the order guard, so that guard cannot narrow the other
+        # operand's bound. With one sign known the ordering then implies
+        # the other family's order too, but the other family's rule needs
+        # the sign of the other operand: each case is decided by exactly
+        # the rule in its comment
+        ops = """
+        [i0, i1]
+        i2 = %(compare)s
+        guard_true(i2) []
+        i10 = int_ge(%(nonneg)s, 0)
+        guard_true(i10) []
+        i3 = int_sub(i0, i1)
+        i4 = %(known)s
+        guard_false(i4) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0, i1]
+        i2 = %(compare)s
+        guard_true(i2) []
+        i10 = int_ge(%(nonneg)s, 0)
+        guard_true(i10) []
         i3 = int_sub(i0, i1)
         finish(i3)
         """ % locals()
