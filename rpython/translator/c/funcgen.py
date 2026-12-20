@@ -59,9 +59,38 @@ def make_funcgen(graph, db, exception_policy, functionname):
         db.gctransformer.transform_graph(graph)
     return FunctionCodeGenerator(graph, db, exception_policy, functionname)
 
-# Cache (func -> (src_lines, startline)) so getsourcelines() is called at most
-# once per function rather than once per block/operation.
-_source_lines_cache = {}
+class SourceLinesCache(object):
+    """Cache func -> (src_lines, startline), so that getsourcelines() is not
+    called for every block/operation.
+
+    Keeping the source of all functions takes a lot of memory for huge programs
+    (500 MB for one with five million lines).
+    Therefore the cache is emptied when it has more than max_lines lines.  This
+    is only done in between functions, by calling limit_size(): the body of a
+    single function can need the source of many others, due to inlining.
+    """
+    def __init__(self, max_lines=200000):
+        self.max_lines = max_lines
+        self.clear()
+
+    def clear(self):
+        self.cache = {}
+        self.num_lines = 0
+
+    def limit_size(self):
+        if self.num_lines > self.max_lines:
+            self.clear()
+
+    def get(self, func):
+        try:
+            return self.cache[func]
+        except KeyError:
+            result = self.cache[func] = getsourcelines(func)
+            if result is not None:
+                self.num_lines += len(result[0])
+            return result
+
+_source_lines_cache = SourceLinesCache()
 
 def escape_c_comments(py_src):
     # Escape C comment delimiters within RPython source.
@@ -92,6 +121,9 @@ class FunctionCodeGenerator(object):
 
         self.illtypes = None
         self._uses_computed_goto = self._check_for_computed_goto()
+        translator = db.translator
+        self.source_comments = (translator is None or
+                                translator.config.translation.source_comments)
         self.debugtracebackindex = -1
 
     def _iter_computed_goto_blocks(self):
@@ -254,11 +286,10 @@ class FunctionCodeGenerator(object):
                 yield extra_enter_text
         graph = self.graph
         # Try to print python source code:
-        if hasattr(graph, 'func'):
+        if self.source_comments and hasattr(graph, 'func'):
             func = graph.func
-            if func not in _source_lines_cache:
-                _source_lines_cache[func] = getsourcelines(func)
-            cached = _source_lines_cache[func]
+            _source_lines_cache.limit_size()
+            cached = _source_lines_cache.get(func)
             if cached is not None:
                 src, startline = cached
                 filename = getattr(getattr(func, '__code__', None),
@@ -314,9 +345,9 @@ class FunctionCodeGenerator(object):
 
     def _source_comment(self, func, linenum):
         """Yield a C comment with the RPython source line, or nothing on error."""
-        if func not in _source_lines_cache:
-            _source_lines_cache[func] = getsourcelines(func)
-        cached = _source_lines_cache[func]
+        if not self.source_comments:
+            return
+        cached = _source_lines_cache.get(func)
         if cached is None:
             return
         src, startline = cached
