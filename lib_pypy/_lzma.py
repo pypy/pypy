@@ -43,6 +43,7 @@ import functools
 import collections.abc
 import weakref
 import sys
+import operator
 import io
 import __pypy__
 
@@ -122,10 +123,7 @@ for c in ['CHECK_CRC32', 'CHECK_CRC64', 'CHECK_ID_MAX', 'CHECK_NONE', 'CHECK_SHA
     add_constant(c)
 
 def _parse_format(format):
-    if isinstance(format, (int, long)):
-        return format
-    else:
-        raise TypeError
+    return operator.index(format)
 
 CHECK_UNKNOWN = CHECK_ID_MAX + 1
 FORMAT_AUTO, FORMAT_XZ, FORMAT_ALONE, FORMAT_RAW, FORMAT_BLOCK = range(5)
@@ -466,6 +464,7 @@ class LZMADecompressor(object):
     def __new__(cls, format=FORMAT_AUTO, memlimit=None, filters=None,
                 header=None, check=None, unpadded_size=None):
         self = object.__new__(cls)
+        format = _parse_format(format)
         decoder_flags = m.LZMA_TELL_ANY_CHECK | m.LZMA_TELL_NO_CHECK
         if memlimit is not None:
             if format == FORMAT_RAW:
@@ -485,7 +484,6 @@ class LZMADecompressor(object):
             raise ValueError("Cannot specify header, unpadded_size or check "
                              "except with FORMAT_BLOCK")
 
-        format = _parse_format(format)
         # RLock: the input buffer helpers below are reachable from app
         # level and take the lock too, while decompress() already holds it
         self.lock = threading.RLock()
@@ -598,8 +596,7 @@ class LZMADecompressor(object):
         reached raises an EOFError. Any data found after the end of the
         stream is ignored, and saved in the unused_data attribute.
         """
-        if not isinstance(max_length, int):
-            raise TypeError("max_length parameter object cannot be interpreted as an integer")
+        max_length = operator.index(max_length)
         with self.lock:
             if self.eof:
                 raise EOFError("Already at end of stream")
@@ -760,13 +757,13 @@ class LZMACompressor(object):
     """
     def __new__(cls, format=FORMAT_XZ, check=-1, preset=None, filters=None):
         self = object.__new__(cls)
+        format = _parse_format(format)
         if format != FORMAT_XZ and check not in (-1, m.LZMA_CHECK_NONE):
             raise ValueError("Integrity checks are only supported by FORMAT_XZ")
         if preset is not None and filters is not None:
             raise ValueError("Cannot specify both preset and filter chain")
         if preset is None:
             preset = m.LZMA_PRESET_DEFAULT
-        format = _parse_format(format)
         self.lock = threading.Lock()
         self.flushed = 0
         self.lzs = _new_lzma_stream()
