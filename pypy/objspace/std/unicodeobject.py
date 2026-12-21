@@ -7,6 +7,9 @@ from rpython.rlib.objectmodel import (
     enforceargs, newlist_hint, not_rpython, specialize, we_are_translated)
 from rpython.rlib.nonconst import NonConstant
 from rpython.rlib.rarithmetic import ovfcheck, r_uint, intmask
+from rpython.rlib.buffer import StringBuffer
+from rpython.rlib.mutbuffer import MutableStringBuffer
+from rpython.rlib.rarithmetic import ovfcheck, r_uint
 from rpython.rlib.rstring import (
     StringBuilder, split, rsplit, replace_count, startswith, endswith)
 from rpython.rlib import rutf8, runicode, jit
@@ -1228,10 +1231,13 @@ class W_UnicodeObject(W_Root):
                 jit.isconstant(index) and
                 -MAX_UNROLL_NEXT_CODEPOINT_POS <= index <= MAX_UNROLL_NEXT_CODEPOINT_POS):
             return self._getitem_result_constant_index_jit(space, index)
+        length = self._len()
         if index < 0:
-            index += self._length
-        if index < 0 or index >= self._length:
+            index += length
+        if r_uint(index) >= r_uint(length):
             raise oefmt(space.w_IndexError, "string index out of range")
+        if self.is_ascii():
+            return W_UnicodeObject(self._utf8[index], 1)
         start = self._index_to_byte(index)
         # we must not inline next_codepoint_pos, otherwise we produce a guard!
         end = self.next_codepoint_pos_dont_look_inside(start)

@@ -332,3 +332,32 @@ class TestArray(BaseTestPyPyC):
             # there is no comparison for the length here at all
             i33 = int_add(i31, -1)
         """)
+
+    def test_list_getitem_bounds_check_removed(self):
+        def main(n):
+            lst = [1] * n
+            total = 0
+            i = 0
+            while i < len(lst):
+                total += lst[i]
+                i += 1
+            return total
+
+        log = self.run(main, [1000])
+        assert log.result == 1000
+        loop, = log.loops_by_filename(self.filepath)
+        # the loop condition settles i < len(lst) in the ordering, so
+        # the getitem's unsigned bounds check folds away: no uint_ge and
+        # no negative-index check remain in the residual loop
+        assert loop.match("""
+            guard_not_invalidated?
+            i45 = int_lt(i40, i30)
+            guard_true(i45, descr=...)
+            i46 = getarrayitem_gc_i(p35, i40, descr=<ArrayS .>)
+            i47 = int_add_ovf(i38, i46)
+            guard_no_overflow(descr=...)
+            i49 = int_add(i40, 1)
+            --TICK--
+            i54 = arraylen_gc(p35, descr=<ArrayS .>)
+            jump(..., descr=...)
+        """)

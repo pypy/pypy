@@ -9,10 +9,7 @@ import os
 from subprocess import PIPE, Popen
 
 PY2 = (sys.version_info.major == 2)
-if PY2:
-    text = unicode
-else:
-    text = str
+text = type(u'')
 
 def run_subprocess(executable, args, env=None, cwd=None):
     if isinstance(args, list) and sys.platform != 'win32':

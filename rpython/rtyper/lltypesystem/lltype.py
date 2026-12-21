@@ -14,6 +14,7 @@ from rpython.rlib.rarithmetic import (
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.tool import leakfinder
 from rpython.tool.identity_dict import identity_dict
+from rpython.tool.twothree import long, unichr, unicode
 
 class State(_local):
     pass
@@ -242,6 +243,7 @@ class Typedef(LowLevelType):
     def __repr__(self):
         return '<Typedef "%s" of %r>' % (self.c_name, self.OF)
 
+    __hash__ = LowLevelType.__hash__
     def __eq__(self, other):
         return other == self.OF
 

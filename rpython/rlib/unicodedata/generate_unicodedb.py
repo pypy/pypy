@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from rpython.rlib.rarithmetic import r_longlong, r_int32, r_uint32, intmask
 from rpython.rtyper.lltypesystem.rffi import r_ushort, r_short
 from rpython.rlib.unicodedata.codegen import CodeWriter, getsize_unsigned, get_char_list_offset
+from rpython.tool.twothree import unichr
 
 MAXUNICODE = 0x10FFFF     # the value of sys.maxunicode of wide Python builds
 

@@ -58,28 +58,23 @@ class TestString(BaseTestPyPyC):
         loop, = log.loops_by_filename(self.filepath)
         assert loop.match("""
             guard_not_invalidated(descr=...)
-            i88 = int_lt(i83, i36)
-            guard_true(i88, descr=...)
-            i92 = int_eq(i83, %d)
-            i94 = call_i(ConstClass(ll_int_py_mod__Signed_Signed), i83, i46, descr=<Calli . ii EF=0 OS=14>)
-            i97 = int_ge(i94, i53)
-            guard_false(i97, descr=...)
-            i98 = strgetitem(p52, i94)
-            p103 = newstr(1)
-            strsetitem(p103, 0, i98)
-            i95 = call_i(ConstClass(_check_utf8), p103, 0, 0, -1, descr=<Calli 8 riii EF=4>)
+            i16 = int_eq(i6, %d)
+            i83 = call_i(ConstClass(ll_int_py_mod__Signed_Signed), i6, i10, descr=<Calli . ii EF=0 OS=14>)
+            i22 = int_ge(i83, i10)
+            guard_false(i22, descr=...)
+            i89 = strgetitem(p55, i83)
+            i24 = uint_ge(i83, i12)
+            guard_false(i24, descr=...)
+            i90 = strgetitem(p13, i83)
+            p96 = newstr(1)
+            strsetitem(p96, 0, i89)
+            i98 = call_i(ConstClass(first_non_ascii_char), p96, descr=<Calli . r EF=4>)
             guard_no_exception(descr=...)
-            i98 = int_ge(i95, 0)
-            guard_true(i98, descr=...)
-            i99 = int_ge(i94, i46)
-            guard_false(i99, descr=...)
-            i115 = int_add(i94, 1)
-            i116 = int_gt(i115, i71)
-            guard_false(i116, descr=...)
-
-            i104 = call_i(ConstClass(_ll_4_str_eq_slice_char__rpy_stringPtr_Signed_Signed_Char), p65, i94, 1, i98, descr=<Calli 8 riii EF=0 OS=27>)
-            guard_true(i104, descr=...)
-            i124 = int_add(i83, 1)
+            i100 = int_lt(i98, 0)
+            guard_true(i100, descr=...)
+            i102 = int_eq(i90, i89)
+            guard_true(i102, descr=...)
+            i104 = int_add(i6, 1)
             --TICK--
             jump(..., descr=...)
         """ % (-sys.maxint-1,))
@@ -497,3 +492,61 @@ class TestString(BaseTestPyPyC):
         loop1 = log.loops_by_filename(self.filepath)
         # check that the encoding of the string is inlined
         assert any(c.code and c.code.name == 'encode' for c in loop1[0].chunks)
+
+    def test_unicode_regex_match_at_pos(self):
+        def main(n):
+            import re
+            p = re.compile(u'a')
+            text = u'a' * n
+            pos = 0
+            count = 0
+            while True:
+                m = p.match(text, pos) # ID: match
+                if m is None:
+                    break
+                count += 1
+                pos = m.end()
+            return count
+
+        log = self.run(main, [1000])
+        assert log.result == 1000
+        loop, = log.loops_by_filename(self.filepath)
+        opnames = log.opnames(loop.ops_by_id('match'))
+        # for an ascii string, make_ctx clamps pos and endpos against the
+        # byte length only, without going through the codepoint length and
+        # _index_to_byte: besides the ascii check, only the pos clamp
+        # remains (the default endpos == sys.maxint clamp folds)
+        comparisons = [name for name in opnames
+                       if name in ('int_lt', 'int_le', 'int_gt', 'int_ge',
+                                   'uint_lt', 'uint_le', 'uint_gt', 'uint_ge')]
+        assert len(comparisons) == 1
+        assert opnames.count('int_eq') == 1
+
+    def test_unicode_getitem_bounds_check_removed(self):
+        def main(n):
+            s = u'a' * n
+            total = 0
+            i = 0
+            while i < len(s):
+                total += ord(s[i]) # ID: getitem
+                i += 1
+            return total
+
+        log = self.run(main, [1000])
+        assert log.result == 97 * 1000
+        loop, = log.loops_by_filename(self.filepath)
+        # the ascii fast path in _getitem_result reads the byte directly,
+        # and its unsigned bounds check against _length folds because the
+        # loop condition already compared i < len(s) against the same box.
+        # the ascii check itself is loop-invariant and stays in the preamble
+        assert loop.match("""
+            guard_not_invalidated?
+            i47 = int_lt(i42, i29)
+            guard_true(i47, descr=...)
+            i48 = strgetitem(p33, i42)
+            i49 = int_add_ovf(i40, i48)
+            guard_no_overflow(descr=...)
+            i51 = int_add(i42, 1)
+            --TICK--
+            jump(..., descr=...)
+        """)

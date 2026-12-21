@@ -56,6 +56,7 @@ from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.jit.metainterp.optimizeopt.info import AbstractInfo, INFO_NONNULL,\
      INFO_UNKNOWN, INFO_NULL
 from rpython.jit.metainterp.history import ConstInt
+from rpython.tool.twothree import long
 
 
 MAXINT = maxint
@@ -548,6 +549,13 @@ class IntBound(AbstractInfo):
         than or equal to `0` (zero).
         """
         return 0 <= self.lower
+
+    def known_negative(self):
+        """
+        Returns `True` if this abstract integer only contains numbers smaller
+        than `0` (zero).
+        """
+        return self.upper < 0
 
     def make_unsigned_le(self, other):
         if other.known_nonnegative():

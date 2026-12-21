@@ -11,6 +11,7 @@ from __future__ import print_function
 
 import sys
 print(sys.path)
+from rpython.tool.twothree import long
 import types
 import operator
 import py
@@ -152,6 +153,7 @@ class CodeRange(object):
         return _cmp
     __lt__ = cmpop(operator.lt)
     __le__ = cmpop(operator.le)
+    __hash__ = object.__hash__
     __eq__ = cmpop(operator.eq)
     __ne__ = cmpop(operator.ne)
     __gt__ = cmpop(operator.gt)

@@ -114,7 +114,8 @@ def main(args):
             pass
     finally:
         kg = KCacheGrind(prof)
-        kg.output(file(options.outfile, 'w'))
+        with open(options.outfile, 'w') as f:
+            kg.output(f)
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv))

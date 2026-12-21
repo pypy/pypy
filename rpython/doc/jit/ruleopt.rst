@@ -275,7 +275,13 @@ implementation. You can use ``check x.known_ne(y)`` without ``SORRY_Z3``: the
 prover assumes that a true result guarantees ``x != y``, and checks the rest of
 your rule using that assumption. A false result does not imply ``x == y``.
 The rule's correctness therefore depends on ``known_ne`` satisfying its promised
-behavior; the rule proof does not verify the method itself.
+behavior; the rule proof does not verify the method itself. The same treatment
+applies to the other two-variable comparison checks (``known_lt``, ``known_le``,
+``known_gt``, ``known_ge`` and the ``known_unsigned_*`` variants). These checks
+are really oracles on the optimizer: the generated code calls a method on the
+optimizer and passes the argument boxes as well as their bounds, so an
+implementation may consult optimizer state beyond the operands' bounds, as long
+as it upholds the promised guarantee.
 
 If neither approach is practical, it's possible to skip the proof of individual
 rules by adding ``SORRY_Z3`` to its body (but we should try not to do that too
