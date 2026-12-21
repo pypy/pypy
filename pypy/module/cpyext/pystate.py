@@ -137,9 +137,13 @@ class InterpreterState(object):
         :param space: A space.
 
         :returns: The current PyThreadState for the current execution context,
-            or None if it does not have one.
+            or NULL if the current thread has no execution context at all
+            (i.e. it is a C thread that PyPy has never seen before, see
+            issue #5946).
         """
-        ec = space.getexecutioncontext()
+        ec = space.threadlocals.get_ec()
+        if ec is None:
+            return lltype.nullptr(PyThreadState.TO)
         return self._get_thread_state(space, ec).memory
 
 
@@ -180,8 +184,8 @@ class InterpreterState(object):
 def PyThreadState_Get(space):
     state = space.fromcache(InterpreterState)
     ts = state.get_thread_state(space)
-    ec = space.getexecutioncontext()
-    if not ts or not ec.cpyext_threadstate_is_current:
+    ec = space.threadlocals.get_ec()
+    if ec is None or not ts or not ec.cpyext_threadstate_is_current:
         from pypy.module.cpyext.api import py_fatalerrorfunc
         py_fatalerrorfunc("PyThreadState_Get", "no current thread")
     return ts
@@ -208,8 +212,11 @@ def PyThreadState_GetDict(space):
     Previously this could only be called when a current thread is active, and NULL
     meant that an exception was raised."""
     state = space.fromcache(InterpreterState)
+    ec = space.threadlocals.get_ec()
+    if ec is None or not ec.cpyext_threadstate_is_current:
+        return lltype.nullptr(PyObject.TO)
     ts = state.get_thread_state(space)
-    if not space.getexecutioncontext().cpyext_threadstate_is_current:
+    if not ts:
         return lltype.nullptr(PyObject.TO)
     return ts.c_dict
 
@@ -229,7 +236,18 @@ def _PyThreadState_GetDict(space, tstate):
 def PyThreadState_Swap(space, tstate):
     """Swap the current thread state with the thread state given by the argument
     tstate, which may be NULL.  The global interpreter lock must be held."""
-    ec = space.getexecutioncontext()
+    ec = space.threadlocals.get_ec()
+    if ec is None:
+        # The current thread has no thread state at all: it is a C
+        # thread that did not call PyThreadState_New() yet, or whose
+        # thread state was destroyed by PyThreadState_Clear().  There
+        # is nothing to swap out (issue #5946).
+        if tstate:
+            print "Error in cpyext, CPython compatibility layer:"
+            print "PyThreadState_Swap() cannot make a PyThreadState"
+            print "current in a thread that PyPy does not know about"
+            raise AssertionError
+        return lltype.nullptr(PyThreadState.TO)
     state = space.fromcache(InterpreterState)
     old_tstate = state.get_thread_state(space)
     if not ec.cpyext_threadstate_is_current:
@@ -282,6 +300,11 @@ def PyEval_AcquireThread(space, tstate):
     tstate, which should not be NULL.  The lock must have been created earlier.
     If this thread already has the lock, deadlock ensues.  This function is not
     available when thread support is disabled at compile time."""
+    # the wrapper acquires the GIL; here we only mark the thread state
+    # of the current thread as the current one
+    ec = space.threadlocals.get_ec()
+    if ec is not None:
+        ec.cpyext_threadstate_is_current = True
 
 @cpython_api([PyThreadState], lltype.Void, gil="release", abi3=True)
 def PyEval_ReleaseThread(space, tstate):
@@ -291,6 +314,11 @@ def PyEval_ReleaseThread(space, tstate):
     that it represents the current thread state --- if it isn't, a fatal error is
     reported. This function is not available when thread support is disabled at
     compile time."""
+    # the wrapper releases the GIL at the end; here we only reset the
+    # "current" flag of the thread state
+    ec = space.threadlocals.get_ec()
+    if ec is not None:
+        ec.cpyext_threadstate_is_current = False
 
 PyGILState_STATE = rffi.INT
 PyGILState_LOCKED = 0
@@ -391,10 +419,26 @@ def PyThreadState_New(space, interp):
     it is necessary to serialize calls to this function."""
     if not space.config.translation.thread:
         raise NoThreads
-    # PyThreadState_Get will allocate a new execution context,
-    # we need to protect gc and other globals with the GIL.
+    # Register the current thread with the GC and create an
+    # ExecutionContext for it, in case PyPy has never seen it before
+    # (the typical caller of this function is a newly created C
+    # thread, see issue #5946).  Note that PyThreadState_Get() does
+    # not create the ExecutionContext: without the try_enter_thread()
+    # call below, it would crash in such a thread.
     rthread.gc_thread_start()
-    return PyThreadState_Get(space)
+    space.threadlocals.try_enter_thread(space)
+    ec = space.getexecutioncontext()
+    fresh = not ec.cpyext_initialized_threadstate
+    state = space.fromcache(InterpreterState)
+    tstate = state.get_thread_state(space)
+    if fresh:
+        # Match CPython: the new thread state is not made current by
+        # this function.  In particular, the first call to
+        # PyThreadState_Swap() in this thread returns NULL, and
+        # PyEval_AcquireThread() or PyThreadState_Swap() must be
+        # called to make the new thread state current.
+        ec.cpyext_threadstate_is_current = False
+    return tstate
 
 @cpython_api([PyThreadState], lltype.Void, abi3=True)
 def PyThreadState_Clear(space, tstate):
@@ -404,8 +448,12 @@ def PyThreadState_Clear(space, tstate):
         raise NoThreads
     decref(space, tstate.c_dict)
     tstate.c_dict = lltype.nullptr(PyObject.TO)
+    # fetch the ExecutionContext before leave_thread(): afterwards,
+    # this thread has no execution context any more and
+    # getexecutioncontext() must not be called
+    ec = space.getexecutioncontext()
     space.threadlocals.leave_thread(space)
-    space.getexecutioncontext().cleanup_cpyext_state()
+    ec.cleanup_cpyext_state()
     rthread.gc_thread_die()
 
 @cpython_api([PyThreadState], lltype.Void, abi3=True)

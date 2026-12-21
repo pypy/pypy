@@ -402,6 +402,8 @@ class AppTestThreads(AppTestCpythonExtensionBase):
 
                 PyEval_InitThreads();
 
+                test_c_thread.interp = PyThreadState_Get()->interp;
+                test_c_thread.error = 0;
                 test_c_thread.start_event = PyThread_allocate_lock();
                 test_c_thread.exit_event = PyThread_allocate_lock();
                 test_c_thread.callback = NULL;
@@ -432,6 +434,13 @@ class AppTestThreads(AppTestCpythonExtensionBase):
                     PyThread_release_lock(test_c_thread.exit_event);
                 Py_END_ALLOW_THREADS
 
+                if (test_c_thread.error) {
+                    PyErr_Format(PyExc_RuntimeError,
+                                 "PyThreadState_New() lifecycle failed "
+                                 "at step %d", test_c_thread.error);
+                    goto exit;
+                }
+
                 Py_INCREF(Py_None);
                 res = Py_None;
 
@@ -448,6 +457,8 @@ class AppTestThreads(AppTestCpythonExtensionBase):
                 PyThread_type_lock start_event;
                 PyThread_type_lock exit_event;
                 PyObject *callback;
+                PyInterpreterState *interp;
+                int error;
             } test_c_thread_t;
 
             static void
@@ -456,8 +467,47 @@ class AppTestThreads(AppTestCpythonExtensionBase):
                 test_c_thread_t *test_c_thread = data;
                 PyGILState_STATE state;
                 PyObject *res;
+                PyThreadState *tstate, *old;
 
                 PyThread_release_lock(test_c_thread->start_event);
+
+                /* Exercise the PyThreadState_New() lifecycle from a C
+                   thread which has no Python thread state yet
+                   (https://github.com/pypy/pypy/issues/5946).
+                   First the documented idiom... */
+                tstate = PyThreadState_New(test_c_thread->interp);
+                if (tstate == NULL)
+                    test_c_thread->error = 1;
+                if (!test_c_thread->error) {
+                    PyEval_AcquireThread(tstate);
+                    if (PyThreadState_Get() != tstate)
+                        test_c_thread->error = 2;
+                    PyThreadState_Clear(tstate);
+                    PyEval_ReleaseThread(tstate);
+                    PyThreadState_Delete(tstate);
+                }
+
+                /* ...then the PyThreadState_Swap() variant.  The first
+                   swap must return NULL: this thread has no current
+                   thread state yet. */
+                if (!test_c_thread->error) {
+                    tstate = PyThreadState_New(test_c_thread->interp);
+                    if (tstate == NULL)
+                        test_c_thread->error = 3;
+                }
+                if (!test_c_thread->error) {
+                    old = PyThreadState_Swap(tstate);
+                    if (old != NULL)
+                        test_c_thread->error = 4;
+                    PyThreadState_Clear(tstate);
+                    PyThreadState_Swap(old);
+                    PyThreadState_Delete(tstate);
+                }
+
+                if (test_c_thread->error) {
+                    PyThread_release_lock(test_c_thread->exit_event);
+                    return;
+                }
 
                 /* Allocate a Python thread state for this thread */
                 state = PyGILState_Ensure();
