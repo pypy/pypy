@@ -154,9 +154,8 @@ def build_ffi_types():
     d['unichar_p'] = W_FFIType('unichar_p', libffi.types.pointer, w_pointer_to = w_unichar)
     return d
 
-class app_types:
-    pass
-app_types.__dict__ = build_ffi_types()
+ffi_types = build_ffi_types()
+app_types = type('app_types', (object,), ffi_types)
 
 
 def descr_new_pointer(space, w_cls, w_pointer_to):
@@ -181,4 +180,4 @@ class W_types(W_Root):
 W_types.typedef = TypeDef(
     'types',
     Pointer = interp2app(descr_new_pointer, as_classmethod=True),
-    **app_types.__dict__)
+    **ffi_types)

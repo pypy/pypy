@@ -7,7 +7,7 @@ from pypy.interpreter.gateway import unwrap_spec
 from pypy.interpreter.error import oefmt, wrap_oserror
 from rpython.rlib import rtermios
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("termios.error")
 

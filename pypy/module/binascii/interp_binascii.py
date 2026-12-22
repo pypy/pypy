@@ -1,6 +1,6 @@
 from pypy.interpreter.error import OperationError
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("binascii.Error")
         self.w_incomplete = space.new_exception_class("binascii.Incomplete")

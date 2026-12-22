@@ -537,7 +537,7 @@ def utf_32_ex_decode(space, data, errors='strict', byteorder=0, w_final=None):
 # ____________________________________________________________
 # Charmap
 
-class Charmap_Decode:
+class Charmap_Decode(object):
     def __init__(self, space, w_mapping):
         self.space = space
         self.w_mapping = w_mapping
@@ -579,7 +579,7 @@ class Charmap_Decode:
         raise oefmt(space.w_TypeError,
             "character mapping must return integer, None or unicode")
 
-class Charmap_Encode:
+class Charmap_Encode(object):
     def __init__(self, space, w_mapping):
         self.space = space
         self.w_mapping = w_mapping
@@ -669,7 +669,7 @@ def charmap_build(space, chars):
 # ____________________________________________________________
 # Unicode escape
 
-class UnicodeData_Handler:
+class UnicodeData_Handler(object):
     def __init__(self, space, w_getcode):
         self.space = space
         self.w_getcode = w_getcode

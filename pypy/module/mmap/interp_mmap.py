@@ -312,7 +312,7 @@ ACCESS_READ  = rmmap.ACCESS_READ
 ACCESS_WRITE = rmmap.ACCESS_WRITE
 ACCESS_COPY  = rmmap.ACCESS_COPY
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("mmap.error",
                                                  space.w_EnvironmentError)

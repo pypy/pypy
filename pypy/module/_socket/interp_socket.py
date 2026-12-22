@@ -674,7 +674,7 @@ def close_all_sockets(space):
 # ____________________________________________________________
 # Error handling
 
-class SocketAPI:
+class SocketAPI(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class(
             "_socket.error", space.w_IOError)

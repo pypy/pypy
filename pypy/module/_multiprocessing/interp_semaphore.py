@@ -224,7 +224,7 @@ else:
     def handle_w(space, w_handle):
         return rffi.cast(SEM_T, space.int_w(w_handle))
 
-class CounterState:
+class CounterState(object):
     def __init__(self, space):
         self.counter = 0
 

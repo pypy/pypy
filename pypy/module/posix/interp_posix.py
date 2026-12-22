@@ -485,7 +485,7 @@ def getstatfields(space):
     return space.newlist([space.newtext(name) for _, (name, _) in STAT_FIELDS])
 
 
-class State:
+class State(object):
     def __init__(self, space):
         self.space = space
         self.w_environ = space.newdict()
@@ -1333,7 +1333,7 @@ def nice(space, inc):
         raise wrap_oserror(space, e)
     return space.newint(res)
 
-class SigCheck:
+class SigCheck(object):
     pass
 _sigcheck = SigCheck()
 def _signal_checker():

@@ -259,7 +259,7 @@ W_Reader.typedef.acceptable_as_base_class = False
 
 # ____________________________________________________________
 
-class FieldLimit:
+class FieldLimit(object):
     limit = 128 * 1024   # max parsed field size
 field_limit = FieldLimit()
 

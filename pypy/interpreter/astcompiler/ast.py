@@ -128,7 +128,7 @@ W_AST.typedef = typedef.TypeDef("_ast.AST",
     __init__=interp2app(W_AST_init),
 )
 
-class State:
+class State(object):
     AST_TYPES = []
 
     @classmethod

@@ -31,7 +31,7 @@ futureFlags_2_5 = FutureFlags((2, 5, 0, 'final', 0))
 futureFlags_2_7 = FutureFlags((2, 7, 0, 'final', 0))
 
 
-class TokenIterator:
+class TokenIterator(object):
     def __init__(self, tokens):
         self.tokens = tokens
         self.index = 0

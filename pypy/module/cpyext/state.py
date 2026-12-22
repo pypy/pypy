@@ -14,7 +14,7 @@ import sys
 ExecutionContext.cpyext_operror = None
 
 
-class State:
+class State(object):
     def __init__(self, space):
         self.space = space
         self.reset()

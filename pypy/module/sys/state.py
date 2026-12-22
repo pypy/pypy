@@ -7,7 +7,7 @@ from pypy import pypydir
 # ____________________________________________________________
 #
 
-class State:
+class State(object):
     def __init__(self, space):
         self.space = space
 

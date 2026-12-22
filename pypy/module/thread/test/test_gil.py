@@ -42,7 +42,7 @@ class GILTests(test_rthread.AbstractGCTestClass):
             N = 100
             skew *= 25
         space = FakeSpace()
-        class State:
+        class State(object):
             pass
         state = State()
         def runme(main=False):

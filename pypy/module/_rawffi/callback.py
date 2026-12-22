@@ -110,7 +110,7 @@ class W_CallbackPtr(W_DataInstance):
         global_counter.remove(self.number)
 
 # A global storage to be able to recover W_CallbackPtr object out of number
-class GlobalCounter:
+class GlobalCounter(object):
     def __init__(self):
         self.callback_id = 0
         self.callbacks = rweakref.RWeakValueDictionary(int, W_CallbackPtr)

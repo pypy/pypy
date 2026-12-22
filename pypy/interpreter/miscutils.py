@@ -6,7 +6,7 @@ from rpython.rlib.listsort import make_timsort_class
 from rpython.rlib.objectmodel import not_rpython
 
 
-class ThreadLocals:
+class ThreadLocals(object):
     """Pseudo thread-local storage, for 'space.threadlocals'.
     This is not really thread-local at all; the intention is that the PyPy
     implementation of the 'thread' module knows how to provide a real

@@ -24,7 +24,7 @@ ENUMERATE_EXTS = unrolling_iterable(
      (True, False, '.pyo'),
      (False, False, '.py')])
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("zipimport.ZipImportError",
                                                  space.w_ImportError)

@@ -22,7 +22,7 @@ alignment_of_pointer = alignment(rffi.CCHARP)
 
 # ____________________________________________________________
 
-class UniqueCache:
+class UniqueCache(object):
     for_testing = False    # set to True on the class level in test_c.py
 
     def __init__(self, space):

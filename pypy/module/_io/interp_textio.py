@@ -286,7 +286,7 @@ class PositionCookie(object):
         bits += r_uint.BITS
         return res.or_(rb(r_uint(self.need_eof)).lshift(bits))
 
-class PositionSnapshot:
+class PositionSnapshot(object):
     def __init__(self, flags, input):
         self.flags = flags
         self.input = input

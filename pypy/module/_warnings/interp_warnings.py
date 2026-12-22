@@ -8,7 +8,7 @@ def create_filter(space, w_category, action):
         space.newtext(action), space.w_None, w_category,
         space.w_None, space.newint(0)])
 
-class State:
+class State(object):
     def __init__(self, space):
         self.init_filters(space)
         self.w_once_registry = space.newdict()

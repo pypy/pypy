@@ -507,7 +507,7 @@ def check_descr(space, w_self, w_type):
     if not space.isinstance_w(w_self, w_type):
         raise DescrMismatch()
 
-class GettersAndSetters:
+class GettersAndSetters(object):
     def getter(self, space, w_self):
         assert isinstance(self, W_GetSetPropertyEx)
         check_descr(space, w_self, self.w_type)

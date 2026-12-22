@@ -23,7 +23,7 @@ def getarg(op):
 
 
 
-class RealizeCache:
+class RealizeCache(object):
     NAMES = [None,
         "_Bool",
         "char",

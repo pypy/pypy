@@ -62,7 +62,7 @@ class W_DlOpenLibObject(W_LibObject):
                         self.libname)
 
 
-class StringDecoder:
+class StringDecoder(object):
     def __init__(self, ffi, string):
         self.ffi = ffi
         self.string = string

@@ -9,7 +9,7 @@ from pypy.interpreter.executioncontext import ExecutionContext
 ExecutionContext._signals_enabled = 0     # default value
 
 
-class OSThreadLocals:
+class OSThreadLocals(object):
     """Thread-local storage for OS-level threads.
     For memory management, this version depends on explicit notification when
     a thread finishes.  This works as long as the thread was started by

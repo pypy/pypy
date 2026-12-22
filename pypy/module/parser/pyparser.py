@@ -8,7 +8,7 @@ from pypy.interpreter.astcompiler.codegen import compile_ast
 from rpython.rlib.objectmodel import specialize
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.error = space.new_exception_class("parser.ParserError")
 
@@ -139,7 +139,7 @@ def get_node_type(space, tup_w, w_tuple):
     except OperationError:
         raise parser_error(space, w_tuple, "Illegal component tuple.")
 
-class NodeState:
+class NodeState(object):
     def __init__(self):
         self.lineno = 0
 

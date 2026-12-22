@@ -642,7 +642,7 @@ Note:  open() is an alias for file().
 def wrap_list_of_str(space, lst):
     return space.newlist_bytes(lst)
 
-class FileState:
+class FileState(object):
     def __init__(self, space):
         self.openstreams = {}
 
