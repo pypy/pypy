@@ -726,7 +726,7 @@ class AbstractResumeGuardDescr(ResumeDescr):
         loop_token = self.rd_loop_token.loop_token_wref()
         force_finish_trace = False
         if loop_token:
-            force_finish_trace = bool(loop_token.retraced_count & loop_token.FORCE_BRIDGE_SEGMENTING)
+            force_finish_trace = loop_token.force_bridge_segmenting
         metainterp = MetaInterp(metainterp_sd, jitdriver_sd,
                 force_finish_trace=force_finish_trace)
         metainterp.handle_guard_failure(self, deadframe)

@@ -164,6 +164,64 @@ class TraceLimitTests:
         assert stats.metainterp_sd.profiler.counters[
             Counters.ABORT_SEGMENTED_TRACE] == 2
 
+    def check_long_bridge_disables_inlining(self, numguards):
+        # a loop, and a bridge from it that becomes too long because it inlines
+        # the same function twice. This should lead to the function not being
+        # inlined any more, as opposed to segmenting the bridge.
+        def p(pc, code):
+            return "%s %d %s" % (code, pc, code[pc])
+        myjitdriver = JitDriver(greens=['pc', 'code'], reds=['n'],
+                                get_printable_location=p,
+                                is_recursive=True)
+
+        def f(code, n):
+            pc = 0
+            while pc < len(code):
+                myjitdriver.jit_merge_point(n=n, code=code, pc=pc)
+                op = code[pc]
+                if op == "-":
+                    n -= 1
+                elif op == "g":
+                    if n == 1000 + pc:
+                        print(n) # never taken, we just want the guard
+                elif op == "c":
+                    if n <= 10:
+                        f('-' * 60, n)
+                        f('-' * 60, n)
+                elif op == "l":
+                    if n > 0:
+                        myjitdriver.can_enter_jit(n=n, code=code, pc=0)
+                        pc = 0
+                        continue
+                else:
+                    assert 0
+                pc += 1
+            return n
+        def g(m):
+            set_param(None, 'inlining', True)
+            set_param(None, 'trace_limit', 200)
+            set_param(None, 'retrace_limit', 0) # the default in PyPy
+            if m > 1000000:
+                f('', 0)
+            result = 0
+            s = 'g' * numguards + 'c-l'
+            for i in range(m):
+                result += f(s, i+100)
+            return result
+        res = self.meta_interp(g, [10], backendopt=True, ProfilerClass=Profiler)
+        assert res == g(10)
+        counters = get_stats().metainterp_sd.profiler.counters
+        assert counters[Counters.ABORT_TOO_LONG] == 1
+        assert counters[Counters.ABORT_SEGMENTED_TRACE] == 0
+
+    def test_long_bridge_disables_inlining(self):
+        self.check_long_bridge_disables_inlining(1)
+
+    def test_long_bridge_disables_inlining_many_guards(self):
+        # more than max_retrace_guards guards in the loop switch off retracing,
+        # this used to turn on segmenting for all the bridges of the loop
+        self.check_long_bridge_disables_inlining(20)
+
     def test_bug_segmented_trace_makes_no_progress(self):
         def p(pc, code):
             return "%s %d %s" % (code, pc, code[pc])
