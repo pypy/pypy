@@ -299,6 +299,44 @@ class AppTestFrameObject(AppTestCpythonExtensionBase):
         frame = next(gen)
         assert gen is module.frame_getgenerator(frame)
 
+    def test_f_back_lazy(self):
+        import sys
+        if '__pypy__' not in sys.builtin_module_names:
+            skip("PyFrameObject is opaque on CPython")
+        module = self.import_extension('foo', [
+            ("f_back_field", "METH_O",
+             """
+                PyObject *back = (PyObject *)((PyFrameObject *)args)->f_back;
+                if (back == NULL)
+                    Py_RETURN_NONE;
+                Py_INCREF(back);
+                return back;
+             """),
+            ("frame_getback", "METH_O",
+             """
+                PyFrameObject *back = PyFrame_GetBack((PyFrameObject *)args);
+                if (back == NULL) {
+                    if (PyErr_Occurred())
+                        return NULL;
+                    Py_RETURN_NONE;
+                }
+                return (PyObject *)back;
+             """),
+            ])
+
+        def inner():
+            frame = sys._getframe()
+            # the field is not filled when the PyFrameObject is created:
+            # doing so would convert the whole chain of frames
+            before = module.f_back_field(frame)
+            back = module.frame_getback(frame)
+            return before, back, module.f_back_field(frame)
+
+        before, back, after = inner()
+        assert before is None
+        assert back is sys._getframe()
+        assert after is back
+
     def test_frame_getback_skips_hidden(self):
         try:
             from __pypy__ import hidden_applevel
