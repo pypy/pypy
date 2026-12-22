@@ -5,7 +5,7 @@ import types
 import code
 import sys
 from rpython.flowspace.model import FunctionGraph
-from rpython.tool.twothree import ClassType, cmp
+from rpython.tool.twothree import cmp
 
 class NoTTY(Exception):
     pass
@@ -187,7 +187,7 @@ if obj is a class or ClassDef the class definition graph is shown"""
             page = graphpage.LocalizedCallGraphPage(translator, self._allgraphs(obj))
         elif isinstance(obj, FunctionGraph):
             page = graphpage.FlowGraphPage(translator, [obj])
-        elif isinstance(obj, (type, ClassType)):
+        elif isinstance(obj, type):
             classdef = self._getcdef(obj)
             if classdef is None:
                 return
@@ -236,7 +236,7 @@ find a stack frame that has a certain variable (the default is "graph")
             obj = [obj]
         clsdefs = []
         for x in obj:
-            if isinstance(x, (type, ClassType)):
+            if isinstance(x, type):
                 cdef = self._getcdef(x)
                 if cdef is None:
                     continue
@@ -313,7 +313,7 @@ the list of the read positions functions is set to var or _."""
         obj = self._getobj(arg)
         if obj is None:
             return
-        if isinstance(obj, (type, ClassType)):
+        if isinstance(obj, type):
             obj = self._getcdef(obj)
             if obj is None:
                 return
