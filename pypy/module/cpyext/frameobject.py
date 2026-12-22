@@ -3,7 +3,7 @@ from pypy.module.cpyext.api import (
     cpython_api, bootstrap_function, PyObjectFields, cpython_struct,
     CANNOT_FAIL, slot_function)
 from pypy.module.cpyext.pyobject import (
-    PyObject, decref, make_ref, from_ref, track_reference,
+    PyObject, decref, make_ref, from_ref, track_reference, as_pyobj,
     make_typedescr, get_typedescr)
 from pypy.module.cpyext.state import State
 from pypy.module.cpyext.pystate import PyThreadState
@@ -39,11 +39,10 @@ def frame_attach(space, py_obj, w_obj, w_userdata=None):
     py_frame.c_f_code = rffi.cast(PyCodeObject, make_ref(space, frame.pycode))
     py_frame.c_f_globals = make_ref(space, frame.get_w_globals())
     py_frame.c_f_locals = make_ref(space, frame.get_w_locals())
-    f_back = frame.get_f_back()
-    if f_back:
-        py_frame.c_f_back = rffi.cast(PyFrameObject, make_ref(space, f_back))
-    else:
-        py_frame.c_f_back = rffi.cast(PyFrameObject, 0)
+    # f_back is filled lazily by PyFrame_GetBack().  Converting it here would
+    # recurse through the whole frame chain, which overflows the stack when
+    # e.g. PyErr_Fetch() converts a traceback deep in a recursion.
+    py_frame.c_f_back = rffi.cast(PyFrameObject, 0)
     # TODO: reads d.f_lineno directly, which can be stale when f_trace is set
     # but no trace call has fired yet; should use frame.get_last_lineno() instead
     rffi.setintfield(py_frame, 'c_f_lineno', frame.getorcreatedebug().f_lineno)
@@ -110,7 +109,13 @@ def PyFrame_GetCode(space, w_frame):
 @cpython_api([PyFrameObject], PyFrameObject)
 def PyFrame_GetBack(space, w_frame):
     frame = space.interp_w(PyFrame, w_frame)
-    return frame.get_f_back()
+    f_back = frame.get_f_back()
+    # fill (or refresh) the f_back field of the C struct, see frame_attach()
+    py_frame = rffi.cast(PyFrameObject, as_pyobj(space, w_frame))
+    py_old = rffi.cast(PyObject, py_frame.c_f_back)
+    py_frame.c_f_back = rffi.cast(PyFrameObject, make_ref(space, f_back))
+    decref(space, py_old)
+    return f_back
 
 @cpython_api([PyFrameObject], PyObject)
 def PyFrame_GetGlobals(space, w_frame):
