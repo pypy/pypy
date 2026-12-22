@@ -379,43 +379,58 @@ class ResOpAssembler(BaseAssembler):
     emit_op_gc_load_f = _emit_op_gc_load
 
     def emit_op_gc_store_indexed(self, op, arglocs):
-        value_loc, base_loc, index_loc, size_loc, ofs_loc = arglocs
+        value_loc, base_loc, index_loc, size_loc, ofs_loc, factor_loc = arglocs
         assert index_loc.is_core_reg()
-        # add the base offset
-        if ofs_loc.value != 0:
-            if check_imm_arg(ofs_loc.value):
-                self.mc.ADD_ri(r.ip0.value, index_loc.value, ofs_loc.value)
-            else:
-                # ofs_loc.value is too large for an ADD_ri
-                self.load(r.ip0, ofs_loc)
-                self.mc.ADD_rr(r.ip0.value, r.ip0.value, index_loc.value)
-            index_loc = r.ip0
+        index_loc, scaled = self._gc_indexed_addr(
+            index_loc, ofs_loc, factor_loc.value, abs(size_loc.value))
         scale = get_scale(size_loc.value)
-        self._write_to_mem(value_loc, base_loc, index_loc, scale)
+        self._write_to_mem(value_loc, base_loc, index_loc, scale, scaled)
 
     def _emit_op_gc_load_indexed(self, op, arglocs):
-        res_loc, base_loc, index_loc, nsize_loc, ofs_loc = arglocs
+        res_loc, base_loc, index_loc, nsize_loc, ofs_loc, factor_loc = arglocs
         assert index_loc.is_core_reg()
         nsize = nsize_loc.value
         signed = (nsize < 0)
-        # add the base offset
-        if ofs_loc.value != 0:
-            if check_imm_arg(ofs_loc.value):
-                self.mc.ADD_ri(r.ip0.value, index_loc.value, ofs_loc.value)
-            else:
-                # ofs_loc.value is too large for an ADD_ri
-                self.load(r.ip0, ofs_loc)
-                self.mc.ADD_rr(r.ip0.value, r.ip0.value, index_loc.value)
-            index_loc = r.ip0
-        #
+        index_loc, scaled = self._gc_indexed_addr(
+            index_loc, ofs_loc, factor_loc.value, abs(nsize))
         scale = get_scale(abs(nsize))
-        self._load_from_mem(res_loc, base_loc, index_loc, scale, signed)
+        self._load_from_mem(res_loc, base_loc, index_loc, scale, signed, scaled)
+
+    def _gc_indexed_addr(self, index_loc, ofs_loc, factor, size):
+        # leave the base alone: it is usually a just-loaded pointer
+        ofs = ofs_loc.value
+        if factor == 1:
+            addend = ofs
+            scaled = 0
+        elif factor == size and ofs >= 0 and (ofs & (size - 1)) == 0:
+            addend = ofs >> get_scale(factor)
+            scaled = 1
+        else:
+            k = get_scale(factor)
+            # a register offset can only be shifted by log2(access size)
+            if check_imm_arg(ofs):
+                self.mc.LSL_ri(r.ip0.value, index_loc.value, k)
+                if ofs != 0:
+                    self.mc.ADD_ri(r.ip0.value, r.ip0.value, ofs)
+            else:
+                self.load(r.ip0, ofs_loc)
+                self.mc.ADD_rr_shifted(r.ip0.value, r.ip0.value,
+                                       index_loc.value, k)
+            return r.ip0, 0
+        if addend == 0:
+            return index_loc, scaled
+        if check_imm_arg(addend):
+            self.mc.ADD_ri(r.ip0.value, index_loc.value, addend)
+        else:
+            self.load(r.ip0, self.imm(addend))
+            self.mc.ADD_rr(r.ip0.value, r.ip0.value, index_loc.value)
+        return r.ip0, scaled
 
     emit_op_gc_load_indexed_i = _emit_op_gc_load_indexed
     emit_op_gc_load_indexed_r = _emit_op_gc_load_indexed
     emit_op_gc_load_indexed_f = _emit_op_gc_load_indexed
 
-    def _write_to_mem(self, value_loc, base_loc, ofs_loc, scale):
+    def _write_to_mem(self, value_loc, base_loc, ofs_loc, scale, scaled=0):
         # Write a value of size '1 << scale' at the address
         # 'base_ofs + ofs_loc'.  Note that 'scale' is not used to scale
         # the offset!
@@ -428,24 +443,24 @@ class ResOpAssembler(BaseAssembler):
                                     ofs_loc.value)
                 else:
                     self.mc.STR_dd(value_loc.value, base_loc.value,
-                                   ofs_loc.value)
+                                   ofs_loc.value, scaled)
                 return
             if ofs_loc.is_imm():
                 self.mc.STR_ri(value_loc.value, base_loc.value,
                                 ofs_loc.value)
             else:
                 self.mc.STR_size_rr(3, value_loc.value, base_loc.value,
-                                    ofs_loc.value)
+                                    ofs_loc.value, scaled)
         else:
             if ofs_loc.is_imm():
                 self.mc.STR_size_ri(scale, value_loc.value, base_loc.value,
                                      ofs_loc.value)
             else:
                 self.mc.STR_size_rr(scale, value_loc.value, base_loc.value,
-                                     ofs_loc.value)
+                                     ofs_loc.value, scaled)
 
     def _load_from_mem(self, res_loc, base_loc, ofs_loc, scale,
-                                            signed=False):
+                                            signed=False, scaled=0):
         # Load a value of '1 << scale' bytes, from the memory location
         # 'base_loc + ofs_loc'.  Note that 'scale' is not used to scale
         # the offset!
@@ -456,12 +471,14 @@ class ResOpAssembler(BaseAssembler):
                 if ofs_loc.is_imm():
                     self.mc.LDR_di(res_loc.value, base_loc.value, ofs_loc.value)
                 else:
-                    self.mc.LDR_dr(res_loc.value, base_loc.value, ofs_loc.value)
+                    self.mc.LDR_dr(res_loc.value, base_loc.value, ofs_loc.value,
+                                   scaled)
                 return
             if ofs_loc.is_imm():
                 self.mc.LDR_ri(res_loc.value, base_loc.value, ofs_loc.value)
             else:
-                self.mc.LDR_rr(res_loc.value, base_loc.value, ofs_loc.value)
+                self.mc.LDR_rr(res_loc.value, base_loc.value, ofs_loc.value,
+                               scaled)
             return
         if scale == 2:
             # 32bit int
@@ -471,14 +488,14 @@ class ResOpAssembler(BaseAssembler):
                                           ofs_loc.value)
                 else:
                     self.mc.LDR_uint32_rr(res_loc.value, base_loc.value,
-                                          ofs_loc.value)
+                                          ofs_loc.value, scaled)
             else:
                 if ofs_loc.is_imm():
                     self.mc.LDRSW_ri(res_loc.value, base_loc.value,
                                              ofs_loc.value)
                 else:
                     self.mc.LDRSW_rr(res_loc.value, base_loc.value,
-                                             ofs_loc.value)
+                                             ofs_loc.value, scaled)
             return
         if scale == 1:
             # short
@@ -486,12 +503,14 @@ class ResOpAssembler(BaseAssembler):
                 if ofs_loc.is_imm():
                     self.mc.LDRH_ri(res_loc.value, base_loc.value, ofs_loc.value)
                 else:
-                    self.mc.LDRH_rr(res_loc.value, base_loc.value, ofs_loc.value)
+                    self.mc.LDRH_rr(res_loc.value, base_loc.value, ofs_loc.value,
+                                    scaled)
             else:
                 if ofs_loc.is_imm():
                     self.mc.LDRSH_ri(res_loc.value, base_loc.value, ofs_loc.value)
                 else:
-                    self.mc.LDRSH_rr(res_loc.value, base_loc.value, ofs_loc.value)
+                    self.mc.LDRSH_rr(res_loc.value, base_loc.value, ofs_loc.value,
+                                     scaled)
             return
         assert scale == 0
         if not signed:
@@ -761,17 +780,19 @@ class ResOpAssembler(BaseAssembler):
         itemsize, baseofs, _ = unpack_arraydescr(op.getdescr())
         args = op.getarglist()
         #
-        # ZERO_ARRAY(base_loc, start, size, 1, 1)
-        # 'start' and 'size' are both expressed in bytes,
-        # and the two scaling arguments should always be ConstInt(1) on ARM.
-        assert args[3].getint() == 1
-        assert args[4].getint() == 1
+        # ZERO_ARRAY(base_loc, start, size, start_scale, length_scale)
+        # start_scale and length_scale are ConstInt factors (1, 2, 4 or 8).
+        # Bytes are start*start_scale and size*length_scale.
+        start_scale = args[3].getint()
+        length_scale = args[4].getint()
+        assert start_scale in (1, 2, 4, 8)
+        assert length_scale in (1, 2, 4, 8)
         #
         base_loc = self._regalloc.rm.make_sure_var_in_reg(args[0], args)
         startbyte_box = args[1]
         if isinstance(startbyte_box, ConstInt):
             startbyte_loc = None
-            startbyte = startbyte_box.getint()
+            startbyte = startbyte_box.getint() * start_scale
             assert startbyte >= 0
         else:
             startbyte_loc = self._regalloc.rm.make_sure_var_in_reg(startbyte_box,
@@ -788,8 +809,13 @@ class ResOpAssembler(BaseAssembler):
             ofs = baseofs + startbyte
             reg = base_loc.value
         else:
-            self.mc.ADD_rr(dstaddr_loc.value,
-                           base_loc.value, startbyte_loc.value)
+            if start_scale != 1:
+                self.mc.ADD_rr_shifted(dstaddr_loc.value,
+                                       base_loc.value, startbyte_loc.value,
+                                       get_scale(start_scale))
+            else:
+                self.mc.ADD_rr(dstaddr_loc.value,
+                               base_loc.value, startbyte_loc.value)
             ofs = baseofs
             reg = dstaddr_loc.value
         if check_imm_arg(ofs):
@@ -813,13 +839,17 @@ class ResOpAssembler(BaseAssembler):
             next_group = (-startbyte) & 7
             limit = 8
 
+        constbytes = -1
+        if isinstance(size_box, ConstInt):
+            constbytes = size_box.getint() * length_scale
+
         if (isinstance(size_box, ConstInt) and
-                size_box.getint() <= 14 * limit):     # same limit as GCC
+                constbytes <= 14 * limit):     # same limit as GCC
             # Inline a series of STR operations, starting at 'dstaddr_loc'.
             #
             self.mc.gen_load_int(r.ip0.value, 0)
             i = dst_i = 0
-            total_size = size_box.getint()
+            total_size = constbytes
             while i < total_size:
                 sz = itemsize
                 if i == next_group:
@@ -842,11 +872,16 @@ class ResOpAssembler(BaseAssembler):
 
         else:
             if isinstance(size_box, ConstInt):
-                size_loc = self.imm(size_box.getint())
+                size_loc = self.imm(constbytes)
             else:
                 # load size_loc in a register different than dstaddr_loc
                 size_loc = self._regalloc.rm.make_sure_var_in_reg(size_box,
                                                             [])
+                if length_scale != 1:
+                    # dstaddr lives in ip1; scale length into ip0
+                    self.mc.LSL_ri(r.ip0.value, size_loc.value,
+                                   get_scale(length_scale))
+                    size_loc = r.ip0
             #
             # call memset()
             self._regalloc.before_call()
