@@ -37,16 +37,19 @@ def varname_converter(input):
 def Tcl_AppInit(app):
     # For portable builds, try to load a local version of the libraries
     from os.path import join, dirname, exists, sep
+    # the script directories are named after the version: tcl8.6, tcl9.0
+    tcl_dir = "tcl" + tkffi.string(tklib.get_tcl_version()).decode("ascii")
+    tk_dir = "tk" + tkffi.string(tklib.get_tk_version()).decode("ascii")
     if sys.platform == 'win32':
         lib_path = join(dirname(dirname(dirname(__file__))), 'tcl')
-        tcl_path = join(lib_path, 'tcl8.6')
-        tk_path = join(lib_path, 'tk8.6')
+        tcl_path = join(lib_path, tcl_dir)
+        tk_path = join(lib_path, tk_dir)
         tcl_path = tcl_path.replace(sep, '/')
         tk_path = tk_path.replace(sep, '/')
     else:
         lib_path = join(dirname(dirname(dirname(__file__))))
-        tcl_path = join(lib_path, 'tcl8.6')
-        tk_path = join(lib_path, 'tk8.6')
+        tcl_path = join(lib_path, tcl_dir)
+        tk_path = join(lib_path, tk_dir)
     if exists(tcl_path):
         tklib.Tcl_Eval(app.interp, 'set tcl_library "{0}"'.format(tcl_path).encode('utf-8'))
     if exists(tk_path):    
@@ -107,9 +110,13 @@ class TkApp(object):
         self = object.__new__(cls)
         self.interp = tklib.Tcl_CreateInterp()
         self._wantobjects = wantobjects
-        self.threaded = bool(tklib.Tcl_GetVar2Ex(
-            self.interp, b"tcl_platform", b"threaded",
-            tklib.TCL_GLOBAL_ONLY))
+        if tklib.TCL_MAJOR_VERSION >= 9:
+            # Tcl 9 is always threaded, tcl_platform(threaded) is gone
+            self.threaded = True
+        else:
+            self.threaded = bool(tklib.Tcl_GetVar2Ex(
+                self.interp, b"tcl_platform", b"threaded",
+                tklib.TCL_GLOBAL_ONLY))
         self.thread_id = tklib.Tcl_GetCurrentThread()
         self.dispatching = False
         self.quitMainLoop = False
@@ -163,7 +170,6 @@ class TkApp(object):
 
         Tcl_AppInit(self)
         # EnableEventHook()
-        self._typeCache.add_extra_types(self)
         return self
 
     def __del__(self):
@@ -368,7 +374,7 @@ class TkApp(object):
         warnings.warn("split() is deprecated; consider using splitlist() instead",
                       DeprecationWarning)
         if isinstance(arg, Tcl_Obj):
-            objc = tkffi.new("int*")
+            objc = tkffi.new("Tcl_Size*")
             objv = tkffi.new("Tcl_Obj***")
             status = tklib.Tcl_ListObjGetElements(self.interp, arg._value, objc, objv)
             if status == tklib.TCL_ERROR:
@@ -389,7 +395,7 @@ class TkApp(object):
 
     def splitlist(self, arg):
         if isinstance(arg, Tcl_Obj):
-            objc = tkffi.new("int*")
+            objc = tkffi.new("Tcl_Size*")
             objv = tkffi.new("Tcl_Obj***")
             status = tklib.Tcl_ListObjGetElements(self.interp, arg._value, objc, objv)
             if status == tklib.TCL_ERROR:
@@ -405,7 +411,7 @@ class TkApp(object):
         elif isinstance(arg, str):
             arg = arg.encode('utf8')
 
-        argc = tkffi.new("int*")
+        argc = tkffi.new("Tcl_Size*")
         argv = tkffi.new("char***")
         res = tklib.Tcl_SplitList(self.interp, arg, argc, argv)
         if res == tklib.TCL_ERROR:
@@ -439,7 +445,7 @@ class TkApp(object):
             # Recursively invoke SplitObj for all list items.
             return tuple(self._splitObj(elem) for elem in arg)
         elif isinstance(arg, str):
-            argc = tkffi.new("int*")
+            argc = tkffi.new("Tcl_Size*")
             argv = tkffi.new("char***")
             list_ = arg.encode('utf-8')
             res = tklib.Tcl_SplitList(tkffi.NULL, list_, argc, argv)
@@ -449,7 +455,7 @@ class TkApp(object):
             if argc[0] > 1:
                 return self._split(list_)
         elif isinstance(arg, bytes):
-            argc = tkffi.new("int*")
+            argc = tkffi.new("Tcl_Size*")
             argv = tkffi.new("char***")
             list_ = arg
             res = tklib.Tcl_SplitList(tkffi.NULL, list_, argc, argv)
@@ -461,7 +467,7 @@ class TkApp(object):
         return arg
 
     def _split(self, arg):
-        argc = tkffi.new("int*")
+        argc = tkffi.new("Tcl_Size*")
         argv = tkffi.new("char***")
         res = tklib.Tcl_SplitList(tkffi.NULL, arg, argc, argv)
         if res == tklib.TCL_ERROR:
