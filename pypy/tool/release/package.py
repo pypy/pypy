@@ -524,8 +524,12 @@ def create_package(basedir, options, _fake=False):
                     for k in deps.keys():
                         fid.write("%s\n" % k)
                     if not options.no__tkinter:
-                        fid.write("tk8.6\n")
-                        fid.write("tcl8.6\n")
+                        # the script directories: tk8.6, tcl8.6 or
+                        # tk9.0, tcl9.0
+                        fid.write("tk%s\n" % ".".join(
+                            tk_patch.split(".")[:2]))
+                        fid.write("tcl%s\n" % ".".join(
+                            tcl_patch.split(".")[:2]))
                 os.chdir(str(builddir))
 
             # smartstrip() and make_portable() modified the binaries in

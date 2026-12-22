@@ -2,31 +2,52 @@
 
 from .tklib_cffi import ffi as tkffi, lib as tklib
 import binascii
+import sys
+
+# Tcl_UniChar is 16 bits wide up to Tcl 8.6 and 32 bits wide in Tcl 9
+if tkffi.sizeof("Tcl_UniChar") == 2:
+    _UNICHAR_CODEC = "utf-16-le" if sys.byteorder == "little" else "utf-16-be"
+else:
+    assert tkffi.sizeof("Tcl_UniChar") == 4
+    _UNICHAR_CODEC = "utf-32-le" if sys.byteorder == "little" else "utf-32-be"
+
 
 class TypeCache(object):
     def __init__(self):
+        # We cannot include tclInt.h, as this is internal, so we cache
+        # interesting types here.  Like CPython's _tkinter.c, get the types
+        # that are not registered in all Tcl versions from a sample object.
         self.OldBooleanType = tklib.Tcl_GetObjType(b"boolean")
-        self.BooleanType = None
-        self.ByteArrayType = tklib.Tcl_GetObjType(b"bytearray")
+
+        # Tcl 8.5 "booleanString" type is not registered
+        # and is renamed to "boolean" in Tcl 9.0.
+        value = tklib.Tcl_NewStringObj(b"true", -1)
+        tklib.Tcl_IncrRefCount(value)
+        tklib.Tcl_GetBooleanFromObj(tkffi.NULL, value, tkffi.new("int*"))
+        self.BooleanType = value.typePtr
+        tklib.Tcl_DecrRefCount(value)
+
+        # "bytearray" type is not registered in Tcl 9.0
+        value = tklib.Tcl_NewByteArrayObj(tkffi.NULL, 0)
+        tklib.Tcl_IncrRefCount(value)
+        self.ByteArrayType = value.typePtr
+        tklib.Tcl_DecrRefCount(value)
+
         self.DoubleType = tklib.Tcl_GetObjType(b"double")
+        # "int" type is not registered in Tcl 9.0
         self.IntType = tklib.Tcl_GetObjType(b"int")
+        if not self.IntType:
+            value = tklib.Tcl_NewIntObj(0)
+            tklib.Tcl_IncrRefCount(value)
+            self.IntType = value.typePtr
+            tklib.Tcl_DecrRefCount(value)
         self.WideIntType = tklib.Tcl_GetObjType(b"wideInt")
-        self.BigNumType = None
+        # may be NULL, then it is found lazily in FromObj()
+        self.BigNumType = tklib.Tcl_GetObjType(b"bignum")
         self.ListType = tklib.Tcl_GetObjType(b"list")
         self.ProcBodyType = tklib.Tcl_GetObjType(b"procbody")
         self.StringType = tklib.Tcl_GetObjType(b"string")
-
-    def add_extra_types(self, app):
-        # Some types are not registered in Tcl.
-        result = app.call('expr', 'true')
-        typePtr = AsObj(result).typePtr
-        if tkffi.string(typePtr.name) == b"booleanString":
-            self.BooleanType = typePtr
-
-        result = app.call('expr', '2**63')
-        typePtr = AsObj(result).typePtr
-        if tkffi.string(typePtr.name) == b"bignum":
-            self.BigNumType = typePtr
+        self.UTF32StringType = tklib.Tcl_GetObjType(b"utf32string")
 
 
 def _cesu8_surrogate_pair(r, pos):
@@ -102,12 +123,20 @@ def FromBignumObj(app, value):
     if tklib.Tcl_GetBignumFromObj(app.interp, value, bigValue) != tklib.TCL_OK:
         app.raiseTclError()
     try:
-        numBytes = tklib.mp_unsigned_bin_size(bigValue)
-        buf = tkffi.new("unsigned char[]", numBytes)
-        bufSize_ptr = tkffi.new("unsigned long*", numBytes)
-        if tklib.mp_to_unsigned_bin_n(
-                bigValue, buf, bufSize_ptr) != tklib.MP_OKAY:
-            raise MemoryError
+        if tklib.USE_DEPRECATED_TOMMATH_API:
+            numBytes = tklib.mp_unsigned_bin_size(bigValue)
+            buf = tkffi.new("unsigned char[]", numBytes)
+            bufSize_ptr = tkffi.new("unsigned long*", numBytes)
+            if tklib.mp_to_unsigned_bin_n(
+                    bigValue, buf, bufSize_ptr) != tklib.MP_OKAY:
+                raise MemoryError
+        else:
+            numBytes = tklib.mp_ubin_size(bigValue)
+            buf = tkffi.new("unsigned char[]", numBytes)
+            bufSize_ptr = tkffi.new("size_t*", numBytes)
+            if tklib.mp_to_ubin(
+                    bigValue, buf, numBytes, bufSize_ptr) != tklib.MP_OKAY:
+                raise MemoryError
         if bufSize_ptr[0] == 0:
             return 0
         bytes = tkffi.buffer(buf)[0:bufSize_ptr[0]]
@@ -144,19 +173,30 @@ def FromObj(app, value):
             app.raiseTclError()
         return bool(value_ptr[0])
     if value.typePtr == typeCache.ByteArrayType:
-        size = tkffi.new('int*')
+        size = tkffi.new('Tcl_Size*')
         data = tklib.Tcl_GetByteArrayFromObj(value, size)
         return tkffi.buffer(data, size[0])[:]
     if value.typePtr == typeCache.DoubleType:
         return value.internalRep.doubleValue
-    if value.typePtr == typeCache.IntType:
-        return value.internalRep.longValue
-    if value.typePtr == typeCache.WideIntType:
-        return FromWideIntObj(app, value)
+    if value.typePtr in (typeCache.IntType, typeCache.WideIntType):
+        # In Tcl 9 the "int" type holds a wide int, and can even hold a
+        # value that only fits a bignum
+        if tklib.HAVE_WIDE_INT_TYPE:
+            wide = tkffi.new("Tcl_WideInt*")
+            if tklib.Tcl_GetWideIntFromObj(
+                    app.interp, value, wide) == tklib.TCL_OK:
+                return wide[0]
+            # If there is an error in the wideInt conversion,
+            # fall through to bignum handling.
+            tklib.Tcl_ResetResult(app.interp)
+        elif value.typePtr == typeCache.IntType:
+            return value.internalRep.longValue
+        if tklib.HAVE_LIBTOMMATH:
+            return FromBignumObj(app, value)
     if value.typePtr == typeCache.BigNumType and tklib.HAVE_LIBTOMMATH:
         return FromBignumObj(app, value)
     if value.typePtr == typeCache.ListType:
-        size = tkffi.new('int*')
+        size = tkffi.new('Tcl_Size*')
         status = tklib.Tcl_ListObjLength(app.interp, value, size)
         if status == tklib.TCL_ERROR:
             app.raiseTclError()
@@ -171,11 +211,18 @@ def FromObj(app, value):
         return tuple(result)
     if value.typePtr == typeCache.ProcBodyType:
         pass  # fall through and return tcl object.
-    if value.typePtr == typeCache.StringType:
+    if value.typePtr in (typeCache.StringType, typeCache.UTF32StringType):
         buf = tklib.Tcl_GetUnicode(value)
         length = tklib.Tcl_GetCharLength(value)
-        buf = tkffi.buffer(tkffi.cast("char*", buf), length*2)[:]
-        return buf.decode('utf-16', 'surrogatepass')
+        buf = tkffi.buffer(tkffi.cast("char*", buf),
+                           length * tkffi.sizeof("Tcl_UniChar"))[:]
+        return buf.decode(_UNICHAR_CODEC, 'surrogatepass')
+
+    if (not typeCache.BigNumType and tklib.HAVE_LIBTOMMATH and
+            tkffi.string(value.typePtr.name) == b"bignum"):
+        # bignum type is not registered in Tcl
+        typeCache.BigNumType = value.typePtr
+        return FromBignumObj(app, value)
 
     return Tcl_Obj(value)
 
@@ -213,10 +260,11 @@ def AsObj(value):
             # rather than storing the surrogates as Unicode characters.
             encoded_utf8 = value.encode('utf-8', 'surrogateescape')
             return tklib.Tcl_NewStringObj(encoded_utf8, len(encoded_utf8))
-        encoded = value.encode('utf-16', 'surrogatepass')[2:]
+        encoded = value.encode(_UNICHAR_CODEC, 'surrogatepass')
         buf = tkffi.new("char[]", encoded)
         inbuf = tkffi.cast("Tcl_UniChar*", buf)
-        return tklib.Tcl_NewUnicodeObj(inbuf, len(encoded)//2)
+        return tklib.Tcl_NewUnicodeObj(
+            inbuf, len(encoded) // tkffi.sizeof("Tcl_UniChar"))
     if isinstance(value, Tcl_Obj):
         return value._value
 
@@ -255,7 +303,7 @@ class Tcl_Obj(object):
     def string(self):
         "the string representation of this object, either as str or bytes"
         if self._string is None:
-            length = tkffi.new("int*")
+            length = tkffi.new("Tcl_Size*")
             s = tklib.Tcl_GetStringFromObj(self._value, length)
             value = tkffi.buffer(s, length[0])[:]
             value = FromTclString(value)

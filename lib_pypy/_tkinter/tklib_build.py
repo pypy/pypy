@@ -1,6 +1,7 @@
 # C bindings with libtcl and libtk.
 
 from cffi import FFI, PkgConfigError
+from cffi.pkgconfig import flags_from_pkgconfig
 import sys, os
 
 # XXX find a better way to detect paths
@@ -52,6 +53,20 @@ else:
         incdirs = []
         linklibs = ['tcl', 'tk']
 
+# Use the same flags for the version probe below and for the real module, so
+# that both see the same Tcl/Tk (8.x or 9.x).
+try:
+    build_kwds = flags_from_pkgconfig(["tk", "tcl"])
+    print("used pkg-config")
+    # ffi.verify() does not accept a None value; -DNAME is the same as
+    # -DNAME=1
+    build_kwds['define_macros'] = [
+        (name, '1' if value is None else value)
+        for name, value in build_kwds.get('define_macros', [])]
+except PkgConfigError:
+    build_kwds = dict(include_dirs=incdirs, libraries=linklibs,
+                      library_dirs=libdirs)
+
 config_ffi = FFI()
 config_ffi.cdef("""
 #define TK_HEX_VERSION ...
@@ -72,9 +87,7 @@ config_lib = config_ffi.verify("""
 #define HAVE_WIDE_INT_TYPE 0
 #endif
 """,
-include_dirs=incdirs,
-libraries=linklibs,
-library_dirs = libdirs,
+**build_kwds
 )
 if oldval is None:
     os.environ.pop("DISTUTILS_DEBUG")
@@ -86,6 +99,9 @@ TK_HEX_VERSION = config_lib.TK_HEX_VERSION
 HAVE_LIBTOMMATH = int((0x08050208 <= TK_HEX_VERSION < 0x08060000) or
                       (0x08060200 <= TK_HEX_VERSION))
 HAVE_WIDE_INT_TYPE = config_lib.HAVE_WIDE_INT_TYPE
+# libtommath renamed its export functions; Tcl 8.7 and later only provide
+# the new names (like CPython's _tkinter.c)
+USE_DEPRECATED_TOMMATH_API = int(TK_HEX_VERSION < 0x08070000)
 
 tkffi = FFI()
 
@@ -96,6 +112,8 @@ char *get_tk_patch_level();
 char *get_tcl_patch_level();
 #define HAVE_LIBTOMMATH ...
 #define HAVE_WIDE_INT_TYPE ...
+#define USE_DEPRECATED_TOMMATH_API ...
+#define TCL_MAJOR_VERSION ...
 
 #define TCL_READABLE ...
 #define TCL_WRITABLE ...
@@ -110,7 +128,8 @@ char *get_tcl_patch_level();
 
 #define TCL_DONT_WAIT ...
 
-typedef unsigned short Tcl_UniChar;
+typedef int... Tcl_Size;
+typedef int... Tcl_UniChar;
 typedef ... Tcl_Interp;
 typedef ...* Tcl_ThreadId;
 typedef ...* Tcl_Command;
@@ -121,7 +140,7 @@ typedef struct Tcl_ObjType {
 } Tcl_ObjType;
 typedef struct Tcl_Obj {
     char *bytes;
-    int length;
+    Tcl_Size length;
     const Tcl_ObjType *typePtr;
     union {                     /* The internal representation: */
         long longValue;         /*   - an long integer value. */
@@ -149,9 +168,10 @@ Tcl_Obj *Tcl_GetVar2Ex(Tcl_Interp* interp, const char* name1, const char* name2,
 int Tcl_UnsetVar2(Tcl_Interp* interp, const char* name1, const char* name2, int flags);
 const Tcl_ObjType *Tcl_GetObjType(const char* typeName);
 
-Tcl_Obj *Tcl_NewStringObj(const char* bytes, int length);
-Tcl_Obj *Tcl_NewUnicodeObj(const Tcl_UniChar* unicode, int numChars);
+Tcl_Obj *Tcl_NewStringObj(const char* bytes, Tcl_Size length);
+Tcl_Obj *Tcl_NewUnicodeObj(const Tcl_UniChar* unicode, Tcl_Size numChars);
 Tcl_Obj *Tcl_NewLongObj(long longValue);
+Tcl_Obj *Tcl_NewIntObj(int intValue);
 Tcl_Obj *Tcl_NewBooleanObj(int boolValue);
 Tcl_Obj *Tcl_NewDoubleObj(double doubleValue);
 
@@ -163,9 +183,9 @@ int Tcl_GetInt(Tcl_Interp* interp, const char* src, int* intPtr);
 int Tcl_GetDouble(Tcl_Interp* interp, const char* src, double* doublePtr);
 int Tcl_GetBooleanFromObj(Tcl_Interp* interp, Tcl_Obj* objPtr, int* valuePtr);
 char *Tcl_GetString(Tcl_Obj* objPtr);
-char *Tcl_GetStringFromObj(Tcl_Obj* objPtr, int* lengthPtr);
-unsigned char *Tcl_GetByteArrayFromObj(Tcl_Obj* objPtr, int* lengthPtr);
-Tcl_Obj *Tcl_NewByteArrayObj(unsigned char *bytes, int length);
+char *Tcl_GetStringFromObj(Tcl_Obj* objPtr, Tcl_Size* lengthPtr);
+unsigned char *Tcl_GetByteArrayFromObj(Tcl_Obj* objPtr, Tcl_Size* lengthPtr);
+Tcl_Obj *Tcl_NewByteArrayObj(unsigned char *bytes, Tcl_Size length);
 
 int Tcl_ExprBoolean(Tcl_Interp* interp, const char *expr, int *booleanPtr);
 int Tcl_ExprLong(Tcl_Interp* interp, const char *expr, long* longPtr);
@@ -173,21 +193,22 @@ int Tcl_ExprDouble(Tcl_Interp* interp, const char *expr, double* doublePtr);
 int Tcl_ExprString(Tcl_Interp* interp, const char *expr);
 
 Tcl_UniChar *Tcl_GetUnicode(Tcl_Obj* objPtr);
-int Tcl_GetCharLength(Tcl_Obj* objPtr);
+Tcl_Size Tcl_GetCharLength(Tcl_Obj* objPtr);
 
-Tcl_Obj *Tcl_NewListObj(int objc, Tcl_Obj* const objv[]);
-int Tcl_ListObjGetElements(Tcl_Interp *interp, Tcl_Obj *listPtr, int *objcPtr, Tcl_Obj ***objvPtr);
-int Tcl_ListObjLength(Tcl_Interp* interp, Tcl_Obj* listPtr, int* intPtr);
-int Tcl_ListObjIndex(Tcl_Interp* interp, Tcl_Obj* listPtr, int index, Tcl_Obj** objPtrPtr);
-int Tcl_SplitList(Tcl_Interp* interp, char* list, int* argcPtr, const char*** argvPtr);
-char* Tcl_Merge(int argc, const char * const* argv);
+Tcl_Obj *Tcl_NewListObj(Tcl_Size objc, Tcl_Obj* const objv[]);
+int Tcl_ListObjGetElements(Tcl_Interp *interp, Tcl_Obj *listPtr, Tcl_Size *objcPtr, Tcl_Obj ***objvPtr);
+int Tcl_ListObjLength(Tcl_Interp* interp, Tcl_Obj* listPtr, Tcl_Size* intPtr);
+int Tcl_ListObjIndex(Tcl_Interp* interp, Tcl_Obj* listPtr, Tcl_Size index, Tcl_Obj** objPtrPtr);
+int Tcl_SplitList(Tcl_Interp* interp, const char* list, Tcl_Size* argcPtr, const char*** argvPtr);
+char* Tcl_Merge(Tcl_Size argc, const char * const* argv);
 
 int Tcl_Eval(Tcl_Interp* interp, const char* script);
 int Tcl_EvalFile(Tcl_Interp* interp, const char* filename);
-int Tcl_EvalObjv(Tcl_Interp* interp, int objc, Tcl_Obj** objv, int flags);
+int Tcl_EvalObjv(Tcl_Interp* interp, Tcl_Size objc, Tcl_Obj** objv, int flags);
 Tcl_Obj *Tcl_GetObjResult(Tcl_Interp* interp);
 const char *Tcl_GetStringResult(Tcl_Interp* interp);
 void Tcl_SetObjResult(Tcl_Interp* interp, Tcl_Obj* objPtr);
+void Tcl_ResetResult(Tcl_Interp* interp);
 
 typedef void* ClientData;
 typedef int Tcl_CmdProc(
@@ -228,18 +249,34 @@ typedef struct {
 int Tcl_GetBignumFromObj(Tcl_Interp *interp, Tcl_Obj *obj, mp_int *value);
 Tcl_Obj *Tcl_NewBignumObj(mp_int *value);
 
-int mp_unsigned_bin_size(mp_int *a);
-int mp_to_unsigned_bin_n(mp_int * a, unsigned char *b, unsigned long *outlen);
 int mp_read_radix(mp_int *a, const char *str, int radix);
 int mp_init(mp_int *a);
 void mp_clear(mp_int *a);
+""")
+    if USE_DEPRECATED_TOMMATH_API:
+        tkffi.cdef("""
+int mp_unsigned_bin_size(mp_int *a);
+int mp_to_unsigned_bin_n(mp_int * a, unsigned char *b, unsigned long *outlen);
+""")
+    else:
+        tkffi.cdef("""
+size_t mp_ubin_size(const mp_int *a);
+int mp_to_ubin(const mp_int *a, unsigned char *buf, size_t maxlen, size_t *written);
 """)
 
 c_header ="""
 #define HAVE_LIBTOMMATH %(HAVE_LIBTOMMATH)s
 #define HAVE_WIDE_INT_TYPE %(HAVE_WIDE_INT_TYPE)s
+#define USE_DEPRECATED_TOMMATH_API %(USE_DEPRECATED_TOMMATH_API)s
 #include <tcl.h>
 #include <tk.h>
+
+/* Tcl_Size is new in Tcl 8.7, see
+   https://core.tcl-lang.org/tcl/wiki?name=Migrating+C+extensions+to+Tcl+9 */
+#ifndef TCL_SIZE_MAX
+typedef int Tcl_Size;
+#define TCL_SIZE_MAX INT_MAX
+#endif
 
 #if HAVE_LIBTOMMATH
 #include <tclTomMath.h>
@@ -251,15 +288,7 @@ char *get_tk_patch_level(void) { return TK_PATCH_LEVEL; }
 char *get_tcl_patch_level(void) { return TCL_PATCH_LEVEL; }
 """ % globals() 
 
-try:
-    tkffi.set_source_pkgconfig("_tkinter.tklib_cffi", ["tk", "tcl"], c_header)
-    print("used pkg-config")
-except PkgConfigError:
-    tkffi.set_source("_tkinter.tklib_cffi", c_header,
-        include_dirs=incdirs,
-        libraries=linklibs,
-        library_dirs = libdirs
-    )
+tkffi.set_source("_tkinter.tklib_cffi", c_header, **build_kwds)
 
 if __name__ == "__main__":
     tkffi.compile(os.path.join(os.path.dirname(sys.argv[0]), '..'))

@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 
-bundle = ['sqlite3', 'ssl', 'crypto', 'ffi', 'tcl8', 'tk8', 'gdbm',
+bundle = ['sqlite3', 'ssl', 'crypto', 'ffi', 'tcl8', 'tk8',
+          # Tcl/Tk 9: libtcl9.0, libtcl9tk9.0, and an external libtommath
+          'tcl9', 'tcl9tk9', 'tommath', 'gdbm',
           'lzma', 'tinfo', 'tinfow', 'ncursesw', 'panelw', 'ncurses', 'panel',
           'panelw', 'z', 'bz2']
 
@@ -118,14 +120,15 @@ def make_portable(copytree, python_ver, tk_patch, tcl_patch):
     for binary, rpath in rpaths.items():
         print('Set RPATH of {0} to {1}'.format(binary, rpath))
 
-    # copy tcl/tk shared files, but only if they are the correct version
+    # copy tcl/tk shared files, but only if they are the correct version.
+    # Tcl 8 writes "package require -exact Tcl", Tcl 9 writes "... tcl"
     base = os.environ.get('HOMEBREW_CELLAR', '/usr')
     found_tk = found_tcl = False
     for path, dirs, files in os.walk(base):
         if not found_tk and 'tk.tcl' in files:
             with open(os.path.join(path, 'tk.tcl')) as fid:
                 for line in fid:
-                    if line.startswith('package require -exact Tk'):
+                    if line.lower().startswith('package require -exact tk'):
                         if tk_patch in line:
                             print('Found tk shared files at: %s' % (path))
                             found_tk = True
@@ -139,7 +142,7 @@ def make_portable(copytree, python_ver, tk_patch, tcl_patch):
         if not found_tcl and 'init.tcl' in files:
             with open(os.path.join(path, 'init.tcl')) as fid:
                 for line in fid:
-                    if line.startswith('package require -exact Tcl'):
+                    if line.lower().startswith('package require -exact tcl'):
                         if tcl_patch in line:
                             print('Found tcl shared files at: %s' % path)
                             found_tcl = True
