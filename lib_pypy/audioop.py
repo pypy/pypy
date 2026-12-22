@@ -1,6 +1,7 @@
 import sys
 import builtins
 import math
+import operator
 import struct
 from math import gcd
 from _audioop_cffi import ffi, lib
@@ -14,13 +15,16 @@ class error(Exception):
 
 
 def _check_size(size):
+    size = operator.index(size)
     if size < 1 or size > 4:
         raise error("Size should be 1, 2, 3 or 4")
+    return size
 
 def _check_params(length, size):
-    _check_size(size)
+    size = _check_size(size)
     if length % size != 0:
         raise error("not a whole number of frames")
+    return size
 
 
 def _check_state(state):
@@ -159,14 +163,15 @@ def _check_bytes(cp):
 
 def getsample(cp, size, i):
     # _check_bytes checked in _get_sample
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
+    i = operator.index(i)
     if not (0 <= i < len(cp) // size):
         raise error("Index out of range")
     return _get_sample(cp, size, i)
 
 
 def max(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
 
     if len(cp) == 0:
         return 0
@@ -175,7 +180,7 @@ def max(cp, size):
 
 
 def minmax(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
 
     min_sample, max_sample = 0x7fffffff, -0x80000000
     for sample in _get_samples(cp, size):
@@ -186,7 +191,7 @@ def minmax(cp, size):
 
 
 def avg(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     sample_count = _sample_count(cp, size)
     if sample_count == 0:
         return 0
@@ -194,7 +199,7 @@ def avg(cp, size):
 
 
 def rms(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
 
     sample_count = _sample_count(cp, size)
     if sample_count == 0:
@@ -269,6 +274,7 @@ def findfactor(cp1, cp2):
 
 
 def findmax(cp, len2):
+    len2 = operator.index(len2)
     size = 2
     sample_count = _sample_count(cp, size)
 
@@ -301,7 +307,7 @@ def findmax(cp, len2):
 
 def avgpp(cp, size):
     _check_bytes(cp)
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     sample_count = _sample_count(cp, size)
     if sample_count <= 2:
         return 0
@@ -339,7 +345,7 @@ def avgpp(cp, size):
 
 
 def maxpp(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     sample_count = _sample_count(cp, size)
     if sample_count <= 1:
         return 0
@@ -373,7 +379,7 @@ def maxpp(cp, size):
 
 
 def cross(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
 
     crossings = -1
     last_sample = 17
@@ -386,7 +392,7 @@ def cross(cp, size):
 
 
 def mul(cp, size, factor):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     clip = _get_clipfn(size)
 
     rv = ffi.new("unsigned char[]", len(cp))
@@ -400,7 +406,7 @@ def mul(cp, size, factor):
 
 
 def tomono(cp, size, fac1, fac2):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     clip = _get_clipfn(size)
 
     sample_count = _sample_count(cp, size)
@@ -421,7 +427,7 @@ def tomono(cp, size, fac1, fac2):
 
 
 def tostereo(cp, size, fac1, fac2):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
 
     sample_count = _sample_count(cp, size)
 
@@ -432,7 +438,7 @@ def tostereo(cp, size, fac1, fac2):
 
 
 def add(cp1, cp2, size):
-    _check_params(len(cp1), size)
+    size = _check_params(len(cp1), size)
 
     if len(cp1) != len(cp2):
         raise error("Lengths should be the same")
@@ -444,7 +450,8 @@ def add(cp1, cp2, size):
 
 
 def bias(cp, size, bias):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
+    bias = operator.index(bias)
 
     rv = ffi.new("unsigned char[]", len(cp))
     result = ffi.buffer(rv)
@@ -457,7 +464,7 @@ def bias(cp, size, bias):
 
 
 def reverse(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     sample_count = _sample_count(cp, size)
 
     rv = ffi.new("unsigned char[]", len(cp))
@@ -470,8 +477,8 @@ def reverse(cp, size):
 
 def lin2lin(cp, size, size2):
     _check_bytes(cp)
-    _check_params(len(cp), size)
-    _check_size(size2)
+    size = _check_params(len(cp), size)
+    size2 = _check_size(size2)
 
     if size == size2:
         return cp
@@ -501,7 +508,12 @@ def lin2lin(cp, size, size2):
 
 
 def ratecv(cp, size, nchannels, inrate, outrate, state, weightA=1, weightB=0):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
+    nchannels = operator.index(nchannels)
+    inrate = operator.index(inrate)
+    outrate = operator.index(outrate)
+    weightA = operator.index(weightA)
+    weightB = operator.index(weightB)
     if nchannels < 1:
         raise error("# of channels should be >= 1")
 
@@ -583,7 +595,7 @@ def _put_lin_sample(result, size, i, sample):
 
 
 def lin2ulaw(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     rv = ffi.new("unsigned char[]", _sample_count(cp, size))
     for i, sample in enumerate(_get_lin_samples(cp, size)):
         rv[i] = lib.st_14linear2ulaw(sample)
@@ -591,7 +603,7 @@ def lin2ulaw(cp, size):
 
 
 def ulaw2lin(cp, size):
-    _check_size(size)
+    size = _check_size(size)
     rv = ffi.new("unsigned char[]", len(cp) * size)
     result = ffi.buffer(rv)
     for i, value in enumerate(cp):
@@ -601,7 +613,7 @@ def ulaw2lin(cp, size):
 
 
 def lin2alaw(cp, size):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     rv = ffi.new("unsigned char[]", _sample_count(cp, size))
     for i, sample in enumerate(_get_lin_samples(cp, size)):
         rv[i] = lib.st_linear2alaw(sample)
@@ -609,7 +621,7 @@ def lin2alaw(cp, size):
 
 
 def alaw2lin(cp, size):
-    _check_size(size)
+    size = _check_size(size)
     rv = ffi.new("unsigned char[]", len(cp) * size)
     result = ffi.buffer(rv)
     for i, value in enumerate(cp):
@@ -619,7 +631,7 @@ def alaw2lin(cp, size):
 
 
 def lin2adpcm(cp, size, state):
-    _check_params(len(cp), size)
+    size = _check_params(len(cp), size)
     state = _check_state(state)
     rv = ffi.new("unsigned char[]", len(cp) // size // 2)
     state_ptr = ffi.new("int[]", state)
@@ -630,7 +642,7 @@ def lin2adpcm(cp, size, state):
 
 
 def adpcm2lin(cp, size, state):
-    _check_size(size)
+    size = _check_size(size)
     state = _check_state(state)
     rv = ffi.new("unsigned char[]", len(cp) * size * 2)
     state_ptr = ffi.new("int[]", state)
@@ -640,6 +652,7 @@ def adpcm2lin(cp, size, state):
     return ffi.buffer(rv)[:], tuple(state_ptr)
 
 def byteswap(cp, size):
+    size = operator.index(size)
     if len(cp) % size != 0:
         raise error("not a whole number of frames")
     sample_count = _sample_count(cp, size)
