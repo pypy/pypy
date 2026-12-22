@@ -851,3 +851,63 @@ def test_msg_trunc_weirdness_linux():
 def test_if_nameindex():
     nameindex = rsocket.if_nameindex()
     assert len(nameindex) > 0
+
+def _close_received_fds(ancdata):
+    import struct
+    for level, type, data in ancdata:
+        for i in range(len(data) // 4):
+            os.close(struct.unpack('i', data[i * 4:i * 4 + 4])[0])
+
+@pytest.mark.skipif(sys.platform == "win32",
+        reason='no recvmsg, socketpair on Windows')
+@pytest.mark.parametrize('extra, maxdata', [
+    (0, 0), (1, 1), (4, 4), (2 * 4 - 1, 2 * 4 - 1)])
+def test_recvmsg_truncated_ancillary(extra, maxdata):
+    # like CPython, ancillary data that does not fit into the buffer is
+    # truncated or dropped (and MSG_CTRUNC is set), it is not an error
+    import struct
+    ancbufsize = rsocket.CMSG_LEN(0) + extra
+    (a, b) = socketpair(rsocket.AF_UNIX, rsocket.SOCK_STREAM)
+    fds = struct.pack('ii', a.fd, b.fd)
+    a.sendmsg([b'x'], [(rsocket.SOL_SOCKET, rsocket.SCM_RIGHTS, fds)])
+    msg, ancdata, flags, addr, truncated = b.recvmsg_ex(1, ancbufsize)
+    assert msg == b'x'
+    assert flags & rsocket.MSG_CTRUNC
+    assert len(ancdata) <= 1
+    for level, type, data in ancdata:
+        assert level == rsocket.SOL_SOCKET
+        assert type == rsocket.SCM_RIGHTS
+        assert len(data) <= maxdata
+    _close_received_fds(ancdata)
+    # the 4-tuple API does not raise either
+    a.sendmsg([b'y'], [(rsocket.SOL_SOCKET, rsocket.SCM_RIGHTS, fds)])
+    msg, ancdata, flags, addr = b.recvmsg(1, ancbufsize)
+    assert msg == b'y'
+    _close_received_fds(ancdata)
+    a.close()
+    b.close()
+
+@pytest.mark.skipif(sys.platform == "win32",
+        reason='no recvmsg, socketpair on Windows')
+def test_recvmsg_ancillary_not_truncated():
+    import struct
+    (a, b) = socketpair(rsocket.AF_UNIX, rsocket.SOCK_STREAM)
+    fds = struct.pack('ii', a.fd, b.fd)
+    a.sendmsg([b'x'], [(rsocket.SOL_SOCKET, rsocket.SCM_RIGHTS, fds)])
+    msg, ancdata, flags, addr, truncated = b.recvmsg_ex(
+        1, rsocket.CMSG_SPACE(2 * 4))
+    assert msg == b'x'
+    assert not truncated
+    assert not flags & rsocket.MSG_CTRUNC
+    assert len(ancdata) == 1
+    assert len(ancdata[0][2]) == 2 * 4
+    _close_received_fds(ancdata)
+    a.close()
+    b.close()
+
+@pytest.mark.skipif(sys.platform != "darwin",
+        reason='needs __APPLE_USE_RFC_3542 on macOS')
+def test_rfc3542_constants_darwin():
+    for name in ['IPV6_DONTFRAG', 'IPV6_PKTINFO', 'IPV6_RECVPKTINFO',
+                 'IPV6_USE_MIN_MTU', 'IPV6_PATHMTU', 'IPV6_RECVTCLASS']:
+        assert name in rsocket._c.constants, name
