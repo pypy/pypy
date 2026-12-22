@@ -209,11 +209,12 @@ class W_Deque(W_Root):
                 self.appendleft(w_obj)
 
     def add(self, w_deque):
-        deque = self.space.interp_w(W_Deque, w_deque)
+        if not isinstance(w_deque, W_Deque):
+            return self.space.w_NotImplemented
         copy = W_Deque(self.space)
         copy.maxlen = self.maxlen
         copy.extend(self.iter())
-        copy.extend(deque.iter())
+        copy.extend(w_deque.iter())
         return copy
 
     def iadd(self, w_iterable):
@@ -222,7 +223,12 @@ class W_Deque(W_Root):
 
     def mul(self, w_int):
         space = self.space
-        num = space.int_w(w_int)
+        try:
+            num = space.getindex_w(w_int, space.w_OverflowError)
+        except OperationError as e:
+            if e.match(space, space.w_TypeError):
+                return space.w_NotImplemented
+            raise
         try:
             ovfcheck(self.len * num)
         except OverflowError:
@@ -240,7 +246,12 @@ class W_Deque(W_Root):
 
     def imul(self, w_int):
         space = self.space
-        num = space.int_w(w_int)
+        try:
+            num = space.getindex_w(w_int, space.w_OverflowError)
+        except OperationError as e:
+            if e.match(space, space.w_TypeError):
+                return space.w_NotImplemented
+            raise
         if self.len == 0 or num == 1:
             return self
         if num <= 0:
