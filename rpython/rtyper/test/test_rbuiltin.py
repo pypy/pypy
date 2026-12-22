@@ -324,7 +324,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert self.interpret(f, [self.string_to_ll("another/unlikely/directory/name")]) == False
 
     def test_pbc_isTrue(self):
-        class C:
+        class C(object):
             def f(self):
                 pass
 

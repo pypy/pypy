@@ -70,7 +70,7 @@ _LINK_OFFSET = rffi.sizeof(lltype.Signed)   # bytes back from body to ob_pypy_li
 _LINK_PREFIX = 2 * _LINK_OFFSET
 
 
-class _PrefixHelpers:
+class _PrefixHelpers(object):
     "Test-only PyObject layout matching translation.rawrefcount_link_prefix=True."
 
     def _ob_link_get(ob):
@@ -116,7 +116,7 @@ class _PrefixHelpers:
     _pyobject_alloc = staticmethod(_pyobject_alloc)
 
 
-class _NoPrefixHelpers:
+class _NoPrefixHelpers(object):
     "Test-only PyObject layout matching translation.rawrefcount_link_prefix=False."
 
     def _ob_link_get(ob):
