@@ -198,7 +198,7 @@ def test_same_cases():
         assert actual == expected
 
 def test_replace_exitswitch_by_constant_bug():
-    class X:
+    class X(object):
         pass
     def constant9():
         x = X()

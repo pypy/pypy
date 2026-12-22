@@ -2280,7 +2280,7 @@ def ann_render_immortal(s_p, s_track_allocation=None):
     assert s_track_allocation is None or s_track_allocation.is_constant()
 
 def _make_scoped_allocator(T, zero):
-    class ScopedAlloc:
+    class ScopedAlloc(object):
         def __init__(self, n=None):
             if n is None:
                 self.buf = malloc(T, flavor='raw', zero=zero)

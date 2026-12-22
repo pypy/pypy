@@ -69,7 +69,7 @@ class TestMallocRemoval(object):
         self.check(fn1, [int, int], [15, 10], 125)
 
     def test_fn2(self):
-        class T:
+        class T(object):
             pass
         def fn2(x, y):
             t = T()
@@ -88,7 +88,7 @@ class TestMallocRemoval(object):
         self.check(fn3, [int], [10], 65)
 
     def test_fn4(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -101,7 +101,7 @@ class TestMallocRemoval(object):
         self.check(fn4, [int], [42], 42)
 
     def test_fn5(self):
-        class A:
+        class A(object):
             attr = 666
         class B(A):
             attr = 42
@@ -111,7 +111,7 @@ class TestMallocRemoval(object):
         self.check(fn5, [], [], 42)
 
     def test_aliasing(self):
-        class A:
+        class A(object):
             pass
         def fn6(n):
             a1 = A()
@@ -127,7 +127,7 @@ class TestMallocRemoval(object):
         self.check(fn6, [int], [1], 12, must_be_removed=False)
 
     def test_aliasing_identity_op(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -167,7 +167,7 @@ class TestMallocRemoval(object):
         self.check(fn, [int], [0], 17)
 
     def test_bogus_cast_pointer(self):
-        class S:
+        class S(object):
             pass
         class T(S):
             def f(self):
@@ -302,12 +302,12 @@ class TestMallocRemoval(object):
     def test_keep_all_keepalives(self):
         SIZE = llmemory.sizeof(lltype.Signed)
         PARRAY = lltype.Ptr(lltype.FixedSizeArray(lltype.Signed, 1))
-        class A:
+        class A(object):
             def __init__(self):
                 self.addr = llmemory.raw_malloc(SIZE)
             def __del__(self):
                 llmemory.raw_free(self.addr)
-        class B:
+        class B(object):
             pass
         def myfunc():
             b = B()

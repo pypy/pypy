@@ -21,7 +21,7 @@ class DictTests:
         assert not res
 
     def test_dict_of_classes_as_values(self):
-        class A:
+        class A(object):
             x = 5
         class B(A):
             x = 8

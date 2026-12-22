@@ -99,7 +99,7 @@ class TestProfile(ProfilerMixin):
         assert profiler.calls == 1
 
     def test_heapcache_stats(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass

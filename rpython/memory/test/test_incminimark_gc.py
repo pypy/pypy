@@ -41,7 +41,7 @@ class TestIncrementalMiniMarkGC(test_minimark_gc.TestMiniMarkGC):
 
     def test_pin_weakref_not_implemented(self):
         import weakref
-        class A:
+        class A(object):
             pass
         def f():
             a = A()
@@ -51,13 +51,13 @@ class TestIncrementalMiniMarkGC(test_minimark_gc.TestMiniMarkGC):
 
     def test_pin_finalizer_not_implemented(self):
         import weakref
-        class A:
+        class A(object):
             def __del__(self):
                 pass
-        class B:
+        class B(object):
             def __del__(self):
                 foo.bar += 1
-        class Foo:
+        class Foo(object):
             bar = 0
         foo = Foo()
         def f():

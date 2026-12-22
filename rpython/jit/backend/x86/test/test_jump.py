@@ -28,7 +28,7 @@ class MockAssembler:
         assert isinstance(to_loc,   FrameLoc)
         self.ops.append(('immedmem2mem', from_loc, to_loc))
 
-    class mc:
+    class mc(object):
         @staticmethod
         def forget_scratch_register():
             pass
@@ -403,7 +403,7 @@ def test_overflow_bug():
         (488, 480),   # /
         (488, 488),   # - one self-application of -488
         ]
-    class FakeAssembler:
+    class FakeAssembler(object):
         def regalloc_mov(self, src, dst):
             print("mov", src, dst)
         def regalloc_push(self, x):
@@ -412,7 +412,7 @@ def test_overflow_bug():
             print("pop", x)
         def regalloc_immedmem2mem(self, x, y):
             print("?????????????????????????")
-        class mc:
+        class mc(object):
             @staticmethod
             def forget_scratch_register():
                 pass

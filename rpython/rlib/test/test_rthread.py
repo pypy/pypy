@@ -76,7 +76,7 @@ class AbstractThreadTests(AbstractGCTestClass):
     def test_start_new_thread(self):
         import time
 
-        class State:
+        class State(object):
             pass
         state = State()
 
@@ -111,11 +111,11 @@ class AbstractThreadTests(AbstractGCTestClass):
         import time
         from rpython.rlib.debug import ll_assert
 
-        class State:
+        class State(object):
             pass
         state = State()
 
-        class Z:
+        class Z(object):
             def __init__(self, i, j):
                 self.i = i
                 self.j = j
@@ -300,7 +300,7 @@ class TestUsingFramework(AbstractThreadTests):
             return weakref.ref(x1)
         t2set._dont_inline_ = True
 
-        class WrFromThread:
+        class WrFromThread(object):
             pass
         wr_from_thread = WrFromThread()
 

@@ -745,7 +745,7 @@ class GCTest(object):
 
     def test_weakref_across_minor_collection(self):
         import weakref
-        class A:
+        class A(object):
             pass
         def f(x):
             a = A()
@@ -765,7 +765,7 @@ class GCTest(object):
 
     def test_young_weakref_to_old_object(self):
         import weakref
-        class A:
+        class A(object):
             pass
         def f(x):
             a = A()
@@ -788,7 +788,7 @@ class GCTest(object):
 
     def test_weakref_to_prebuilt(self):
         import weakref
-        class A:
+        class A(object):
             pass
         a = A()
         def f(x):
@@ -803,7 +803,7 @@ class GCTest(object):
         # test for the case where allocating the weakref itself triggers
         # a collection
         import weakref
-        class A:
+        class A(object):
             pass
         def f(x):
             a = A()
@@ -933,7 +933,7 @@ class GCTest(object):
 
     def test_tagged_prebuilt(self):
 
-        class F:
+        class F(object):
             pass
 
         f = F()
@@ -1038,7 +1038,7 @@ class GCTest(object):
         assert res == ord('y')
 
     def test_gcflag_extra(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         def fn():

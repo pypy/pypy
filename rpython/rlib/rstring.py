@@ -930,7 +930,7 @@ class MaxDigitsError(Exception):
         self.digits = digits
 
 # iterator-like class
-class NumberStringParser:
+class NumberStringParser(object):
 
     def error(self):
         raise ParseStringError("invalid literal for %s() with base %d" %

@@ -152,7 +152,7 @@ def test_fastpath_inlined():
     assert SLOWPATH_NAME in calls
 
 
-class Counter:
+class Counter(object):
     held = 0
 counter = Counter()
 

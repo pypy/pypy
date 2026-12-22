@@ -901,7 +901,7 @@ class TestLLtypeUnicode(TestLLtype):
     def test_str2unicode(self):
         _str = self._str
         jitdriver = JitDriver(greens = [], reds = ['m', 'n'])
-        class Foo:
+        class Foo(object):
             pass
         @dont_look_inside
         def escape(x):

@@ -181,7 +181,7 @@ class TestFixedSizeListImpl(BaseTestListImpl):
 # ____________________________________________________________
 
 # these classes are used in the tests below
-class Foo:
+class Foo(object):
     pass
 
 class Bar(Foo):
@@ -572,7 +572,7 @@ class TestRlist(BaseRtypingTest):
         assert res.ll_getitem_fast(0) == 42
 
     def test_inst_pop(self):
-        class A:
+        class A(object):
             pass
         l = [A(), A()]
         def f(idx):
@@ -1468,7 +1468,7 @@ class TestRlist(BaseRtypingTest):
         assert res == 0
 
     def test_make_new_list(self):
-        class A:
+        class A(object):
             def _freeze_(self):
                 return True
         a1 = A()
@@ -1695,7 +1695,7 @@ class TestRlist(BaseRtypingTest):
         from rpython.rtyper import rlist
         class MyException(Exception):
             pass
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             lst = list('abcdef')
         foo = Foo()
@@ -1770,7 +1770,7 @@ class TestRlist(BaseRtypingTest):
 
     def test_alloc_and_set_none(self):
         # [None] * n must produce a correctly zeroed GC pointer list
-        class A:
+        class A(object):
             pass
         def fn(n):
             lst = [None] * n
@@ -1785,7 +1785,7 @@ class TestRlist(BaseRtypingTest):
     def test_alloc_and_set_none_codegen(self):
         # [None] * n for a GC pointer list must generate raw_memclear (-> memset)
         # not a loop of individual stores with write barriers
-        class A:
+        class A(object):
             pass
         def fn(n):
             lst = [None] * n
@@ -1805,7 +1805,7 @@ class TestRlist(BaseRtypingTest):
         # [obj] * n where obj is a GC instance: _ll_alloc_and_set_nojit fills the
         # freshly allocated (always young) list via ll_arrayfill/bare_setarrayitem,
         # not ll_fixed_setitem_fast, so the GC transformer adds no write barriers.
-        class A:
+        class A(object):
             pass
         def fn(n):
             a = A()
@@ -1835,7 +1835,7 @@ class TestRlist(BaseRtypingTest):
         # (which becomes gc_writebarrier + bare_setarrayitem after GC transform).
         # This guards the correctness requirement: the optimization of
         # _ll_alloc_and_set_nojit must not remove barriers from user-level setitem.
-        class A:
+        class A(object):
             pass
         def fn(n):
             a = A()

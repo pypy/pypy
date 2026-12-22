@@ -7,7 +7,7 @@ from rpython.rlib import rvmprof, rthread
 from rpython.translator.c.test.test_genc import compile
 from rpython.rlib.nonconst import NonConstant
 
-class MyCode:
+class MyCode(object):
     def __init__(self, count):
         self.count = count
         rvmprof.register_code(self, MyCode.get_name)

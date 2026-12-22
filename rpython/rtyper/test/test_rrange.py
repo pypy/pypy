@@ -181,7 +181,7 @@ class TestRrange(BaseRtypingTest):
         assert res == 789
 
     def test_enumerate_instances(self):
-        class A:
+        class A(object):
             pass
         def fn(n):
             a = A()

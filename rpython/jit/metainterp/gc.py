@@ -2,7 +2,7 @@
 Support for the various GCs.
 """
 
-class GcDescription:
+class GcDescription(object):
     def __init__(self, config):
         self.config = config
 

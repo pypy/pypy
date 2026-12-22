@@ -159,7 +159,7 @@ def test_reraise_exception():
     assert res == 100
 
 def test_dict_keyerror_inside_try_finally():
-    class CtxMgr:
+    class CtxMgr(object):
         def __enter__(self):
             return 42
         def __exit__(self, *args):

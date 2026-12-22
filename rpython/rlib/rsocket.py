@@ -1453,7 +1453,7 @@ class SocketTimeout(SocketError):
     def get_msg(self):
         return 'timed out'
 
-class Defaults:
+class Defaults(object):
     timeout = -1.0  # Blocking
 defaults = Defaults()
 

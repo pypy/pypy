@@ -411,7 +411,7 @@ def test_pseudohighlevelcallable():
     rtyper.specialize()
     a = MixLevelHelperAnnotator(rtyper)
 
-    class A:
+    class A(object):
         value = 5
         def double(self):
             return self.value * 2
@@ -488,7 +488,7 @@ def test_llhelper_multiple_functions():
 
 
 def test_cast_instance_to_base_ptr():
-    class A:
+    class A(object):
         def __init__(self, x, y):
             self.x = x
             self.y = y
@@ -511,7 +511,7 @@ def test_cast_instance_to_base_ptr():
 
 
 def test_cast_base_ptr_to_instance():
-    class A:
+    class A(object):
         def __init__(self, x, y):
             self.x = x
             self.y = y

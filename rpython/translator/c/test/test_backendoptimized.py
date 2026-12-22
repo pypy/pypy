@@ -51,7 +51,7 @@ class TestTypedOptimizedTestCase(_TestTypedTestCase):
 
     def test_del_inheritance(self):
         import gc
-        class State:
+        class State(object):
             pass
         s = State()
         s.a_dels = 0

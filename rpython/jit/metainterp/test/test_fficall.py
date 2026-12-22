@@ -289,9 +289,9 @@ class FfiCallTests(object):
 
         #
         #
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         myjitdriver = jit.JitDriver(greens = [], reds = ['n'])

@@ -510,7 +510,7 @@ class GcLLDescr_framework(GcLLDescription):
                                              arraydescr.lendescr.offset)
 
 
-    class ForTestOnly:
+    class ForTestOnly(object):
         pass
     for_test_only = ForTestOnly()
     for_test_only.x = 1.23

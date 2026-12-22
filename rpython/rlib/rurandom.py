@@ -80,7 +80,7 @@ else:  # Posix implementation
             compilation_info=eci,
             save_err=rffi.RFFI_SAVE_ERRNO)
 
-        class Works:
+        class Works(object):
             status = True
         getrandom_works = Works()
 

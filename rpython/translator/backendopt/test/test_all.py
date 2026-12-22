@@ -9,7 +9,7 @@ from rpython.rtyper.llinterp import LLInterpreter
 from rpython.rlib.rarithmetic import intmask
 from rpython.conftest import option
 
-class A:
+class A(object):
     def __init__(self, x, y):
         self.bounds = (x, y)
     def mean(self, percentage=50):
@@ -209,7 +209,7 @@ class TestLLType(object):
             assert Constant(11) not in link.args
 
     def test_isinstance(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass

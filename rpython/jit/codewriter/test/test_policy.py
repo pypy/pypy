@@ -130,7 +130,7 @@ def test_str_join():
                             mod == 'rpython.rtyper.lltypesystem.rlist')
 
 def test_access_directly_but_not_seen():
-    class X:
+    class X(object):
         _virtualizable_ = ["a"]
     def h(x, y):
         w = 0

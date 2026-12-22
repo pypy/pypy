@@ -13,7 +13,7 @@ ENTRY = lltype.Struct('timetable_entry',
                       ('subhashes', lltype.FixedSizeArray(rffi.USHORT, 5)))
 
 
-class JitCounter:
+class JitCounter(object):
     """A process translated with the JIT contains one prebuilt instance
     of this class.  It is used for three things:
 
@@ -103,7 +103,7 @@ class JitCounter:
         self.celltable = [None] * size
         #
         if translator is not None:
-            class Glob:
+            class Glob(object):
                 step = 0
             glob = Glob()
             def invoke_after_minor_collection():

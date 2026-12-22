@@ -1036,7 +1036,7 @@ class TestGenerationGC(GenericMovingGCTests):
 
     def define_weakref_across_minor_collection(cls):
         import weakref
-        class A:
+        class A(object):
             pass
         def f():
             x = 20    # for GenerationGC, enough for a minor collection
@@ -1087,9 +1087,9 @@ class TestGenerationGC(GenericMovingGCTests):
 
 
     def define_static_root_minor_collect(cls):
-        class A:
+        class A(object):
             pass
-        class B:
+        class B(object):
             pass
         static = A()
         static.p = None
@@ -1120,7 +1120,7 @@ class TestGenerationGC(GenericMovingGCTests):
         # test for the case where allocating the weakref itself triggers
         # a collection
         import weakref
-        class A:
+        class A(object):
             pass
         def f():
             a = A()
@@ -1359,7 +1359,7 @@ class TestMiniMarkGC(TestHybridGC):
         assert res == 123
 
     def define_nursery_hash_base(cls):
-        class A:
+        class A(object):
             pass
         def fn():
             objects = []
@@ -1383,7 +1383,7 @@ class TestMiniMarkGC(TestHybridGC):
     def define_instantiate_nonmovable(cls):
         from rpython.rlib import objectmodel
         from rpython.rtyper import annlowlevel
-        class A:
+        class A(object):
             pass
         def fn():
             a1 = A()
@@ -1555,7 +1555,7 @@ class TaggedPointerGCTests(GCTest):
 
     def define_tagged_prebuilt(cls):
 
-        class F:
+        class F(object):
             pass
 
         f = F()

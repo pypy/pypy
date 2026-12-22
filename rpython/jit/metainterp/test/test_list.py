@@ -166,7 +166,7 @@ class ListTests:
 
     def test_fold_getitem_2(self):
         jitdriver = JitDriver(greens = ['pc', 'n', 'l'], reds = ['total', 'x'])
-        class X:
+        class X(object):
             pass
         def f(n):
             l = [100, n, 300, n, 500]
@@ -279,7 +279,7 @@ class ListTests:
         self.check_resops(call=0)
 
     def test_list_mul_virtual(self):
-        class Foo:
+        class Foo(object):
             def __init__(self, l):
                 self.l = l
                 l[0] = self
@@ -299,7 +299,7 @@ class ListTests:
                            'jump': 1})
 
     def test_list_mul_virtual_nonzero(self):
-        class base:
+        class base(object):
             pass
         class Foo(base):
             def __init__(self, l):
@@ -327,7 +327,7 @@ class ListTests:
     def test_list_mul_unsigned_virtual(self):
         from rpython.rlib.rarithmetic import r_uint
 
-        class Foo:
+        class Foo(object):
             def __init__(self, l):
                 self.l = l
                 l[0] = self

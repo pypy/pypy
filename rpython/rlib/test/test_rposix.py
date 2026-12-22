@@ -338,7 +338,7 @@ class TestOsExpect(ExpectTest):
 def ll_to_string(s):
     return ''.join(s.chars)
 
-class UnicodeWithEncoding:
+class UnicodeWithEncoding(object):
     is_unicode = True
 
     def __init__(self, unistr):
@@ -355,7 +355,7 @@ class UnicodeWithEncoding:
                                    "strict")
         return rstring.assert_str0(res)
 
-class BasePosixUnicodeOrAscii:
+class BasePosixUnicodeOrAscii(object):
     def setup_method(self, method):
         self.ufilename = self._get_filename()
         try:

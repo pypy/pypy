@@ -274,7 +274,7 @@ class TestLowLevelType(object):
     def test_prebuilt_integers(self):
         from rpython.rlib.unroll import unrolling_iterable
         from rpython.rtyper.lltypesystem import rffi
-        class Prebuilt:
+        class Prebuilt(object):
             pass
         p = Prebuilt()
         NUMBER_TYPES = rffi.NUMBER_TYPES

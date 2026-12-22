@@ -429,7 +429,7 @@ class LoopTest(object):
 
     def test_nested_loops_discovered_by_bridge_virtual(self):
         # Same loop as above, but with virtuals
-        class A:
+        class A(object):
             def __init__(self, val):
                 self.val = val
             def add(self, val):
@@ -789,7 +789,7 @@ class LoopTest(object):
         jitdriver = JitDriver(greens = ['p', 'code'], reds = ['i', 'j',
                                                               'total'])
 
-        class Code:
+        class Code(object):
             def __init__(self, lst):
                 self.lst = lst
         codes = [Code([]), Code([0, 0, 1, 1])]
@@ -1161,13 +1161,13 @@ class LoopTest(object):
         self.meta_interp(entry_point, [])
 
     def test_unroll_shortpreamble_mutates_bug(self):
-        class List:
+        class List(object):
             pass
 
-        class Cell:
+        class Cell(object):
             pass
 
-        class Base:
+        class Base(object):
             pass
         class Int(Base):
             pass
@@ -1188,7 +1188,7 @@ class LoopTest(object):
         c_w_none = Cell()
         c_w_none.value = WNone()
 
-        class Func:
+        class Func(object):
             pass
 
         f1 = Func()

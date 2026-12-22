@@ -365,7 +365,7 @@ class TestJIT(BaseRtypingTest):
         assert res == -42
 
     def test_conditional_call_elidable_annotates_nonnull(self):
-        class X:
+        class X(object):
             pass
         def g(n):
             return X()   # non-null

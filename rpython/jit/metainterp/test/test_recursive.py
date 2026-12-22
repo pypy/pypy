@@ -1176,7 +1176,7 @@ class RecursiveTests:
                     str = portal(96, str)
                 str += chr(codeno+i)
             return str
-        class Value:
+        class Value(object):
             initial = -1
         value = Value()
         def main():
@@ -1211,7 +1211,7 @@ class RecursiveTests:
                 if codeno == 64 and i == 10:
                     portal(96, str)
                 str += chr(codeno+i)
-        class Value:
+        class Value(object):
             initial = -1
         value = Value()
         def main():

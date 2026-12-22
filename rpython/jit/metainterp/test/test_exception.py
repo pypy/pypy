@@ -26,7 +26,7 @@ class ExceptionTests:
 
     def test_no_exception(self):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
-        class X:
+        class X(object):
             pass
         def f(n):
             while n > 0:

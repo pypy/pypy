@@ -601,7 +601,7 @@ def test_add_leave_roots_frame_2():
     postprocess_double_check(graph)
 
 def test_bug_1():
-    class W:
+    class W(object):
         pass
     def foo(a):
         if a < 10:
@@ -694,7 +694,7 @@ def test_bug_2():
     postprocess_double_check(graph)
 
 def test_add_enter_roots_frame_remove_empty():
-    class W:
+    class W(object):
         pass
     def g():
         return W()

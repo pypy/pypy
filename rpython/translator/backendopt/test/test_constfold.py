@@ -443,7 +443,7 @@ def test_int_ovf_bug():
 
 def test_constant_diffuse_bug():
     import sys
-    class A:
+    class A(object):
         pass
     a1 = A()
     def fn(arg, arg2):

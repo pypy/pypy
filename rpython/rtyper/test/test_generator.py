@@ -22,7 +22,7 @@ class TestGenerator(BaseRtypingTest):
     def test_cannot_merge(self):
         # merging two different generators is not supported
         # right now, but we can use workarounds like here
-        class MyGen:
+        class MyGen(object):
             _immutable_ = True
             def next(self):
                 raise NotImplementedError

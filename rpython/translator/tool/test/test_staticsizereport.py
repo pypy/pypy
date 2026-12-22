@@ -5,7 +5,7 @@ from rpython.tool.twothree import xrange
 
 class TestStaticSizeReport(object):
     def test_simple(self):
-        class A:
+        class A(object):
             def __init__(self, n):
                 if n:
                     self.next = A(n - 1)
@@ -31,7 +31,7 @@ class TestStaticSizeReport(object):
         dynlist = [x for x in range(100)]
         test_dict = dict(map(lambda x: (x, hex(x)), range(256, 4096)))
         reverse_dict = dict((y, x) for (x, y) in test_dict.items())
-        class wrap:
+        class wrap(object):
             pass
         for x in xrange(100):
             i = wrap()

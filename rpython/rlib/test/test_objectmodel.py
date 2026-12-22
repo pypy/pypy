@@ -86,7 +86,7 @@ def func_r_dict():
     d = r_dict(strange_key_eq, strange_key_hash)
     return play_with_r_dict(d)
 
-class Strange:
+class Strange(object):
     def key_eq(strange, key1, key2):
         return key1[0] == key2[0]   # only the 1st character is relevant
 
@@ -683,7 +683,7 @@ def test_delitem_with_hash():
     interpret(f, [27])
 
 def test_delitem_if_value_is():
-    class X:
+    class X(object):
         pass
     def f(i):
         x42 = X()

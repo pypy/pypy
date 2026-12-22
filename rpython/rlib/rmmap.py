@@ -900,7 +900,7 @@ if _POSIX:
         return res == addr
 
     # XXX is this really necessary?
-    class Hint:
+    class Hint(object):
         pos = -0x4fff0000   # for reproducible results
     hint = Hint()
 
@@ -962,7 +962,7 @@ if _POSIX:
         assert MADV_DONTNEED is not None
         if MADV_FREE is None:
             MADV_FREE = 8     # from the kernel sources of Linux >= 4.5
-        class CanUseMadvFree:
+        class CanUseMadvFree(object):
             ok = -1
         can_use_madv_free = CanUseMadvFree()
         def madvise_free(addr, map_size):
@@ -1092,7 +1092,7 @@ elif _MS_WINDOWS:
         m.map_handle = INVALID_HANDLE
         raise winerror
 
-    class Hint:
+    class Hint(object):
         pos = -0x4fff0000   # for reproducible results
     hint = Hint()
     # XXX this has no effect on windows

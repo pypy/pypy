@@ -24,7 +24,7 @@ class BaseTestGIL(StandaloneTests):
         assert data == "OK\n"
 
     def test_after_thread_switch(self):
-        class Foo:
+        class Foo(object):
             pass
         foo = Foo()
         foo.counter = 0
@@ -105,7 +105,7 @@ class BaseTestGIL(StandaloneTests):
                     ops.append(random.randint(0, 1000))
             ops_by_thread.append(ops)
 
-        class Glob:
+        class Glob(object):
             def __init__(self):
                 self.my_locks = []
                 self.n_threads = 0
@@ -178,7 +178,7 @@ class BaseTestGIL(StandaloneTests):
         N_THREADS = 4
         N_ITERATIONS = 20000
 
-        class Glob:
+        class Glob(object):
             def __init__(self):
                 self.my_locks = []
                 self.n_threads = 0

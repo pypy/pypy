@@ -61,7 +61,7 @@ def test_or():
     check(fn, [-120], -121)
 
 def test_isinstance():
-    class A:
+    class A(object):
         pass
     class B(A):
         pass

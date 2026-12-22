@@ -99,7 +99,7 @@ def test_annotate_3():
 def test_annotate_erasing_pair():
     erase, unerase = new_erasing_pair("test1")
     erase2, unerase2 = new_erasing_pair("test2")
-    class Foo:
+    class Foo(object):
         pass
     #
     def make(n):
@@ -126,7 +126,7 @@ def test_annotate_erasing_pair():
 
 def test_annotate_reflowing():
     erase, unerase = new_erasing_pair("test1")
-    class A: pass
+    class A(object): pass
     class B(A): pass
     class C(B): pass
     class D(C): pass

@@ -6,7 +6,7 @@ from rpython.rtyper.test.tool import BaseRtypingTest
 class TestRweakref(BaseRtypingTest):
 
     def test_weakref_simple(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -29,7 +29,7 @@ class TestRweakref(BaseRtypingTest):
         assert res.item0 == 64
 
     def test_prebuilt_weakref(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         a1.hello = 5
@@ -50,7 +50,7 @@ class TestRweakref(BaseRtypingTest):
         assert res == 8
 
     def test_prebuilt_dead_weakref(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         w1 = weakref.ref(a1)
@@ -73,7 +73,7 @@ class TestRweakref(BaseRtypingTest):
         assert res == True
 
     def test_multiple_prebuilt_dead_weakrefs(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         w1 = weakref.ref(a1)
@@ -113,7 +113,7 @@ class TestRweakref(BaseRtypingTest):
         assert res == True
 
     def test_pbc_null_weakref(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         mylist = [weakref.ref(a1), None]
@@ -142,7 +142,7 @@ class TestRweakref(BaseRtypingTest):
 
 class TestRWeakrefDisabled(BaseRtypingTest):
     def test_no_real_weakref(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         mylist = [weakref.ref(a1), None]

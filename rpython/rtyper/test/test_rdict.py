@@ -303,7 +303,7 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 14
 
     def test_dict_inst_keys(self):
-        class Empty:
+        class Empty(object):
             pass
         class A(Empty):
             pass
@@ -319,7 +319,7 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 3
 
     def test_dict_inst_iterkeys(self):
-        class Empty:
+        class Empty(object):
             pass
         class A(Empty):
             pass
@@ -347,7 +347,7 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 1202
 
     def test_dict_inst_values(self):
-        class A:
+        class A(object):
             pass
         def func():
             dic = self.newdict()
@@ -359,7 +359,7 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 3
 
     def test_dict_inst_itervalues(self):
-        class A:
+        class A(object):
             pass
         def func():
             dic = self.newdict()
@@ -373,9 +373,9 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 2
 
     def test_dict_inst_items(self):
-        class Empty:
+        class Empty(object):
             pass
-        class A:
+        class A(object):
             pass
         class B(Empty):
             pass
@@ -396,9 +396,9 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 8
 
     def test_dict_inst_iteritems(self):
-        class Empty:
+        class Empty(object):
             pass
-        class A:
+        class A(object):
             pass
         class B(Empty):
             pass
@@ -451,7 +451,7 @@ class BaseTestRDict(BaseRtypingTest):
         assert res is False
 
     def test_dict_or_none(self):
-        class A:
+        class A(object):
             pass
         def negate(d):
             return not d
@@ -491,7 +491,7 @@ class BaseTestRDict(BaseRtypingTest):
 
 
     def test_id_instances_keys(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -523,8 +523,8 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 2
 
     def test_specific_obscure_bug(self):
-        class A: pass
-        class B: pass   # unrelated kinds of instances
+        class A(object): pass
+        class B(object): pass   # unrelated kinds of instances
         def f():
             lst = [A()]
             res1 = A() in lst
@@ -936,10 +936,10 @@ class BaseTestRDict(BaseRtypingTest):
         assert res == 42
 
     def test_externalvsinternal(self):
-        class A: pass
-        class B: pass
-        class C: pass
-        class D: pass
+        class A(object): pass
+        class B(object): pass
+        class C(object): pass
+        class D(object): pass
         def func():
             d1 = self.newdict();  d1[A()] = B()
             d2 = self.newdict2(); d2[C()] = D()
