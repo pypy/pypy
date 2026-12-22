@@ -106,7 +106,15 @@ if _WIN32:
     COND_HEADER = ''
 constants = {}
 
+pre_include_bits = []
+if _MACOSX:
+    # Like CPython's socketmodule.c: without this, netinet6/in6.h hides
+    # the RFC 3542 socket options (IPV6_DONTFRAG, IPV6_PKTINFO, ...).
+    # It must be defined before the first include.
+    pre_include_bits = ['#define __APPLE_USE_RFC_3542 1']
+
 eci = ExternalCompilationInfo(
+    pre_include_bits = pre_include_bits,
     post_include_bits = [HEADER, COND_HEADER],
     includes = includes,
     libraries = libraries,
@@ -635,7 +643,8 @@ if HAVE_SENDMSG:
                                   long** types,
                                   char** file_descr,
                                   long** descr_per_ancillary,
-                                  long* retflag)
+                                  long* retflag,
+                                  long* truncated)
         {
 
             struct sockaddr* recvd_address;
@@ -655,6 +664,7 @@ if HAVE_SENDMSG:
             int anc_alloc = 0;
 
             retinfo = (struct recvmsg_info*) malloc(sizeof(struct recvmsg_info));
+            *truncated = 0;
 
             if (ancillary_size > SOCKLEN_T_LIMIT){
                 error_flag = BAD_ANC_SIZE_GIVEN;
@@ -724,18 +734,26 @@ if HAVE_SENDMSG:
                  cmsgh != NULL; cmsgh = CMSG_NXTHDR(&msg, cmsgh)) {
                  size_t local_size = 0;
                  cmsg_status = get_cmsg_data_len(&msg, cmsgh, &local_size);
-                 if (cmsg_status !=0 ){
-                    error_flag = MAL_ANC;
-                    goto err_closefds;
-                 }
+                 /* Like CPython: malformed or truncated ancillary data is
+                    not an error.  The caller emits a RuntimeWarning, a
+                    truncated item is returned with the data that did fit,
+                    and anything after it is dropped. */
+                 if (cmsg_status != 0)
+                    *truncated = 1;
+                 if (cmsg_status < 0)
+                    break;
                  retinfo->file_descr[i] = (char*) malloc(local_size);
                  memcpy(retinfo->file_descr[i], CMSG_DATA(cmsgh), local_size);
                  retinfo->levels[i] = cmsgh->cmsg_level;
                  retinfo->types[i] = cmsgh->cmsg_type;
                  retinfo->descr_per_ancillary[i] =local_size;
                  i++;
+                 if (cmsg_status != 0)
+                    break;
 
             }
+            /* may be less than anc_counter if we stopped early */
+            retinfo->size_of_ancillary = i;
             retinfo->retflag = msg.msg_flags;
 
             // Set the parameters of address
@@ -1056,7 +1074,7 @@ if HAVE_SENDMSG:
     post_include_bits +=[ "RPY_EXTERN "
                          "int sendmsg_implementation(int socket, struct sockaddr* address, socklen_t addrlen, long* length_of_messages, char** messages, int no_of_messages, long* levels, long* types, char** file_descriptors, long* no_of_fds, int control_length, int flag );\n"
                          "RPY_EXTERN "
-                         "int recvmsg_implementation(int socket_fd, int ancillary_size, int flags, struct sockaddr* address, socklen_t* addrlen, int* message_lengths, char** messages, int no_of_messages, long* size_of_ancillary, long** levels, long** types, char** file_descr, long** descr_per_ancillary, long* flag);\n"
+                         "int recvmsg_implementation(int socket_fd, int ancillary_size, int flags, struct sockaddr* address, socklen_t* addrlen, int* message_lengths, char** messages, int no_of_messages, long* size_of_ancillary, long** levels, long** types, char** file_descr, long** descr_per_ancillary, long* flag, long* truncated);\n"
                          "static "
                          "int cmsg_min_space(struct msghdr *msg, struct cmsghdr *cmsgh, size_t space);\n"
                          "static "
@@ -1439,7 +1457,7 @@ recvmsg = jit.dont_look_inside(rffi.llexternal(
     "recvmsg_implementation",
     [rffi.INT, rffi.INT, rffi.INT, sockaddr_ptr, socklen_t_ptr,
         rffi.INT_realP, rffi.CCHARPP, rffi.INT, rffi.SIGNEDP, rffi.SIGNEDPP, rffi.SIGNEDPP,
-        rffi.CCHARPP, rffi.SIGNEDPP, rffi.SIGNEDP], rffi.INT,
+        rffi.CCHARPP, rffi.SIGNEDPP, rffi.SIGNEDP, rffi.SIGNEDP], rffi.INT,
     save_err=SAVE_ERR, compilation_info=compilation_info))
 
 memcpy_from_CCHARP_at_offset = jit.dont_look_inside(rffi.llexternal("memcpy_from_CCHARP_at_offset_and_size",

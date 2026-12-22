@@ -1056,14 +1056,34 @@ class RSocket(object):
         """
         if message_size < 0:
             raise RSocketError("Invalid message size")
+        msg, ancdata, flags, address, truncated = self.recvmsg_ex(
+            message_size, ancbufsize, flags)
+        return msg, ancdata, flags, address
+
+    def recvmsg_ex(self, message_size, ancbufsize=0, flags=0):
+        """
+        Like recvmsg(), but returns a 5-tuple: the last item is True if the
+        ancillary data was malformed or truncated (CPython emits a
+        RuntimeWarning in that case).
+        """
+        if message_size < 0:
+            raise RSocketError("Invalid message size")
         with rffi.scoped_alloc_buffer(message_size) as buf:
             llbuf = LLBuffer(buf.raw, message_size)
-            nbytes, ancdata, flags, address = self.recvmsg_into(
+            nbytes, ancdata, flags, address, truncated = self.recvmsg_into_ex(
                 [llbuf], ancbufsize, flags)
-            return buf.str(nbytes), ancdata, flags, address
+            return buf.str(nbytes), ancdata, flags, address, truncated
+
+    def recvmsg_into(self, buffers, ancbufsize=0, flags=0):
+        nbytes, ancdata, flags, address, truncated = self.recvmsg_into_ex(
+            buffers, ancbufsize, flags)
+        return nbytes, ancdata, flags, address
 
     @jit.dont_look_inside
-    def recvmsg_into(self, buffers, ancbufsize=0, flags=0):
+    def recvmsg_into_ex(self, buffers, ancbufsize=0, flags=0):
+        """
+        Like recvmsg_into(), but returns a 5-tuple, see recvmsg_ex().
+        """
         if ancbufsize < 0:
             raise RSocketError("invalid ancillary data buffer length")
 
@@ -1083,6 +1103,8 @@ class RSocket(object):
         descr_per_anc = lltype.malloc(rffi.SIGNEDPP.TO, 1, flavor='raw')
         retflag = lltype.malloc(rffi.SIGNEDP.TO, 1, flavor='raw')
         retflag[0] = rffi.cast(rffi.SIGNED, 0)
+        truncated_p = lltype.malloc(rffi.SIGNEDP.TO, 1, flavor='raw')
+        truncated_p[0] = rffi.cast(rffi.SIGNED, 0)
 
         # a mask for the SIGNEDP's that need to be cast to int. (long default)
         reply = _c.recvmsg(
@@ -1091,7 +1113,10 @@ class RSocket(object):
             rffi.cast(lltype.Signed, flags),
             addr_p, addrlen_p,
             message_lengths, messages, rffi.cast(rffi.INT, nbuf),
-            size_of_anc, levels, types, file_descr, descr_per_anc, retflag)
+            size_of_anc, levels, types, file_descr, descr_per_anc, retflag,
+            truncated_p)
+        truncated = rffi.cast(rffi.SIGNED, truncated_p[0]) != 0
+        lltype.free(truncated_p, flavor='raw')
         if reply >= 0:
             anc_size = rffi.cast(rffi.SIGNED, size_of_anc[0])
             returnflag = rffi.cast(rffi.SIGNED, retflag[0])
@@ -1121,7 +1146,7 @@ class RSocket(object):
                 address.unlock()
                 address = None
 
-            rettup = (reply, list_of_tuples, returnflag, address)
+            rettup = (reply, list_of_tuples, returnflag, address, truncated)
 
             if address is not None:
                 address.unlock()
