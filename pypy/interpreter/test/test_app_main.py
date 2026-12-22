@@ -353,9 +353,10 @@ class TestInteraction:
         child.expect(irc_header)   # banner
 
     def test_maybe_irc_topic(self):
-        import sys
-        pypy_version_info = getattr(sys, 'pypy_version_info', sys.version_info)
-        irc_topic = pypy_version_info[3] != 'final'
+        releaselevel = subprocess.check_output([get_python3(), '-c',
+            "import sys; print(getattr(sys, 'pypy_version_info', "
+            "sys.version_info)[3])"]).strip()
+        irc_topic = releaselevel != 'final'
         child = self.spawn([])
         child.expect('>>>')   # banner
         if irc_topic:
