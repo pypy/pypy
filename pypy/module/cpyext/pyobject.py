@@ -58,7 +58,7 @@ def pyobj_set_link(pyobj, value):
 # The rest of the prefix (the padding word in front of the link) holds
 # cpyext's own per-object flags, like the bits CPython keeps in PyGC_Head.
 # Mirrored in src/object.c as _PyPy_FLAGS.
-PYOBJ_FLAGS_OFFSET = PYOBJ_LINK_PREFIX
+PYOBJ_FLAGS_OFFSET = 2 * PYOBJ_LINK_OFFSET
 PYOBJ_FLAG_FINALIZED = 1
 
 PYOBJ_FLAGS_HDR = lltype.Struct('PyObjFlagsHdr', ('ob_pypy_flags', lltype.Signed))

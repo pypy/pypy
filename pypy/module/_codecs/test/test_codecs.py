@@ -1106,7 +1106,7 @@ class AppTestPartialEvaluation:
         # With the correct exception, "replace" returns an "?" or u"\ufffd" replacement
 
     def test_errors_out_of_range(self):
-        import codecs
+        import codecs, sys
         e = UnicodeDecodeError('utf-8', b'abc', 0, 1, 'r')
         e.end = 24
         assert codecs.backslashreplace_errors(e) == ('\\x61\\x62\\x63', 3)
@@ -1119,7 +1119,7 @@ class AppTestPartialEvaluation:
             '\\N{LATIN SMALL LETTER C}', 3)
         e.start, e.end = 2, 1
         assert codecs.ignore_errors(e) == ('', 1)
-        e.start, e.end = 0, 2**62
+        e.start, e.end = 0, sys.maxsize
         assert codecs.backslashreplace_errors(e) == ('\\x61\\x62\\x63', 3)
         assert codecs.replace_errors(e) == ('???', 3)
         e = UnicodeEncodeError('utf-8', '\udcff', 0, 1, 'r')
