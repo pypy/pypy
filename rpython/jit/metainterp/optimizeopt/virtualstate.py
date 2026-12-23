@@ -295,11 +295,11 @@ class VArrayStructStateInfo(AbstractVirtualStateInfo):
         if self.arraydescr is not other.arraydescr:
             raise VirtualStatesCantMatch("other is a different kind of array")
 
-        if len(self.fielddescrs) != len(other.fielddescrs):
+        if self.length != other.length:
             raise VirtualStatesCantMatch("other has a different length")
 
         if len(self.fielddescrs) != len(other.fielddescrs):
-            raise VirtualStatesCantMatch("other has a different length")
+            raise VirtualStatesCantMatch("other is a different kind of array")
         for j, descr in enumerate(self.fielddescrs):
             if descr is not other.fielddescrs[j]:
                 raise VirtualStatesCantMatch("other is a different kind of array")
