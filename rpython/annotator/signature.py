@@ -9,7 +9,7 @@ from rpython.annotator.model import (
 from rpython.annotator.listdef import ListDef
 from rpython.annotator.dictdef import DictDef
 from rpython.rtyper import extregistry
-from rpython.tool.twothree import unicode
+from rpython.tool.twothree import ClassType, unicode
 
 _annotation_cache = {}
 
@@ -83,7 +83,7 @@ def annotationoftype(t, bookkeeper=False):
 
     """The most precise SomeValue instance that contains all
     objects of type t."""
-    assert isinstance(t, type)
+    assert isinstance(t, (type, ClassType))
     if t is bool:
         return SomeBool()
     elif t is int:

@@ -8,7 +8,7 @@ import sys, types, inspect, weakref
 from contextlib import contextmanager
 from collections import OrderedDict
 
-from rpython.flowspace.model import Constant
+from rpython.flowspace.model import Constant, warn_if_old_style
 from rpython.flowspace.bytecode import cpython_code_signature
 from rpython.annotator.model import (
     SomeOrderedDict, SomeString, SomeChar, SomeFloat, unionof, SomeInstance,
@@ -27,7 +27,7 @@ from rpython.annotator.specialize import memo
 from rpython.rlib.objectmodel import r_dict, r_ordereddict, Symbolic
 from rpython.tool.algo.unionfind import UnionFind
 from rpython.rtyper import extregistry
-from rpython.tool.twothree import long, unicode
+from rpython.tool.twothree import ClassType, long, unicode
 
 
 BUILTIN_ANALYZERS = {}
@@ -365,16 +365,14 @@ class Bookkeeper(object):
         except KeyError:
             if isinstance(pyobj, types.FunctionType):
                 result = self.newfuncdesc(pyobj)
-            elif isinstance(pyobj, type):
+            elif isinstance(pyobj, (type, ClassType)):
+                warn_if_old_style(pyobj)
                 if pyobj is object:
                     raise AnnotatorError("ClassDesc for object not supported")
                 if pyobj.__module__ == '__builtin__': # avoid making classdefs for builtin types
                     result = self.getfrozen(pyobj)
                 else:
                     result = ClassDesc(self, pyobj)
-            elif inspect.isclass(pyobj):
-                raise AnnotatorError("old-style class is not RPython, inherit "
-                                     "from object: %r" % (pyobj,))
             elif isinstance(pyobj, types.MethodType):
                 if pyobj.im_self is None:   # unbound
                     return self.getdesc(pyobj.im_func)

@@ -321,7 +321,10 @@ def we_are_translated_to_c():
 
 def instantiate(cls, nonmovable=False):
     "Create an empty instance of 'cls'."
-    return cls.__new__(cls)
+    if isinstance(cls, type):
+        return cls.__new__(cls)
+    else:
+        return types.InstanceType(cls)
 
 def we_are_translated():
     return False

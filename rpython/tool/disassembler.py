@@ -12,6 +12,7 @@ import inspect
 
 from opcode import *
 from opcode import __all__ as _opcodes_all
+from rpython.tool.twothree import ClassType
 
 __all__ = ["dis","disassemble","distb","disco"] + _opcodes_all
 del _opcodes_all
@@ -90,6 +91,8 @@ def dis(x=None):
     if x is None:
         distb()
         return
+    if type(x) is types.InstanceType:
+        x = x.__class__
     if hasattr(x, 'im_func'):
         x = x.im_func
     if hasattr(x, 'func_code'):
@@ -101,7 +104,7 @@ def dis(x=None):
             if type(x1) in (types.MethodType,
                             types.FunctionType,
                             types.CodeType,
-                            type):
+                            ClassType):
                 print("Disassembly of %s:" % name)
                 try:
                     dis(x1)

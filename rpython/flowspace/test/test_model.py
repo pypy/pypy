@@ -1,4 +1,7 @@
 import inspect
+import sys
+
+import pytest
 
 from rpython.flowspace.model import *
 
@@ -119,3 +122,49 @@ def test_variable():
     assert v2.renamed
     assert v2.name.startswith("foobar_") and v2.name != v.name
     assert v2.name.split('_', 1)[1].isdigit()
+
+
+class FakeLog(object):
+    def __init__(self):
+        self.warnings = []
+
+    def WARNING(self, text):
+        self.warnings.append(text)
+
+def old_style_warnings(monkeypatch, func):
+    from rpython.annotator.annrpython import RPythonAnnotator
+    from rpython.flowspace import model
+    log = FakeLog()
+    monkeypatch.setattr(model, '_log', log)
+    s_result = RPythonAnnotator().build_types(func, [])
+    return s_result, [w for w in log.warnings if 'old-style' in w]
+
+@pytest.mark.skipif("sys.version_info[0] >= 3")
+def test_old_style_class_warns_once(monkeypatch):
+    class Old:
+        def __init__(self):
+            self.x = 42
+    def f():
+        return Old().x + Old().x
+    s_result, warnings = old_style_warnings(monkeypatch, f)
+    assert s_result.knowntype is int
+    assert len(warnings) == 1
+    assert 'Old' in warnings[0]
+
+@pytest.mark.skipif("sys.version_info[0] >= 3")
+def test_old_style_namespace_folds_and_warns(monkeypatch):
+    class Namespace:
+        x = 42
+    def f():
+        return Namespace.x
+    s_result, warnings = old_style_warnings(monkeypatch, f)
+    assert s_result.const == 42
+    assert len(warnings) == 1
+
+def test_new_style_class_does_not_warn(monkeypatch):
+    class New(object):
+        x = 42
+    def f():
+        return New().x + New.x
+    _, warnings = old_style_warnings(monkeypatch, f)
+    assert warnings == []
