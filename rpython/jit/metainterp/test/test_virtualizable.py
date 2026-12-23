@@ -1841,6 +1841,61 @@ class ImplicitVirtualizableTests(object):
         res = self.meta_interp(main, [], listops=True, repeat=7)
         assert res == 42
 
+    def test_residual_call_after_force_virtualizable_hint(self):
+        # the residual call stores a new vable_token, so the exit still needs
+        # a GUARD_NOT_FORCED_2.  Without it the token points to an exited
+        # JITFRAME whose gcmap is empty; forcing it later reads dangling
+        # GC references.
+        class A(object):
+            _virtualizable_ = ['x']
+            def __init__(self, x):
+                self.x = x
+        class G(object):
+            a = None
+        g = G()
+
+        driver = JitDriver(greens=[], reds=['i', 'a'], virtualizables=['a'])
+
+        @dont_look_inside
+        def residual(n):
+            if n == -1:
+                g.a.x += 100      # may force, but never does in practice
+
+        def f(a, i):
+            while i > 0:
+                driver.jit_merge_point(i=i, a=a)
+                i -= 1
+                a.x += 1
+            hint(a, force_virtualizable=True)
+            residual(i)
+
+        def main():
+            s = 0
+            for i in range(20):
+                a = A(0)
+                g.a = a
+                f(a, 4)
+                s += a.x
+            return s
+
+        res = self.meta_interp(main, [])
+        assert res == 80
+        # every trace that stores a non-null token and then finishes must
+        # contain a guard_not_forced_2
+        bridges = []
+        for loop in get_stats().get_all_loops():
+            for op in loop.operations:
+                if op.is_guard():
+                    bridge = getattr(op.getdescr(), '_llgraph_bridge', None)
+                    if bridge is not None:
+                        bridges.append(bridge)
+        # (note: '_llgraph_bridge' only exists on the llgraph backend, on the
+        # others the following loop checks nothing)
+        for bridge in bridges:
+            opnums = [op.getopnum() for op in bridge.operations]
+            if rop.FORCE_TOKEN in opnums and rop.FINISH in opnums:
+                assert rop.GUARD_NOT_FORCED_2 in opnums
+
 
 class TestLLtype(ExplicitVirtualizableTests,
                  ImplicitVirtualizableTests,
