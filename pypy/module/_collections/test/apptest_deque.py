@@ -121,6 +121,32 @@ def test_cannot_add_list():
     with raises(TypeError):
         deque([2]) + [3]
 
+class Reflected:
+    def __radd__(self, other):
+        return 'radd', other
+    def __rmul__(self, other):
+        return 'rmul', other
+
+class SubDeque(deque):
+    pass
+
+def test_add_reflected():
+    d = deque('ab', maxlen=3)
+    assert d + Reflected() == ('radd', d)
+    assert SubDeque('ab') + Reflected() == ('radd', deque('ab'))
+    assert d + d == deque('bab')
+    for other in (5, None, 1.5, [3]):
+        raises(TypeError, lambda: d + other)
+
+def test_iconcat_extends():
+    import operator
+    class Seq(Reflected):
+        def __getitem__(self, i):
+            return 'yz'[i]
+    d = deque('ab')
+    assert operator.iconcat(d, Seq()) is d
+    assert d == deque('abyz')
+
 def test_iadd():
     from _collections import deque
     d = deque('a')
@@ -384,6 +410,63 @@ def test_deque_imul():
         d *= n
         assert d == deque('a' * n)
         assert d.maxlen is None
+
+def imul(d, n):
+    d *= n
+    return d
+
+def test_mul_reflected():
+    d = deque('ab')
+    assert d * Reflected() == ('rmul', d)
+    assert imul(d, Reflected()) == ('rmul', d)
+    assert SubDeque('ab') * Reflected() == ('rmul', d)
+    assert imul(SubDeque('ab'), Reflected()) == ('rmul', d)
+    for other in (None, 1.5, '2', deque('c')):
+        raises(TypeError, lambda: d * other)
+        raises(TypeError, lambda: other * d)
+        raises(TypeError, imul, d, other)
+    assert d == deque('ab')
+
+def test_mul_index():
+    class Index:
+        def __init__(self, n):
+            self.n = n
+        def __index__(self):
+            return self.n
+    for n in (-1, 0, 1, 2):
+        expected = deque('ab' * n)
+        assert deque('ab') * Index(n) == expected
+        assert Index(n) * deque('ab') == expected
+        assert imul(deque('ab'), Index(n)) == expected
+    class OnlyInt:
+        def __int__(self):
+            return 2
+    raises(TypeError, lambda: deque('ab') * OnlyInt())
+    raises(TypeError, imul, deque('ab'), OnlyInt())
+    for n in (2**100, -2**100, Index(2**100)):
+        raises(OverflowError, lambda: deque('ab') * n)
+        raises(OverflowError, lambda: n * deque('ab'))
+        raises(OverflowError, imul, deque('ab'), n)
+
+def test_mul_index_raises():
+    class BadIndex:
+        def __init__(self, exc):
+            self.exc = exc
+        def __index__(self):
+            raise self.exc
+    class ArrayLike(Reflected, BadIndex):
+        pass
+    d = deque('ab')
+    # numpy arrays have an __index__ that raises TypeError
+    x = ArrayLike(TypeError())
+    assert d * x == ('rmul', d)
+    assert imul(d, x) == ('rmul', d)
+    for exc in (TypeError, ValueError):
+        x = BadIndex(exc())
+        raises(exc, lambda: d * x)
+        raises(exc, lambda: x * d)
+        raises(exc, imul, d, x)
+    assert d == deque('ab')
 
 def test_deque_repeat_big():
     import sys
