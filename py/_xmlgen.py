@@ -10,9 +10,7 @@ if sys.version_info >= (3,0):
     def u(s):
         return s
     def unicode(x, errors=None):
-        if hasattr(x, '__unicode__'):
-            return x.__unicode__()
-        return str(x)
+        return getattr(x, '__unicode__', x.__str__)()
 else:
     def u(s):
         return unicode(s)
