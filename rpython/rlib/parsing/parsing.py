@@ -13,10 +13,7 @@ class Rule(object):
     def getkey(self):
         return (self.nonterminal, tuple(self.expansions))
 
-#    def __hash__(self):
-#        return hash(self.getkey())
-
-    __hash__ = object.__hash__
+    __hash__ = None
     def __eq__(self, other):
         return self.getkey() == other.getkey()
 
