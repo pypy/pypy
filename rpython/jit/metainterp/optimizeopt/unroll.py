@@ -320,7 +320,13 @@ class OptUnroll(Optimization):
         # but should be safe: at worst, they just always do a bit of stuff and
         # then fail
         with self.optimizer.cant_replace_guards():
-            return self._jump_to_existing_trace(jump_op, label_op, runtime_boxes, force_boxes)
+            try:
+                return self._jump_to_existing_trace(jump_op, label_op, runtime_boxes, force_boxes)
+            except SpeculativeError:
+                # the short preamble can contain reads that are done before
+                # the guards that protect them
+                raise InvalidLoop("Speculative heap access in the short "
+                                  "preamble would be ill-typed")
 
     def _jump_to_existing_trace(self, jump_op, label_op, runtime_boxes, force_boxes=False):
         jitcelltoken = jump_op.getdescr()

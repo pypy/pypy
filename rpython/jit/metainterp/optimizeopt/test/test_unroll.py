@@ -430,3 +430,41 @@ class TestMultiTrace(BaseTestMultiTrace):
         jump(p3, f0)
         """, [array, None])
         assert not self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_speculative_error_in_bridge(self):
+        # The array read is moved to the short preamble, before the guard that
+        # protects it. Inlining that into the bridge constant-folds an
+        # out-of-bounds read.
+        token = self.compile_loop("""
+        [p0, i1, i3]
+        p1 = getfield_gc_r(p0, descr=nextdescr)
+        i4 = int_is_true(i3)
+        guard_true(i4) []
+        i2 = getarrayitem_gc_pure_i(p1, i1, descr=arrayimmutdescr)
+        call_n(i2, descr=nonwritedescr)
+        i5 = call_i(1, descr=nonwritedescr)
+        jump(p0, i1, i5)
+        """)
+        info, ops = self.compile_bridge(token, """
+        [p0, i3]
+        setfield_gc(p0, ConstPtr(immutarray), descr=nextdescr)
+        jump(p0, 100, i3)
+        """)
+        assert self.jumps_to(info, ops, token.target_tokens[0])
+
+    def test_strgetitem_out_of_bounds_in_bridge(self):
+        # same as above, with a string
+        token = self.compile_loop("""
+        [p1, i1, i3]
+        i4 = int_is_true(i3)
+        guard_true(i4) []
+        i2 = strgetitem(p1, i1)
+        escape_n(i2)
+        i5 = escape_i()
+        jump(p1, i1, i5)
+        """)
+        info, ops = self.compile_bridge(token, """
+        [i3]
+        jump(s"abc", 100, i3)
+        """)
+        assert self.jumps_to(info, ops, token.target_tokens[0])

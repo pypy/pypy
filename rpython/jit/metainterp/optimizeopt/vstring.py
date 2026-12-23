@@ -1,4 +1,5 @@
 from rpython.jit.codewriter.effectinfo import EffectInfo
+from rpython.jit.metainterp.optimize import SpeculativeError
 from rpython.jit.metainterp.history import (Const, ConstInt, ConstPtr,
     get_const_ptr_for_string, get_const_ptr_for_unicode, REF, INT,
     DONT_CHANGE, CONST_NULL)
@@ -393,12 +394,21 @@ def _int_sub(optstring, box1, box2):
 
 def _strgetitem(optstring, strbox, indexbox, mode, resbox=None):
     if isinstance(strbox, ConstPtr) and isinstance(indexbox, ConstInt):
+        # like Optimizer.protect_speculative_operation
+        cpu = optstring.optimizer.cpu
+        index = indexbox.getint()
         if mode is mode_string:
+            cpu.protect_speculative_string(strbox.getref_base())
             s = strbox.getref(lltype.Ptr(rstr.STR))
-            resnewbox = ConstInt(ord(s.chars[indexbox.getint()]))
+            if not (0 <= index < len(s.chars)):
+                raise SpeculativeError
+            resnewbox = ConstInt(ord(s.chars[index]))
         else:
+            cpu.protect_speculative_unicode(strbox.getref_base())
             s = strbox.getref(lltype.Ptr(rstr.UNICODE))
-            resnewbox = ConstInt(ord(s.chars[indexbox.getint()]))
+            if not (0 <= index < len(s.chars)):
+                raise SpeculativeError
+            resnewbox = ConstInt(ord(s.chars[index]))
         if resbox is not None:
             optstring.make_equal_to(resbox, resnewbox)
         return resnewbox
