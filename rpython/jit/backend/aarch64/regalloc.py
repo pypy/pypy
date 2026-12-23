@@ -3,6 +3,7 @@ from rpython.jit.backend.aarch64 import registers as r
 from rpython.jit.backend.aarch64 import locations
 from rpython.jit.backend.arm import conditions as c
 from rpython.jit.backend.aarch64.arch import WORD, JITFRAME_FIXED_SIZE
+from rpython.jit.backend.aarch64.codebuilder import encode_fmov_imm8
 
 from rpython.jit.metainterp.history import (Const, ConstInt, ConstFloat,
                                             ConstPtr,
@@ -64,12 +65,56 @@ class ARMFrameManager(FrameManager):
         assert loc.is_stack()
         return loc.position
 
+def get_const_bits(c):
+    """The 8 bytes that a register holds for a ConstInt or a ConstFloat"""
+    if isinstance(c, ConstFloat):
+        return rffi.cast(lltype.Signed,
+                         longlong.extract_bits(c.getfloatstorage()))
+    assert isinstance(c, ConstInt)
+    return rffi.cast(lltype.Signed, c.value)
+
+
 class ARMRegisterManager(RegisterManager):
     FORBID_TEMP_BOXES = True
+
+    def __init__(self, longevity, frame_manager=None, assembler=None):
+        RegisterManager.__init__(self, longevity, frame_manager, assembler)
+        # constants that stay in a register for the whole loop.
+        # loop_const_boxes[i] is the TempVar bound to the register that
+        # holds the constant with the bits loop_const_bits[i].
+        self.loop_const_bits = []
+        self.loop_const_boxes = []
+
+    def add_loop_const(self, c, box, end_position):
+        """Load the constant c into a free register and keep it there until
+        end_position.  Returns (register, immediate location)."""
+        assert self.free_regs
+        loc = self.force_allocate_reg(box)
+        self.longevity[box].last_usage = end_position
+        immloc = self.convert_to_imm(c)
+        self.assembler.load(loc, immloc)
+        self.loop_const_bits.append(get_const_bits(c))
+        self.loop_const_boxes.append(box)
+        return loc, immloc
+
+    def _pick_variable_to_spill(self, forbidden_vars, selected_reg=None,
+                                need_lower_byte=False, regs=None):
+        # The back-edge does not reload the loop constants, so their
+        # registers must never be reused.
+        if self.loop_const_boxes:
+            forbidden_vars = forbidden_vars + self.loop_const_boxes
+        return RegisterManager._pick_variable_to_spill(
+            self, forbidden_vars, selected_reg, need_lower_byte, regs)
 
     def return_constant(self, v, forbidden_vars=[], selected_reg=None):
         self._check_type(v)
         if isinstance(v, Const):
+            if (self.loop_const_boxes and selected_reg is None and
+                    not isinstance(v, ConstPtr)):
+                bits = get_const_bits(v)
+                for i in range(len(self.loop_const_boxes)):
+                    if self.loop_const_bits[i] == bits:
+                        return self.reg_bindings[self.loop_const_boxes[i]]
             if isinstance(v, ConstPtr):
                 tp = REF
             elif isinstance(v, ConstFloat):
@@ -103,9 +148,6 @@ class VFPRegisterManager(ARMRegisterManager):
     def call_result_location(self, v):
         return r.d0
 
-    def __init__(self, longevity, frame_manager=None, assembler=None):
-        RegisterManager.__init__(self, longevity, frame_manager, assembler)
-
     def get_scratch_reg(self, type=FLOAT, forbidden_vars=[], selected_reg=None):
         assert type == FLOAT  # for now
         box = TempFloat()
@@ -121,9 +163,6 @@ class CoreRegisterManager(ARMRegisterManager):
     no_lower_byte_regs = all_regs
     save_around_call_regs = r.caller_resp
     frame_reg = r.fp
-
-    def __init__(self, longevity, frame_manager=None, assembler=None):
-        RegisterManager.__init__(self, longevity, frame_manager, assembler)
 
     def call_result_location(self, v):
         return r.x0
@@ -157,6 +196,12 @@ class CoreRegisterManager(ARMRegisterManager):
             return free_regs[i]
 
 DEFAULT_IMM_SIZE = 4096
+
+# how many constants a loop keeps in registers, and how many registers must
+# be free before one is taken for that
+MAX_LOOP_FLOATS = 1
+MAX_LOOP_INTS = 2
+MIN_FREE_REGS = 3
 
 def check_imm_arg(arg, size=DEFAULT_IMM_SIZE, allow_zero=True):
     i = arg
@@ -701,6 +746,7 @@ class Regalloc(BaseRegalloc):
                 self.frame_manager.mark_as_free(arg)
         #
         descr._arm_arglocs = arglocs
+        descr._arm_loop_consts = self._load_loop_consts(descr)
         descr._ll_loop_code = self.assembler.mc.currpos()
         descr._arm_clt = self.assembler.current_clt
         self.assembler.target_tokens_currently_compiling[descr] = None
@@ -714,6 +760,56 @@ class Regalloc(BaseRegalloc):
         if jump_op is not None and jump_op.getdescr() is descr:
             self._compute_hint_frame_locations_from_descr(descr)
         return []
+
+    def _load_loop_consts(self, descr):
+        """If descr is the LABEL the final JUMP goes back to, and nothing in
+        between clobbers registers, load up to MAX_LOOP_FLOATS and
+        MAX_LOOP_INTS constants that need a literal or more than one
+        instruction into registers once, before the loop head.
+        Returns a list of (register, immediate location)."""
+        result = []
+        jump_op = self.final_jump_op
+        if jump_op is None or jump_op.getdescr() is not descr:
+            return result
+        floats = []
+        ints = []
+        for i in range(self.rm.position + 1, len(self.operations)):
+            op = self.operations[i]
+            opnum = op.getopnum()
+            if (rop.is_call(opnum) or opnum == rop.LABEL or
+                    opnum == rop.COND_CALL_GC_WB or
+                    opnum == rop.COND_CALL_GC_WB_ARRAY or
+                    opnum == rop.ZERO_ARRAY or
+                    opnum == rop.GUARD_NOT_FORCED_2):
+                return result
+            for j in range(op.numargs()):
+                arg = op.getarg(j)
+                if isinstance(arg, ConstFloat):
+                    bits = get_const_bits(arg)
+                    if (len(floats) < MAX_LOOP_FLOATS and bits != 0 and
+                            encode_fmov_imm8(bits) < 0):
+                        self._add_new_const(floats, arg)
+                elif isinstance(arg, ConstInt):
+                    bits = get_const_bits(arg)
+                    if (len(ints) < MAX_LOOP_INTS and
+                            not -0x10000 <= bits <= 0xFFFF):
+                        self._add_new_const(ints, arg)
+        end_position = len(self.operations)
+        for c in floats:
+            if len(self.vfprm.free_regs) >= MIN_FREE_REGS:
+                result.append(self.vfprm.add_loop_const(c, TempFloat(),
+                                                        end_position))
+        for c in ints:
+            if len(self.rm.free_regs) >= MIN_FREE_REGS:
+                result.append(self.rm.add_loop_const(c, TempInt(),
+                                                     end_position))
+        return result
+
+    def _add_new_const(self, consts, c):
+        for prev in consts:
+            if get_const_bits(prev) == get_const_bits(c):
+                return
+        consts.append(c)
 
     def _prepare_op_cond_call(self, op, res_in_cc):
         assert 2 <= op.numargs() <= 4 + 2
