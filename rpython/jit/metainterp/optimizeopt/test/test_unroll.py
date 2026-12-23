@@ -498,3 +498,82 @@ class TestMultiTrace(BaseTestMultiTrace):
     def compile_peeled(self, *args):
         self.last_peeled_ops = BaseTestMultiTrace.compile_peeled(self, *args)
         return self.last_peeled_ops
+
+    two_virtuals = """
+        [p1, p2]
+        i1 = getfield_gc_i(p1, descr=valuedescr)
+        i2 = getfield_gc_i(p2, descr=valuedescr)
+        escape_n(i1, i2)
+        p3 = new_with_vtable(descr=nodesize)
+        setfield_gc(p3, i1, descr=valuedescr)
+        p4 = new_with_vtable(descr=nodesize)
+        setfield_gc(p4, i2, descr=valuedescr)
+        jump(p3, p4)
+        """
+
+    def test_distinct_virtuals_jump_to_loop(self):
+        token = self.compile_loop(self.two_virtuals)
+        info, ops = self.compile_bridge(token, """
+        [i1]
+        p3 = new_with_vtable(descr=nodesize)
+        setfield_gc(p3, i1, descr=valuedescr)
+        p4 = new_with_vtable(descr=nodesize)
+        setfield_gc(p4, i1, descr=valuedescr)
+        jump(p3, p4)
+        """)
+        assert self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_aliased_virtuals_dont_match_distinct_virtuals(self):
+        # the loop has two different virtuals, so it assumes that they don't
+        # alias. The bridge passes the same virtual twice.
+        token = self.compile_loop(self.two_virtuals)
+        info, ops = self.compile_bridge(token, """
+        [i1]
+        p3 = new_with_vtable(descr=nodesize)
+        setfield_gc(p3, i1, descr=valuedescr)
+        jump(p3, p3)
+        """)
+        assert not self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_aliased_virtuals_nested(self):
+        # the aliased virtuals are only reachable via another virtual
+        node = lltype.malloc(self.NODE2, zero=True)
+        node.parent.next = node.other = lltype.malloc(self.NODE, zero=True)
+        nodeaddr = lltype.cast_opaque_ptr(llmemory.GCREF, node)
+        token = self.compile_loop("""
+        [p0]
+        i1 = escape_i()
+        i2 = escape_i()
+        p1 = new_with_vtable(descr=nodesize)
+        setfield_gc(p1, i1, descr=valuedescr)
+        p2 = new_with_vtable(descr=nodesize)
+        setfield_gc(p2, i2, descr=valuedescr)
+        p3 = new_with_vtable(descr=nodesize2)
+        setfield_gc(p3, p1, descr=nextdescr)
+        setfield_gc(p3, p2, descr=otherdescr)
+        jump(p3)
+        """, [nodeaddr])
+        info, ops = self.compile_bridge(token, """
+        [i1]
+        p1 = new_with_vtable(descr=nodesize)
+        setfield_gc(p1, i1, descr=valuedescr)
+        p3 = new_with_vtable(descr=nodesize2)
+        setfield_gc(p3, p1, descr=nextdescr)
+        setfield_gc(p3, p1, descr=otherdescr)
+        jump(p3)
+        """, [nodeaddr])
+        assert not self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_same_nonvirtual_twice_matches(self):
+        token = self.compile_loop("""
+        [p1, p2]
+        escape_n(p1, p2)
+        p3 = escape_r()
+        p4 = escape_r()
+        jump(p3, p4)
+        """)
+        info, ops = self.compile_bridge(token, """
+        [p1]
+        jump(p1, p1)
+        """)
+        assert self.jumps_to(info, ops, token.target_tokens[1])

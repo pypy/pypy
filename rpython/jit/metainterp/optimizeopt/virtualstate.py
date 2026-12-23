@@ -31,6 +31,8 @@ class GenerateGuardState(object):
         if renum is None:
             renum = {}
         self.renum = renum
+        # the reverse of renum, but only for virtuals
+        self.renum_virtuals = {}
         if bad is None:
             bad = {}
         self.bad = bad
@@ -93,12 +95,30 @@ class AbstractVirtualStateInfo(object):
         else:
             state.renum[self.position] = other.position
             try:
+                self._check_virtual_not_aliased(other, state)
                 self._generate_guards(other, op, runtime_op, state)
             except VirtualStatesCantMatch as e:
                 state.bad[self] = state.bad[other] = None
                 if e.state is None:
                     e.state = state
                 raise e
+
+    def _check_virtual_not_aliased(self, other, state):
+        """ Two different virtuals in self must not be matched with the same
+        virtual in other: the code after the label assumes that they don't
+        alias. For non-virtuals that is fine, the same box is then simply
+        passed twice. """
+        if (isinstance(self, NotVirtualStateInfo) or
+                isinstance(other, NotVirtualStateInfo)):
+            return
+        if other.position in state.renum_virtuals:
+            if state.renum_virtuals[other.position] != self.position:
+                raise VirtualStatesCantMatch(
+                        'Two different virtuals are matched with the same ' +
+                        'virtual in the other virtual state.',
+                        state)
+        else:
+            state.renum_virtuals[other.position] = self.position
 
     def _generate_guards(self, other, box, runtime_box, state):
         raise VirtualStatesCantMatch(

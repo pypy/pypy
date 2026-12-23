@@ -1295,6 +1295,31 @@ class LoopTest(object):
         assert res == 4002000
         self.check_trace_count(1)
 
+    def test_bridge_with_aliased_virtuals(self):
+        driver = JitDriver(greens=[], reds=['n', 'res', 'a', 'b'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        def f(n, limit):
+            set_param(None, 'retrace_limit', limit)
+            a = A(1)
+            b = A(2)
+            res = 0
+            while n > 0:
+                driver.jit_merge_point(n=n, res=res, a=a, b=b)
+                a.x += 1
+                res += b.x
+                if n % 10 == 0:
+                    a = A(a.x)
+                    b = a
+                else:
+                    a = A(a.x)
+                    b = A(b.x)
+                n -= 1
+            return res
+        assert self.meta_interp(f, [200, 0]) == f(200, 0)
+        assert self.meta_interp(f, [200, 5]) == f(200, 5)
+
 
 class TestLLtype(LoopTest, LLJitMixin):
     pass
