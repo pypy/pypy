@@ -108,3 +108,30 @@ def test_format_index_rejects():
             lzma.LZMADecompressor(bad)
     with pytest.raises(TypeError):
         lzma.LZMADecompressor().decompress(lzma.compress(b"x"), 1.0)
+
+
+def test_decompressor_releases_stream_at_eof(monkeypatch):
+    # the native decoder state is freed as soon as the stream ends,
+    # without waiting for the GC (issue 5330)
+    import _lzma
+    blob = lzma.compress(b"foobar" * 1291)
+    released = []
+    orig = _lzma._release_lzma_stream
+
+    def release(st):
+        released.append(st)
+        orig(st)
+
+    monkeypatch.setattr(_lzma, '_release_lzma_stream', release)
+    d = lzma.LZMADecompressor()
+    d.decompress(blob[:-4])
+    assert not d.eof
+    assert released == []
+    d.decompress(blob[-4:] + b"extra")
+    assert d.eof
+    assert len(released) == 1
+    assert d.unused_data == b"extra"
+    assert d.check == lzma.CHECK_CRC64
+    with pytest.raises(EOFError):
+        d.decompress(b"")
+    assert len(released) == 1

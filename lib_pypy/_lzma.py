@@ -629,6 +629,9 @@ class LZMADecompressor(object):
                 if lzs.avail_in > 0:
                     self.unused_data = ffi.buffer(lzs.next_in, lzs.avail_in)[:]
                 self.clear_input_buffer()
+                # release the native decoder state now, instead of waiting
+                # for the CFFI finalizer (issue 5330)
+                _release_lzma_stream(lzs)
             elif lzs.avail_in == 0:
                 # completed successfully!
                 lzs.next_in = ffi.NULL
