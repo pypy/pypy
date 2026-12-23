@@ -19,6 +19,7 @@ from rpython.jit.metainterp.optimizeopt.virtualstate import (
     VirtualStateInfo)
 from rpython.jit.metainterp.optimizeopt import info, optimizer
 from rpython.jit.tool import oparser
+from rpython.rtyper.lltypesystem import lltype, llmemory
 
 class FakeOptimizer(object):
     optearlyforce = None
@@ -408,4 +409,24 @@ class TestMultiTrace(BaseTestMultiTrace):
         escape_n(i1)
         jump(i1)
         """)
+        assert not self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_arraystruct_extra_field_initialized(self):
+        # the uninitialized field in the loop doesn't match the initialized one
+        # in the bridge, this used to crash with an AssertionError
+        array = lltype.cast_opaque_ptr(
+            llmemory.GCREF, lltype.malloc(self.complexarray, 1, zero=True))
+        token = self.compile_loop("""
+        [p1, f0]
+        p3 = new_array_clear(1, descr=complexarraydescr)
+        setinteriorfield_gc(p3, 0, f0, descr=complexrealdescr)
+        jump(p3, f0)
+        """, [array, None])
+        info, ops = self.compile_bridge(token, """
+        [f0]
+        p3 = new_array_clear(1, descr=complexarraydescr)
+        setinteriorfield_gc(p3, 0, f0, descr=complexrealdescr)
+        setinteriorfield_gc(p3, 0, f0, descr=compleximagdescr)
+        jump(p3, f0)
+        """, [array, None])
         assert not self.jumps_to(info, ops, token.target_tokens[1])

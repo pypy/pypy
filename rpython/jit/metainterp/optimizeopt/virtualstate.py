@@ -315,6 +315,9 @@ class VArrayStructStateInfo(AbstractVirtualStateInfo):
                 index = i * len(self.fielddescrs) + descr.get_index()
                 fieldstate = self.fieldstate[index]
                 if fieldstate is None:
+                    if other.fieldstate[index] is not None:
+                        # must be consistent with enum_forced_boxes
+                        raise VirtualStatesCantMatch
                     continue
                 if other.fieldstate[index] is None:
                     raise VirtualStatesCantMatch
