@@ -234,8 +234,7 @@ class OptVirtualize(optimizer.Optimization):
             info = getptrinfo(op.getarg(1))
             if info and info.is_virtual():
                 return
-        else:
-            return self.emit(op)
+        return self.emit(op)
     optimize_CALL_R = optimize_CALL_N
     optimize_CALL_I = optimize_CALL_N
 
