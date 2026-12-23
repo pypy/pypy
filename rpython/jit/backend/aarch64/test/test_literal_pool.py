@@ -1,6 +1,7 @@
 import math
 import py
 import struct
+import sys
 from rpython.jit.backend.detect_cpu import getcpuclass
 from rpython.jit.backend.aarch64 import assembler as aarch64_assembler
 from rpython.jit.backend.aarch64.codebuilder import InstrBuilder, encode_fmov_imm8
@@ -8,7 +9,6 @@ from rpython.jit.metainterp.history import BasicFailDescr, BasicFinalDescr
 from rpython.jit.metainterp.history import JitCellToken, TargetToken
 from rpython.jit.tool.oparser import parse
 from rpython.jit.codewriter import longlong
-from rpython.rtyper.lltypesystem import lltype, rffi
 
 
 def _float_bits(value):
@@ -30,6 +30,11 @@ def _emitted_word(method, *args):
     return (ord(mc._chars[0]) | (ord(mc._chars[1]) << 8) |
             (ord(mc._chars[2]) << 16) | (ord(mc._chars[3]) << 24))
 
+
+INTS = [0, 1, 0xFFFF, 0x10000, 0x12345678, 0xFFFFFFFF, 0x100000000,
+        0x123456789ABC, 0x123400000000, sys.maxsize,
+        -1, -0x10000, -0x10001, -0x12345678, -0x100000000, -0x123456789ABC,
+        -sys.maxsize - 1]
 
 CPU = getcpuclass()
 
@@ -143,18 +148,13 @@ class TestLiteralPool(object):
     def test_flush_raises_when_entry_too_far(self):
         asm = self.cpu.assembler
         asm.mc = InstrBuilder()
-        buf = lltype.malloc(rffi.CArray(lltype.Char), 8, flavor='raw')
-        addr = rffi.cast(lltype.Signed, buf)
-        try:
-            pos = asm.mc.currpos()
-            asm.mc.LDR_d_literal(0, 0)
-            asm.pending_literals = [(pos, 0, addr)]
-            extra = (1 << 20) + 8
-            for i in range(extra):
-                asm.mc.writechar('\x00')
-            py.test.raises(AssertionError, asm._flush_literal_pool)
-        finally:
-            lltype.free(buf, flavor='raw')
+        pos = asm.mc.currpos()
+        asm.mc.LDR_d_literal(0, 0)
+        asm.pending_literals = [(pos, 0, 0, True)]
+        extra = (1 << 20) + 8
+        for i in range(extra):
+            asm.mc.writechar('\x00')
+        py.test.raises(AssertionError, asm._flush_literal_pool)
 
     def test_fmov_imm8_helper_and_encoders(self):
         cases = [
@@ -182,9 +182,8 @@ class TestLiteralPool(object):
         def wrapping_load(self, loc, value):
             n = len(self.pending_literals)
             orig_load(self, loc, value)
-            if len(self.pending_literals) > n:
-                addr = self.pending_literals[-1][2]
-                pooled.append(rffi.cast(rffi.CArrayPtr(lltype.Signed), addr)[0])
+            if len(self.pending_literals) > n and loc.is_vfp_reg():
+                pooled.append(self.pending_literals[-1][2])
 
         faildescr = BasicFailDescr(1)
         finaldescr = BasicFinalDescr(2)
@@ -228,3 +227,44 @@ class TestLiteralPool(object):
         assert set(pooled) == set([_float_bits(-0.0), _float_bits(0.1),
                                    _float_bits(32.0)])
 
+    def test_size_of_gen_load_int(self):
+        for value in INTS:
+            mc = _WordMC()
+            mc.gen_load_int(3, value)
+            assert mc.get_size_of_gen_load_int(value) * 4 == len(mc._chars)
+
+    def test_int_constants(self):
+        orig_load = aarch64_assembler.AssemblerARM64.load
+        pooled = []
+
+        def wrapping_load(self, loc, value):
+            n = len(self.pending_literals)
+            orig_load(self, loc, value)
+            if len(self.pending_literals) > n:
+                pooled.append(self.pending_literals[-1][2])
+
+        faildescr = BasicFailDescr(1)
+        finaldescr = BasicFinalDescr(2)
+        lines = ["[i0, i1]"]
+        for i, value in enumerate(INTS):
+            lines.append("i%d = int_xor(i0, %d)" % (100 + i, value))
+        results = ", ".join(["i%d" % (100 + i) for i in range(len(INTS))])
+        lines.append("guard_true(i1, descr=faildescr) [%s]" % results)
+        lines.append("finish(i100, descr=finaldescr)")
+        loop = parse("\n".join(lines), namespace={'faildescr': faildescr,
+                                                  'finaldescr': finaldescr})
+        looptoken = JitCellToken()
+        try:
+            aarch64_assembler.AssemblerARM64.load = wrapping_load
+            self.cpu.compile_loop(loop.inputargs, loop.operations, looptoken)
+        finally:
+            aarch64_assembler.AssemblerARM64.load = orig_load
+
+        deadframe = self.cpu.execute_token(looptoken, 0x55, 0)
+        assert self.cpu.get_latest_descr(deadframe) is faildescr
+        for i, value in enumerate(INTS):
+            assert self.cpu.get_int_value(deadframe, i) == value ^ 0x55
+        mc = _WordMC()
+        # addresses used by the backend itself may be in the pool as well
+        assert set(pooled) & set(INTS) == set([value for value in INTS
+                                   if mc.get_size_of_gen_load_int(value) > 2])

@@ -43,7 +43,7 @@ class AssemblerARM64(ResOpAssembler):
         self.failure_recovery_code = [0, 0, 0, 0]
         self.wb_slowpath = [0, 0, 0, 0, 0]
         self.stack_check_slowpath = 0
-        # (pos, rt, address of the 8-byte float)
+        # (pos, rt, the 8 bytes as a Signed, is_float)
         self.pending_literals = []
 
     @rgc.no_release_gil
@@ -1258,7 +1258,13 @@ class AssemblerARM64(ResOpAssembler):
         assert (loc.is_core_reg() and value.is_imm()
                     or loc.is_vfp_reg() and value.is_imm_float())
         if value.is_imm():
-            self.mc.gen_load_int(loc.value, value.getint())
+            intval = value.getint()
+            if self.mc.get_size_of_gen_load_int(intval) <= 2:
+                self.mc.gen_load_int(loc.value, intval)
+            else:
+                pos = self.mc.currpos()
+                self.mc.LDR_r_literal(loc.value, 0)
+                self.pending_literals.append((pos, loc.value, intval, False))
         elif value.is_imm_float():
             bits = rffi.cast(rffi.CArrayPtr(lltype.Signed), value.getint())[0]
             if bits == 0:
@@ -1271,7 +1277,7 @@ class AssemblerARM64(ResOpAssembler):
                     # One PC-relative LDR; the 8-byte constant is in the literal pool.
                     pos = self.mc.currpos()
                     self.mc.LDR_d_literal(loc.value, 0)
-                    self.pending_literals.append((pos, loc.value, value.getint()))
+                    self.pending_literals.append((pos, loc.value, bits, True))
 
     def _maybe_flush_literal_pool(self):
         pending = self.pending_literals
@@ -1292,15 +1298,18 @@ class AssemblerARM64(ResOpAssembler):
         self.mc.B_ofs(4 + pad + len(pending) * 8)
         for _ in range(pad // 4):
             self.mc.NOP()
-        for pos, rt, addr in pending:
+        for pos, rt, value, is_float in pending:
             pool = self.mc.currpos()
-            src = rffi.cast(rffi.CCHARP, addr)
             for i in range(8):
-                self.mc.writechar(src[i])
+                self.mc.writechar(chr((value >> (8 * i)) & 0xFF))
             offset = pool - pos
             assert -(1 << 20) <= offset < (1 << 20)
             assert offset & 3 == 0
-            word = (0b01011100 << 24) | ((0x7ffff & (offset >> 2)) << 5) | rt
+            if is_float:
+                base = 0b01011100
+            else:
+                base = 0b01011000
+            word = (base << 24) | ((0x7ffff & (offset >> 2)) << 5) | rt
             self.mc.overwrite32(pos, word)
 
     def _mov_stack_to_loc(self, prev_loc, loc):
