@@ -1157,6 +1157,8 @@ class MIFrame(object):
                 eqbox = self.implement_guard_value(eqbox, pc)
                 isstandard = eqbox.getint()
                 if isstandard:
+                    if standard_box is self.metainterp.forced_virtualizable:
+                        self.metainterp.forced_virtualizable = None
                     if box.type == 'r':
                         self.metainterp.replace_box(box, standard_box)
                     return False

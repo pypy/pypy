@@ -1896,6 +1896,37 @@ class ImplicitVirtualizableTests(object):
             if rop.FORCE_TOKEN in opnums and rop.FINISH in opnums:
                 assert rop.GUARD_NOT_FORCED_2 in opnums
 
+    def test_write_via_alias_after_force_virtualizable_hint(self):
+        class A(object):
+            _virtualizable_ = ['x']
+            def __init__(self, x):
+                self.x = x
+        class G(object):
+            a = None
+        g = G()
+
+        driver = JitDriver(greens=[], reds=['i', 'a'], virtualizables=['a'])
+
+        def f(a, i):
+            while i > 0:
+                driver.jit_merge_point(i=i, a=a)
+                i -= 1
+                a.x += 1
+            hint(a, force_virtualizable=True)
+            g.a.x = 1000      # g.a is a, but the tracer sees another box
+
+        def main():
+            s = 0
+            for i in range(20):
+                a = A(0)
+                g.a = a
+                f(a, 4)
+                s += a.x
+            return s
+
+        res = self.meta_interp(main, [])
+        assert res == 20000
+
 
 class TestLLtype(ExplicitVirtualizableTests,
                  ImplicitVirtualizableTests,
