@@ -149,7 +149,7 @@ def make_win32_traits(traits):
         llfunc = rffi.llexternal(calling_conv='win', *args, **kwargs)
         return staticmethod(llfunc)
 
-    class Win32Traits:
+    class Win32Traits(object):
         apisuffix = suffix
 
         for name in '''WIN32_FIND_DATA WIN32_FILE_ATTRIBUTE_DATA

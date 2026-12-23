@@ -1422,7 +1422,7 @@ class scoped_str2charp(object):
             free_charp(self.buf)
 
 
-class scoped_unicode2wcharp:
+class scoped_unicode2wcharp(object):
     def __init__(self, value):
         if value is not None:
             self.buf = unicode2wcharp(value)
@@ -1436,7 +1436,7 @@ class scoped_unicode2wcharp:
         if self.buf:
             free_wcharp(self.buf)
 
-class scoped_utf82wcharp:
+class scoped_utf82wcharp(object):
     def __init__(self, value, unicode_len=-1):
         from rpython.rlib import rutf8
         if value is None:
@@ -1484,7 +1484,7 @@ class scoped_view_charp(object):
     __enter__._always_inline_ = 'try'
     __exit__._always_inline_ = 'try'
 
-class scoped_nonmoving_unicodebuffer:
+class scoped_nonmoving_unicodebuffer(object):
     def __init__(self, data):
         self.buf, self.llobj, self.flag = get_nonmoving_unicodebuffer_ll(data)
     def __enter__(self):
@@ -1516,7 +1516,7 @@ class scoped_alloc_unicodebuffer(object):
     def __exit__(self, *args):
         keep_unicodebuffer_alive_until_here(self.raw, self.gc_buf, self.case_num)
 
-class scoped_alloc_utf8buffer:
+class scoped_alloc_utf8buffer(object):
     def __init__(self, size):
         self.size = size
     def __enter__(self):
