@@ -488,6 +488,11 @@ class NotVirtualStateInfoInt(NotVirtualStateInfo):
         if self.intbound is None:
             return
         assert self.intbound._are_knownbits_implied()
+        if other_intbound is None:
+            # happens if other is a raw pointer
+            if self.intbound.is_unbounded():
+                return
+            raise VirtualStatesCantMatch("raw pointer doesn't match intbound")
         if other_intbound.is_within_range(self.intbound.lower, self.intbound.upper):
             return
         if (runtime_box is not None and

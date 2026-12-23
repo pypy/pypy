@@ -3,8 +3,11 @@ More direct tests for unrolling
 """
 
 from rpython.jit.metainterp.optimizeopt.test.test_util import BaseTest
-from rpython.jit.metainterp.optimizeopt.util import equaloplists
-from rpython.jit.metainterp.history import TreeLoop
+from rpython.jit.metainterp import compile
+from rpython.jit.metainterp.optimizeopt.util import equaloplists, args_dict
+from rpython.jit.metainterp.history import (
+    TreeLoop, JitCellToken, TargetToken, IntFrontendOp, RefFrontendOp,
+    FloatFrontendOp)
 from rpython.jit.metainterp.resoperation import (
     rop, ResOperation, InputArgRef, InputArgInt)
 from rpython.jit.metainterp.support import ptr2int
@@ -288,3 +291,121 @@ class TestUnroll(BaseTestUnroll):
         """
         es, loop, preamble = self.optimize(ops)
         # assert did not crash
+
+
+class BaseTestMultiTrace(BaseTest):
+    """Drives the optimizer like compile_loop, compile_trace and
+    compile_retrace do, with all traces sharing one JitCellToken."""
+
+    enable_opts = ("intbounds:rewrite:virtualize:string:earlyforce:pure:"
+                   "heap:unroll")
+
+    def _prepare(self, ops, token, values):
+        loop = self.parse(ops)
+        self.add_guard_future_condition(loop)
+        jump = loop.operations[-1]
+        assert jump.getopnum() == rop.JUMP
+        jump.setdescr(token)
+        # 'values' are the runtime values of the arguments of the jump
+        args = jump.getarglist()
+        if values is None:
+            values = [None] * len(args)
+        assert len(values) == len(args)
+        runtime_boxes = []
+        for arg, value in zip(args, values):
+            if arg.type == 'i':
+                box = IntFrontendOp(0, value or 0)
+            elif arg.type == 'f':
+                box = FloatFrontendOp(0, value or 0.0)
+            else:
+                if value is None:
+                    value = self.nodefulladdr
+                box = RefFrontendOp(0, value)
+            runtime_boxes.append(box)
+        return oparser.convert_loop_to_trace(loop, self.metainterp_sd), runtime_boxes
+
+    def _optimize(self, data):
+        return data.optimize_trace(self.metainterp_sd, self.jitdriver_sd, {})
+
+    def compile_loop(self, ops, values=None):
+        token = JitCellToken()
+        trace, runtime_boxes = self._prepare(ops, token, values)
+        state, preamble_ops = self._optimize(compile.PreambleCompileData(
+            trace, runtime_boxes, args_dict(), enable_opts=self.enable_opts))
+        token.target_tokens = [
+            TargetToken(token, original_jitcell_token=token)]
+        self.compile_peeled(trace, token, state, preamble_ops)
+        return token
+
+    def compile_peeled(self, trace, token, state, preamble_ops):
+        """Returns the ops of the peeled loop, after the label"""
+        info, ops = self._optimize(compile.UnrolledLoopData(
+            trace, token, state, args_dict(), enable_opts=self.enable_opts))
+        whole = TreeLoop('whole')
+        whole.inputargs = state.renamed_inputargs
+        whole.operations = (preamble_ops + info.extra_same_as +
+                            [info.label_op] + ops)
+        print("Loop: %s" % (whole.inputargs, ))
+        print('\n'.join([str(op) for op in whole.operations]))
+        print("Short preamble:")
+        print('\n'.join([str(op) for op in info.target_token.short_preamble]))
+        whole.check_consistency(check_descr=False)
+        if ops[-1].getdescr() is info.target_token:
+            assert ops[-1].numargs() == info.label_op.numargs()
+        return ops
+
+    def compile_bridge(self, token, ops, values=None):
+        trace, runtime_boxes = self._prepare(ops, token, values)
+        info, newops = self._optimize(compile.BridgeCompileData(
+            trace, runtime_boxes, None, args_dict(),
+            enable_opts=self.enable_opts, inline_short_preamble=True))
+        print("Bridge (%s):" % ('final' if info.final() else 'RETRACE', ))
+        print('\n'.join([str(op) for op in newops]))
+        return info, newops
+
+    def compile_retrace(self, token, bridge_ops, bridge_values, loop_ops):
+        state, newops = self.compile_bridge(token, bridge_ops, bridge_values)
+        assert not state.final()
+        trace, _ = self._prepare(loop_ops, token, None)
+        return self.compile_peeled(trace, token, state, newops)
+
+    def jumps_to(self, info, ops, target_token):
+        return info.final() and ops[-1].getdescr() is target_token
+
+
+class TestMultiTrace(BaseTestMultiTrace):
+    def test_raw_pointer_passed_as_int(self):
+        # NotVirtualStateInfoInt.intbound is None for a box with a
+        # RawBufferPtrInfo, this used to crash
+        token = self.compile_loop("""
+        [i0, i1]
+        i2 = int_add(i1, 1)
+        i3 = int_add(i0, 1)
+        escape_n(i0)
+        jump(i2, i3)
+        """)
+        info, ops = self.compile_bridge(token, """
+        [i0]
+        i1 = call_i(123, 10, descr=raw_malloc_descr)
+        guard_no_exception() []
+        escape_n(i1)
+        jump(i1, i0)
+        """)
+        assert self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_raw_pointer_does_not_match_bounded_int(self):
+        token = self.compile_loop("""
+        [i0]
+        escape_n(i0)
+        i1 = escape_i()
+        i2 = int_and(i1, 127)
+        jump(i2)
+        """)
+        info, ops = self.compile_bridge(token, """
+        []
+        i1 = call_i(123, 10, descr=raw_malloc_descr)
+        guard_no_exception() []
+        escape_n(i1)
+        jump(i1)
+        """)
+        assert not self.jumps_to(info, ops, token.target_tokens[1])
