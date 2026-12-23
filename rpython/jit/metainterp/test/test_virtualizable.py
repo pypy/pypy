@@ -108,7 +108,7 @@ class ExplicitVirtualizableTests:
         assert f(5) == 185
         res = self.meta_interp(f, [5])
         assert res == 185
-        self.check_resops(setfield_gc=0, getfield_gc_r=1,
+        self.check_resops(setfield_gc=0, getfield_gc_r=2,
                           getfield_gc_i=1)  # <= at the header of the loop
 
     def test_two_paths_access(self):
@@ -131,7 +131,7 @@ class ExplicitVirtualizableTests:
             return xy.inst_x
         res = self.meta_interp(f, [18])
         assert res == 10118
-        self.check_resops(setfield_gc=0, getfield_gc_i=1, getfield_gc_r=1)
+        self.check_resops(setfield_gc=0, getfield_gc_i=1, getfield_gc_r=2)
 
     def test_synchronize_in_return(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'xy'],
@@ -155,7 +155,7 @@ class ExplicitVirtualizableTests:
             return xy.inst_x
         res = self.meta_interp(f, [18])
         assert res == 10180
-        self.check_resops(setfield_gc=0, getfield_gc_i=1, getfield_gc_r=1)
+        self.check_resops(setfield_gc=0, getfield_gc_i=1, getfield_gc_r=2)
 
     def test_synchronize_in_return_2(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'xy'],
@@ -210,7 +210,7 @@ class ExplicitVirtualizableTests:
             return res
         res = self.meta_interp(f, [40])
         assert res == 50 * 4
-        self.check_resops(setfield_gc=0, getfield_gc_i=2, getfield_gc_r=2)
+        self.check_resops(setfield_gc=0, getfield_gc_i=2, getfield_gc_r=4)
 
     def test_double_frame(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'xy', 'other'],
@@ -235,7 +235,7 @@ class ExplicitVirtualizableTests:
         assert res == 134
         self.check_simple_loop(setfield_gc=1, getfield_gc_i=0, cond_call=1,
                                getfield_gc_r=0)
-        self.check_resops(setfield_gc=2, getfield_gc_i=2, getfield_gc_r=2)
+        self.check_resops(setfield_gc=2, getfield_gc_i=2, getfield_gc_r=3)
 
     # ------------------------------
 
@@ -542,7 +542,7 @@ class ImplicitVirtualizableTests(object):
         assert res == f(10, 1)
         self.check_simple_loop(getfield_gc_i=0, getarrayitem_gc_i=0,
                                getarrayitem_gc_r=0, getfield_gc_r=0)
-        self.check_resops(getfield_gc_r=1, getarrayitem_gc_i=4,
+        self.check_resops(getfield_gc_r=2, getarrayitem_gc_i=4,
                           getfield_gc_i=1)
 
     def test_virtualizable_with_array_huge(self):
@@ -1319,7 +1319,7 @@ class ImplicitVirtualizableTests(object):
         self.check_simple_loop(setfield_gc=0, getfield_gc_i=0,
                                getfield_gc_r=0)
         self.check_resops(setfield_gc=0, getfield_gc_i=2,
-                          getfield_gc_r=0)
+                          getfield_gc_r=1)
 
     def test_blackhole_should_synchronize(self):
         myjitdriver = JitDriver(greens = [], reds = ['frame'],
@@ -1357,7 +1357,7 @@ class ImplicitVirtualizableTests(object):
         assert res == 155
         self.check_simple_loop(setfield_gc=0, getfield_gc_i=0,
                                getfield_gc_r=0)
-        self.check_resops(setfield_gc=0, getfield_gc_i=2, getfield_gc_r=0)
+        self.check_resops(setfield_gc=0, getfield_gc_i=2, getfield_gc_r=1)
 
     def test_blackhole_should_not_reenter(self):
         if not self.basic:
@@ -1569,7 +1569,9 @@ class ImplicitVirtualizableTests(object):
         assert res == main(10)
         self.check_resops({
             "getfield_gc_i": 1, "int_lt": 2, "ptr_eq": 1, "guard_true": 3,
-            "int_add": 2, "jump": 1
+            "int_add": 2, "jump": 1,
+            # check of the vable_token at the header of the loop
+            "getfield_gc_r": 1, "ptr_ne": 1, "cond_call": 1,
         })
 
     def test_frame_nonstandard_no_virtualizable(self):
@@ -1926,6 +1928,37 @@ class ImplicitVirtualizableTests(object):
 
         res = self.meta_interp(main, [])
         assert res == 20000
+
+    def test_call_assembler_with_unforced_virtualizable(self):
+        # the same virtualizable is passed twice to a compiled portal via
+        # CALL_ASSEMBLER, without anything forcing it in between
+        class A(object):
+            _virtualizable_ = ['x']
+            def __init__(self, x):
+                self.x = x
+
+        driver = JitDriver(greens=[], reds=['i', 'a'], virtualizables=['a'])
+        driver2 = JitDriver(greens=[], reds=['j', 'a'])
+
+        def f(a, i):
+            while i > 0:
+                driver.jit_merge_point(i=i, a=a)
+                i -= 1
+                a.x += 1
+
+        def main():
+            for k in range(10):
+                f(A(0), 5)
+            a = A(0)
+            j = 0
+            while j < 20:
+                driver2.jit_merge_point(j=j, a=a)
+                f(a, 5)
+                j += 1
+            return a.x
+
+        res = self.meta_interp(main, [], inline=True)
+        assert res == 100
 
 
 class TestLLtype(ExplicitVirtualizableTests,

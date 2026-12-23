@@ -1,5 +1,5 @@
 import weakref
-from rpython.rtyper.lltypesystem import lltype, llmemory
+from rpython.rtyper.lltypesystem import lltype, llmemory, rffi
 from rpython.rtyper.annlowlevel import (
     cast_instance_to_gcref, cast_gcref_to_instance)
 from rpython.rlib.objectmodel import we_are_translated
@@ -13,7 +13,7 @@ from rpython.rlib.rjitlog import rjitlog as jl
 from rpython.jit.metainterp.resoperation import (
     ResOperation, rop, get_deep_immutable_oplist, OpHelpers, InputArgInt,
     InputArgRef, InputArgFloat)
-from rpython.jit.metainterp.history import (TreeLoop, JitCellToken,
+from rpython.jit.metainterp.history import (TreeLoop, JitCellToken, CONST_NULL,
     TargetToken, AbstractFailDescr, ConstInt)
 from rpython.jit.metainterp import history, jitexc
 from rpython.jit.metainterp.optimize import InvalidLoop
@@ -430,6 +430,19 @@ def patch_new_loop_to_load_virtualizable_fields(loop, jitdriver_sd, vable):
     vable_box = inputargs[jitdriver_sd.index_of_virtualizable]
     i = jitdriver_sd.num_red_args
     loop.inputargs = inputargs[:i]
+    # The virtualizable may still have a non-null token, e.g. if it was left
+    # unforced by a previous run of the portal.  If we come from the
+    # interpreter then execute_assembler() cleared it, but if we come from a
+    # CALL_ASSEMBLER then we must do it before reading the fields.
+    tokenop = ResOperation(rop.GETFIELD_GC_R, [vable_box],
+                           descr=vinfo.vable_token_descr)
+    emit_op(extra_ops, tokenop)
+    condop = ResOperation(rop.PTR_NE, [tokenop, CONST_NULL])
+    emit_op(extra_ops, condop)
+    funcbox = ConstInt(rffi.cast(lltype.Signed, vinfo.clear_vable_ptr))
+    emit_op(extra_ops, ResOperation(rop.COND_CALL,
+                                    [condop, funcbox, vable_box],
+                                    descr=vinfo.clear_vable_descr))
     for descr in vinfo.static_field_descrs:
         assert i < len(inputargs)
         box = inputargs[i]
