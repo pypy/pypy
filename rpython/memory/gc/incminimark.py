@@ -1729,7 +1729,10 @@ class IncrementalMiniMarkGC(MovingGCBase):
             addr_dstbyte.char[0] = chr(ord(addr_dstbyte.char[0]) | byte)
             i += 1
         #
-        if anybyte:
+        # During marking, 'dest' must be traced again even if no card is marked:
+        # it might be black already, and the copied references might point to
+        # white objects.  Being in 'old_objects_with_cards_set' does that.
+        if anybyte or self.gc_state == STATE_MARKING:
             dest_hdr = self.header(dest_addr)
             if dest_hdr.tid & GCFLAG_CARDS_SET == 0:
                 self.old_objects_with_cards_set.append(dest_addr)

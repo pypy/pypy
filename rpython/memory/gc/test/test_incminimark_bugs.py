@@ -49,3 +49,53 @@ class TestIncminimarkBugs(BaseDirectGCTest):
         self.write(holder, 's', lltype.nullptr(STR))
         self.gc.debug_gc_step_until(incminimark.STATE_SCANNING)
         assert self.stackroots[1].chars[0] == 'x'     # used to be freed
+
+    # ---- arraycopy() during marking, source has CARDS_SET, but no card
+    # ---- is marked in the part that is copied
+
+    def _black_target_white_source(self, narrays):
+        # returns narrays old arrays; the last one is black, the others are
+        # white. The first one contains the only reference to a white node.
+        self.gc.DEBUG = 0
+        for i in range(narrays):
+            self.stackroots.append(self.malloc(VAR, 40))
+        node = self.malloc(S)
+        node.x = 5
+        self.writearray(self.stackroots[0], 0, node)
+        del node
+        self.gc.debug_gc_step_until(incminimark.STATE_MARKING)
+        self.gc.TEST_VISIT_SINGLE_STEP = True
+        self.gc.collect_step()     # traces only the last array
+        assert self.gc.gc_state == incminimark.STATE_MARKING
+        arrays = self.stackroots[:]
+        for a in arrays:
+            assert self.flags(a) & incminimark.GCFLAG_HAS_CARDS
+            black = bool(self.flags(a) & incminimark.GCFLAG_VISITED)
+            assert black == (a == arrays[-1])
+        return arrays
+
+    def _finish_and_check(self, target):
+        self.gc.TEST_VISIT_SINGLE_STEP = False
+        self.gc.debug_gc_step_until(incminimark.STATE_SCANNING)
+        assert target[0].x == 5     # used to be freed
+
+    def test_arraycopy_marking_card_outside_copied_range(self):
+        source, target = self._black_target_white_source(2)
+        # one byte of cards covers 8 * card_page_indices == 32 items
+        self.writearray(source, 36, lltype.nullptr(S))
+        self.arraycopy(source, target, 0, 0, 2)
+        self.writearray(source, 0, lltype.nullptr(S))
+        self._finish_and_check(target)
+    test_arraycopy_marking_card_outside_copied_range.GC_PARAMS = {
+        "card_page_indices": 4}
+
+    def test_arraycopy_marking_chained(self):
+        # the first copy sets GCFLAG_CARDS_SET on 'middle' without marking any
+        # card. The second one then finds no card to copy.
+        source, middle, target = self._black_target_white_source(3)
+        self.arraycopy(source, middle, 0, 0, 2)
+        self.arraycopy(middle, target, 0, 0, 2)
+        self.writearray(source, 0, lltype.nullptr(S))
+        self.writearray(middle, 0, lltype.nullptr(S))
+        self._finish_and_check(target)
+    test_arraycopy_marking_chained.GC_PARAMS = {"card_page_indices": 4}
