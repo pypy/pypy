@@ -1275,7 +1275,7 @@ class TestLL2Ctypes(object):
         from rpython.rtyper import rclass
         from rpython.rtyper.annlowlevel import cast_instance_to_base_ptr
         from rpython.rtyper.annlowlevel import cast_base_ptr_to_instance
-        class S:
+        class S(object):
             pass
         def f(n):
             s = S()
@@ -1313,7 +1313,7 @@ class TestLL2Ctypes(object):
         from rpython.rtyper import rclass
         from rpython.rtyper.annlowlevel import cast_instance_to_base_ptr
         from rpython.rtyper.annlowlevel import cast_base_ptr_to_instance
-        class S:
+        class S(object):
             pass
         def f(n):
             s = S()
@@ -1353,7 +1353,7 @@ class TestLL2Ctypes(object):
         from rpython.rtyper import rclass
         from rpython.rtyper.annlowlevel import cast_instance_to_base_ptr
         from rpython.rtyper.annlowlevel import cast_base_ptr_to_instance
-        class S:
+        class S(object):
             x = 5      # entry in the vtable
         class T(S):
             x = 6

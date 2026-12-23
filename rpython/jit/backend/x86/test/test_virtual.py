@@ -1,7 +1,7 @@
 from rpython.jit.metainterp.test.test_virtual import VirtualTests, VirtualMiscTests
 from rpython.jit.backend.x86.test.test_basic import Jit386Mixin
 
-class MyClass:
+class MyClass(object):
     pass
 
 class TestsVirtual(Jit386Mixin, VirtualTests):

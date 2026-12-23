@@ -59,7 +59,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         fn()
 
     def test__del__(self):
-        class State:
+        class State(object):
             pass
         s = State()
         class A(object):
@@ -94,7 +94,7 @@ class TestUsingBoehm(AbstractGCTestClass):
 
     def test_id_is_weak(self):
         # test that compute_unique_id(obj) does not keep obj alive
-        class State:
+        class State(object):
             pass
         s = State()
         class A(object):
@@ -146,7 +146,7 @@ class TestUsingBoehm(AbstractGCTestClass):
             def __del__(self):
                 s.dels += 1
                 raise Exception
-        class State:
+        class State(object):
             pass
         s = State()
         s.dels = 0
@@ -221,7 +221,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         assert res == 2
 
     def test_weakref(self):
-        class A:
+        class A(object):
             pass
 
         def fn(n):
@@ -254,7 +254,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         assert 3500 <= res <= 6000
 
     def test_prebuilt_weakref(self):
-        class A:
+        class A(object):
             pass
         a = A()
         a.hello = 42
@@ -280,7 +280,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         assert res == -5
 
     def test_weakref_to_prebuilt(self):
-        class A:
+        class A(object):
             pass
         a = A()
         a.hello = 42
@@ -293,7 +293,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         c_fn(100)
 
     def test_nested_finalizers(self):
-        class State:
+        class State(object):
             pass
         state = State()
         def g():
@@ -310,7 +310,7 @@ class TestUsingBoehm(AbstractGCTestClass):
             def fun(next=fun):
                 return next() + 1     # prevents tail-call optimization
 
-        class A:
+        class A(object):
             def __init__(self, level):
                 self.level = level
             def __del__(self):
@@ -326,7 +326,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         assert res == 0
 
     def test_can_move(self):
-        class A:
+        class A(object):
             pass
         def fn():
             return rgc.can_move(A())
@@ -369,7 +369,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         assert run() == True
 
     def test_hash_preservation(self):
-        class C:
+        class C(object):
             pass
         class D(C):
             pass
@@ -401,7 +401,7 @@ class TestUsingBoehm(AbstractGCTestClass):
         class A(object):
             def __init__(self, i):
                 self.i = i
-        class Glob:
+        class Glob(object):
             triggered = 0
         glob = Glob()
         class FQ(rgc.FinalizerQueue):

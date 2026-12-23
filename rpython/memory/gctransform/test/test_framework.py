@@ -154,7 +154,7 @@ def test_custom_trace_function_no_collect():
     from rpython.translator.c.genc import CStandaloneBuilder
 
     S = lltype.GcStruct("MyStructure")
-    class Glob:
+    class Glob(object):
         pass
     glob = Glob()
     def trace_func(gc, obj, callback, arg1, arg2):

@@ -71,7 +71,7 @@ def test_find_loop_blocks_simple():
     assert len(loop_blocks) == 0
 
 def test_find_loop_blocks2():
-    class A:
+    class A(object):
         pass
     def f(n):
         a1 = A()

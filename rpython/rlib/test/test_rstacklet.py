@@ -19,7 +19,7 @@ from rpython.translator.c.test.test_standalone import StandaloneTests
 
 
 
-class Runner:
+class Runner(object):
     STATUSMAX = 5000
 
     def init(self, seed):
@@ -111,14 +111,14 @@ class Runner:
         assert expected == 7
 
 
-class FooObj:
+class FooObj(object):
     def __init__(self, n, d, next=None):
         self.n = n
         self.d = d
         self.next = next
 
 
-class Task:
+class Task(object):
     def __init__(self, n):
         self.n = n
         self.h = runner.sthread.get_null_handle()

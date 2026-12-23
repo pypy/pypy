@@ -489,7 +489,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -651,7 +651,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -685,7 +685,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -726,7 +726,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -760,7 +760,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -801,10 +801,10 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class Y:
+        class Y(object):
             pass
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -847,10 +847,10 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class Y:
+        class Y(object):
             pass
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -901,7 +901,7 @@ class ImplicitVirtualizableTests(object):
         class FooBarError(Exception):
             pass
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -943,7 +943,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -981,7 +981,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1034,7 +1034,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1072,7 +1072,7 @@ class ImplicitVirtualizableTests(object):
         class Frame(object):
             _virtualizable_ = ['x', 'y']
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1140,7 +1140,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1193,7 +1193,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1226,7 +1226,7 @@ class ImplicitVirtualizableTests(object):
                 self.y = y
                 self.z = z
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1260,7 +1260,7 @@ class ImplicitVirtualizableTests(object):
                                   fresh_virtualizable=True)
                 self.x = [x, y]
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1292,7 +1292,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1332,7 +1332,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1374,7 +1374,7 @@ class ImplicitVirtualizableTests(object):
                 self.x = x
                 self.y = y
 
-        class SomewhereElse:
+        class SomewhereElse(object):
             pass
         somewhere_else = SomewhereElse()
 
@@ -1681,12 +1681,12 @@ class ImplicitVirtualizableTests(object):
             assert len(l) == 0
 
     def test_two_virtualizable_types(self):
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
             def __init__(self, x):
                 self.x = x
 
-        class B:
+        class B(object):
             _virtualizable_ = ['lst[*]']
             def __init__(self, lst):
                 self.lst = lst
@@ -1714,7 +1714,7 @@ class ImplicitVirtualizableTests(object):
         assert res == -101
 
     def test_same_virtualizable_for_two_invocations(self):
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
             def __init__(self, x):
                 self.x = x
@@ -1751,7 +1751,7 @@ class ImplicitVirtualizableTests(object):
         assert res == 0
 
     def test_constant_virtualizable(self):
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
             def __init__(self, x):
                 self.x = x
@@ -1774,7 +1774,7 @@ class ImplicitVirtualizableTests(object):
         # call to reset_keep_likely_virtuals() for CALL_MAY_FORCE, and doing
         # so, we forget to clean up the "nonstandard_virtualizable" fields.
 
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
             @dont_look_inside
             def __init__(self, x):
@@ -1806,7 +1806,7 @@ class ImplicitVirtualizableTests(object):
         assert res == 42
 
     def test_blackhole_should_also_force_virtualizables(self):
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
             def __init__(self, x):
                 self.x = x

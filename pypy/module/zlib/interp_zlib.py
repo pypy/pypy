@@ -56,7 +56,7 @@ def adler32(space, string, start=rzlib.ADLER32_DEFAULT_START):
     return space.newint(checksum)
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("zlib.error")
 

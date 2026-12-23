@@ -695,7 +695,7 @@ class AbstractTestRstr(BaseRtypingTest):
         assert self.ll_to_string(res) == const('before D after')
 
     def test_strformat_instance(self):
-        class C:
+        class C(object):
             pass
         class D(C):
             pass
@@ -717,7 +717,7 @@ class AbstractTestRstr(BaseRtypingTest):
         assert res.endswith('>')
 
     def test_percentformat_instance(self):
-        class C:
+        class C(object):
             pass
         class D(C):
             pass

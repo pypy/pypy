@@ -180,7 +180,7 @@ class CallTest(object):
                           int_sub=4)
 
     def test_cond_call_constant_in_optimizer_4(self):
-        class X:
+        class X(object):
             def __init__(self, value):
                 self.value = value
                 self.triple = 0
@@ -212,7 +212,7 @@ class CallTest(object):
     def test_cond_call_constant_in_optimizer_5(self):
         def _compute_triple(value):
             return value * 3
-        class X:
+        class X(object):
             def __init__(self, value):
                 self.value = value
                 self.triple = 0

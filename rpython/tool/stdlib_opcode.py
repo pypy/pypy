@@ -24,7 +24,7 @@ class _BaseOpcodeDesc(object):
     
     __repr__ = __str__
 
-class _baseopcodedesc:
+class _baseopcodedesc(object):
     """A namespace mapping OPCODE_NAME to _BaseOpcodeDescs."""
     pass
 

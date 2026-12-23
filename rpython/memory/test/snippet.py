@@ -47,7 +47,7 @@ class SemiSpaceGCTestDefines:
                     strict.append((c, d))
             examples.append((input, components, strict))
 
-        class State:
+        class State(object):
             pass
         state = State()
         def age_of(c):
@@ -60,7 +60,7 @@ class SemiSpaceGCTestDefines:
             # being unexpectedly destroyed at the same 'state.time'.
             state.age[ord(c) - ord('a')] = newvalue
 
-        class A:
+        class A(object):
             def __init__(self, key):
                 self.key = key
                 self.refs = []
@@ -159,9 +159,9 @@ class SemiSpaceGCTestDefines:
         else:
             MAX = 150
 
-        class B:
+        class B(object):
             count = 0
-        class A:
+        class A(object):
             pass
 
         class FQ(rgc.FinalizerQueue):

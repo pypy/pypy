@@ -520,7 +520,7 @@ W_NullImporter.typedef = TypeDef(
     find_module=interp2app(W_NullImporter.find_module_w),
     )
 
-class FindInfo:
+class FindInfo(object):
     def __init__(self, modtype, filename, stream,
                  suffix="", filemode="", w_loader=None):
         self.modtype = modtype
@@ -786,7 +786,7 @@ def reload(space, w_module):
 
 # This logic is tested in pypy.module.thread.test.test_import_lock.
 
-class ImportRLock:
+class ImportRLock(object):
 
     def __init__(self, space):
         self.space = space

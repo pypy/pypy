@@ -42,7 +42,7 @@ def load_embedded_cffi_module(space, version, init_struct):
     pycode.exec_code(space, w_globals, w_globals)
 
 
-class Global:
+class Global(object):
     pass
 glob = Global()
 

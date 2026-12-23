@@ -72,7 +72,7 @@ def test_constfold():
     layoutbuilder = TypeLayoutBuilder(FakeGC)
     tid1 = layoutbuilder.get_type_id(GC_A)
     tid2 = layoutbuilder.get_type_id(GC_S3)
-    class MockGC:
+    class MockGC(object):
         def set_query_functions(self, is_varsize,
                                 has_gcptr_in_varsize,
                                 is_gcarrayofgcptr,

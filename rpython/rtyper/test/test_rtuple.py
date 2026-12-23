@@ -137,7 +137,7 @@ class TestRtuple(BaseRtypingTest):
         assert res.item0 == res.item1 == res.item2
 
     def test_inst_tuple_getitem(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -153,7 +153,7 @@ class TestRtuple(BaseRtypingTest):
         assert self.class_name(res) == "B"
 
     def test_inst_tuple_add_getitem(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -241,7 +241,7 @@ class TestRtuple(BaseRtypingTest):
         py.test.raises(TyperError, self.interpret, f, [93813])
 
     def test_inst_tuple_iter(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass

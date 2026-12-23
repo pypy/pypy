@@ -136,7 +136,7 @@ if _WIN32:
                                compilation_info=eci,
                                save_err=rffi.RFFI_SAVE_LASTERROR)
 
-class EnvKeepalive:
+class EnvKeepalive(object):
     pass
 envkeepalive = EnvKeepalive()
 envkeepalive.byname = {}

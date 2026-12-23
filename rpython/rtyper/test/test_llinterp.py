@@ -349,7 +349,7 @@ def test_funny_links():
 #
 #  Test objects and instances
 
-class ExampleClass:
+class ExampleClass(object):
     def __init__(self, x):
         self.x = x + 1
 
@@ -542,7 +542,7 @@ def test_malloc_checker():
 
 def test_context_manager():
     state = []
-    class C:
+    class C(object):
         def __enter__(self):
             state.append('acquire')
             return self

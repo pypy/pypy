@@ -18,7 +18,7 @@ class ListTests(object):
         assert res == 9
 
     def test_list_operations(self):
-        class FooBar:
+        class FooBar(object):
             def __init__(self, z):
                 self.z = z
         def f(n):

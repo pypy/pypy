@@ -283,7 +283,7 @@ class TestInline(BaseRtypingTest):
         assert result == 87
 
     def test_inline_with_raising_non_call_op(self):
-        class A:
+        class A(object):
             pass
         def f():
             return A()
@@ -374,7 +374,7 @@ class TestInline(BaseRtypingTest):
         assert result == 45
 
     def test_inline_constructor(self):
-        class A:
+        class A(object):
             def __init__(self, x, y):
                 self.bounds = (x, y)
             def area(self, height=10):
@@ -517,7 +517,7 @@ class TestInline(BaseRtypingTest):
         assert round(res, 5) == round(32.333333333, 5)
 
     def test_indirect_call_with_exception(self):
-        class Dummy:
+        class Dummy(object):
             pass
         def x1():
             return Dummy()   # can raise MemoryError

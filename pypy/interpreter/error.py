@@ -319,7 +319,7 @@ class OperationError(Exception):
         self._application_traceback = traceback
 
 
-class ClearedOpErr:
+class ClearedOpErr(object):
     def __init__(self, space):
         self.operr = OperationError(space.w_None, space.w_None)
 

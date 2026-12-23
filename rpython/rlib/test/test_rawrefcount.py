@@ -240,7 +240,7 @@ class TestTranslated(StandaloneTests):
         rawrefcount.configure(self.link_prefix)
         dead_refcnt = rawrefcount.REFCNT_AFTER_UNLINK + 1
 
-        class State:
+        class State(object):
             pass
         state = State()
         state.seen = []

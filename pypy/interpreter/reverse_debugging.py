@@ -10,7 +10,7 @@ from pypy.module.marshal import interp_marshal
 from pypy.interpreter.executioncontext import AbstractActionFlag, ActionFlag
 
 
-class DBState:
+class DBState(object):
     standard_code = True
     breakpoint_stack_id = 0
     breakpoint_funcnames = None

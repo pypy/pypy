@@ -46,7 +46,7 @@ class SendTests(object):
 
     def test_send_to_single_target_method(self):
         myjitdriver = JitDriver(greens = [], reds = ['i', 'counter'])
-        class Foo:
+        class Foo(object):
             def meth(self, y):
                 return self.x + y
         def externfn(i):
@@ -96,7 +96,7 @@ class SendTests(object):
 
     def test_oosend_base(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'y', 'w'])
-        class Base:
+        class Base(object):
             pass
         class W1(Base):
             def __init__(self, x):
@@ -131,7 +131,7 @@ class SendTests(object):
 
     def test_three_receivers(self):
         myjitdriver = JitDriver(greens = [], reds = ['y'])
-        class Base:
+        class Base(object):
             pass
         class W1(Base):
             def foo(self):
@@ -164,7 +164,7 @@ class SendTests(object):
 
     def test_oosend_guard_failure(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'y', 'w'])
-        class Base:
+        class Base(object):
             pass
         class W1(Base):
             def __init__(self, x):
@@ -207,7 +207,7 @@ class SendTests(object):
     def test_oosend_guard_failure_2(self):
         # same as above, but using prebuilt objects 'w1' and 'w2'
         myjitdriver = JitDriver(greens = [], reds = ['x', 'y', 'w'])
-        class Base:
+        class Base(object):
             pass
         class W1(Base):
             def __init__(self, x):
@@ -248,7 +248,7 @@ class SendTests(object):
 
     def test_oosend_different_initial_class(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'y', 'w'])
-        class Base:
+        class Base(object):
             pass
         class W1(Base):
             def __init__(self, x):
@@ -319,7 +319,7 @@ class SendTests(object):
         def getvalue1001():
             return -1001
 
-        class State:
+        class State(object):
             count = 0
             def externfn(self, n):
                 assert n == 198 - self.count
@@ -355,7 +355,7 @@ class SendTests(object):
         def getvalue1001():
             return -1001
 
-        class State:
+        class State(object):
             count = 0
             def externfn(self, n):
                 assert n == 198 - self.count
@@ -386,7 +386,7 @@ class SendTests(object):
 
     def test_two_behaviors(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x'])
-        class Int:
+        class Int(object):
             def __init__(self, value):
                 self.value = value
         cases = [True]*100 + [False, True]*10 + [False]*20
@@ -404,7 +404,7 @@ class SendTests(object):
 
     def test_behavior_change_after_a_while(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x'])
-        class Base:
+        class Base(object):
             def __init__(self, value):
                 self.value = value
         class Int1(Base):
@@ -435,7 +435,7 @@ class SendTests(object):
         self.check_aborted_count(0)
 
     def test_three_cases(self):
-        class Node:
+        class Node(object):
             def __init__(self, x):
                 self.x = x
         myjitdriver = JitDriver(greens = [], reds = ['node'])
@@ -455,7 +455,7 @@ class SendTests(object):
         self.check_trace_count(3)
 
     def test_three_classes(self):
-        class Base:
+        class Base(object):
             pass
         class A(Base):
             def f(self):
@@ -486,7 +486,7 @@ class SendTests(object):
 
     def test_bug1(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'node'])
-        class Base:
+        class Base(object):
             pass
         class A(Base):
             def decr(self, n):
@@ -533,7 +533,7 @@ class SendTests(object):
 
     def test_residual_oosend(self):
         myjitdriver = JitDriver(greens=[], reds = ['i', 'obj'])
-        class A:
+        class A(object):
             def foo(self):
                 return 41
         class B(A):
@@ -562,7 +562,7 @@ class SendTests(object):
 
     def test_residual_oosend_with_void(self):
         myjitdriver = JitDriver(greens=[], reds = ['i', 'obj'])
-        class A:
+        class A(object):
             def foo(self, other):
                 return 41
             def _freeze_(self):
@@ -589,7 +589,7 @@ class SendTests(object):
 
     def test_constfold_pure_oosend(self):
         myjitdriver = JitDriver(greens=[], reds = ['i', 'obj'])
-        class A:
+        class A(object):
             @elidable
             def foo(self):
                 return 42
@@ -610,7 +610,7 @@ class SendTests(object):
 
     def test_generalize_loop(self):
         myjitdriver = JitDriver(greens=[], reds = ['i', 'obj'])
-        class A:
+        class A(object):
             def __init__(self, n):
                 self.n = n
         def extern(obj):

@@ -15,7 +15,7 @@ def make_boehm_finalizer(TYPE):
                             cls=BoehmGCTransformer)
 
 def test_boehm_simple():
-    class C:
+    class C(object):
         pass
     def f():
         c = C()

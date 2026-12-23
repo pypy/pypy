@@ -180,7 +180,7 @@ class W_ClassObject(W_Root):
         # NOT_RPYTHON
         return '<W_ClassObject(%s)>' % self.name
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         from pypy.interpreter.typedef import _getusercls
 

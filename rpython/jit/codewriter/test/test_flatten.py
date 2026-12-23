@@ -428,7 +428,7 @@ class TestFlatten:
         def get_exception(n):
             if n > 5:
                 raise ValueError
-        class Foo:
+        class Foo(object):
             pass
         Foo.__module__ = "test"
         foo = Foo()
@@ -766,7 +766,7 @@ class TestFlatten:
         """, transform=True, liveness=True)
 
     def test_vref_simple(self):
-        class X:
+        class X(object):
             pass
         def f():
             return jit.virtual_ref(X())
@@ -777,7 +777,7 @@ class TestFlatten:
         """, transform=True, cc=FakeCallControlWithVRefInfo())
 
     def test_vref_forced(self):
-        class X:
+        class X(object):
             pass
         def f():
             vref = jit.virtual_ref(X())
@@ -1132,7 +1132,7 @@ class TestFlatten:
         """ % {"result_var": result_var, "tmp_var": tmp_var}, transform=True)
 
     def test_vable_attribute_list_is_not_None(self):
-        class F:
+        class F(object):
             _virtualizable_ = ['vlist[*]']
             vlist = None
             def __init__(self, x):
@@ -1149,7 +1149,7 @@ class TestFlatten:
         assert "<Descr>" in str(e.value)
 
     def test_vable_attribute_list_copied_around(self):
-        class F:
+        class F(object):
             _virtualizable_ = ['vlist[*]']
             vlist = None
             def __init__(self, x):
@@ -1171,7 +1171,7 @@ class TestFlatten:
                 if 'jitted' in repr(op):
                     return 'builtin'
                 return 'residual'
-        class X:
+        class X(object):
             pass
         def g(x, y):
             debug.debug_print("foo")

@@ -8,7 +8,7 @@ import sys, types, inspect, weakref
 from contextlib import contextmanager
 from collections import OrderedDict
 
-from rpython.flowspace.model import Constant
+from rpython.flowspace.model import Constant, warn_if_old_style
 from rpython.flowspace.bytecode import cpython_code_signature
 from rpython.annotator.model import (
     SomeOrderedDict, SomeString, SomeChar, SomeFloat, unionof, SomeInstance,
@@ -366,6 +366,7 @@ class Bookkeeper(object):
             if isinstance(pyobj, types.FunctionType):
                 result = self.newfuncdesc(pyobj)
             elif isinstance(pyobj, (type, ClassType)):
+                warn_if_old_style(pyobj)
                 if pyobj is object:
                     raise AnnotatorError("ClassDesc for object not supported")
                 if pyobj.__module__ == '__builtin__': # avoid making classdefs for builtin types

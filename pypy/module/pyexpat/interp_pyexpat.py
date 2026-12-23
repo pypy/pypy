@@ -185,7 +185,7 @@ if XML_COMBINED_VERSION >= 19504:
     HANDLERS['SkippedEntityHandler'] = [INTERNED_CCHARP, rffi.INT_real]
 NB_HANDLERS = len(HANDLERS)
 
-class Storage:
+class Storage(object):
     "Store objects under a non moving ID"
     def __init__(self):
         self.clear()
@@ -433,7 +433,7 @@ def get_expat_version_info(space):
         space.newint(XML_MINOR_VERSION),
         space.newint(XML_MICRO_VERSION)])
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("pyexpat.ExpatError")
 

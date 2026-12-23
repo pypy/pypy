@@ -173,7 +173,7 @@ class TestNormalize(object):
         #translator.view()
 
     def test_normalize_abstract_method(self):
-        class Base:
+        class Base(object):
             def fn(self):
                 raise NotImplementedError
         class Sub1(Base):
@@ -204,7 +204,7 @@ class TestNormalize(object):
         assert res == -2
 
     def test_methods_with_defaults(self):
-        class Base:
+        class Base(object):
             def fn(self):
                 raise NotImplementedError
         class Sub1(Base):
@@ -238,7 +238,7 @@ the callers of these functions are:
         assert re.match(msg, excinfo.value.args[0])
 
 
-class PBase:
+class PBase(object):
     def fn(self):
         raise NotImplementedError
 class PSub1(PBase):

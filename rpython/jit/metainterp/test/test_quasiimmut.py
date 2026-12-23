@@ -55,7 +55,7 @@ class QuasiImmutTests(object):
 
     def test_simple_1(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -81,7 +81,7 @@ class QuasiImmutTests(object):
 
     def test_simple_optimize_during_tracing(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -102,7 +102,7 @@ class QuasiImmutTests(object):
 
     def test_nonopt_1(self):
         myjitdriver = JitDriver(greens=[], reds=['x', 'total', 'lst'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -130,11 +130,11 @@ class QuasiImmutTests(object):
 
     def test_opt_via_virtual_1(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
-        class A:
+        class A(object):
             pass
         def f(a, x):
             foo = Foo(a)
@@ -156,7 +156,7 @@ class QuasiImmutTests(object):
 
     def test_change_during_tracing_1(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -182,7 +182,7 @@ class QuasiImmutTests(object):
 
     def test_change_during_tracing_2(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -208,7 +208,7 @@ class QuasiImmutTests(object):
 
     def test_change_invalidate_reentering(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -320,7 +320,7 @@ class QuasiImmutTests(object):
 
     def test_change_during_running(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
             def __init__(self, a):
                 self.a = a
@@ -348,7 +348,7 @@ class QuasiImmutTests(object):
 
     def test_list_simple_1(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             def __init__(self, lst):
                 self.lst = lst
@@ -380,7 +380,7 @@ class QuasiImmutTests(object):
 
     def test_list_optimized_while_tracing(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             def __init__(self, lst):
                 self.lst = lst
@@ -404,11 +404,11 @@ class QuasiImmutTests(object):
 
     def test_list_length_1(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             def __init__(self, lst):
                 self.lst = lst
-        class A:
+        class A(object):
             pass
         def f(a, x):
             lst1 = [0, 0]
@@ -442,7 +442,7 @@ class QuasiImmutTests(object):
     def test_list_pass_around(self):
         py.test.skip("think about a way to fix it")
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             def __init__(self, lst):
                 self.lst = lst
@@ -476,7 +476,7 @@ class QuasiImmutTests(object):
 
     def test_list_change_during_running(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['lst?[*]']
             def __init__(self, lst):
                 self.lst = lst
@@ -509,7 +509,7 @@ class QuasiImmutTests(object):
 
     def test_invalidated_loop_is_not_used_any_more_as_target(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['step?']
         @dont_look_inside
         def residual(x, foo):
@@ -577,7 +577,7 @@ class QuasiImmutTests(object):
 
     def test_dont_emit_too_many_guard_not_invalidated(self):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'])
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?', 'b?', 'c?']
             def __init__(self, a):
                 self.a = a

@@ -153,7 +153,7 @@ W_Continulet.typedef = TypeDef(
 # that the 'f_back' chain is consistent.  We hide this dummy frame
 # object by giving it a dummy code object with hidden_applevel=True.
 
-class State:
+class State(object):
     def __init__(self, space):
         self.space = space
         w_module = space.getbuiltinmodule('_continuation')
@@ -208,7 +208,7 @@ ExecutionContext.stacklet_thread = None
 # ____________________________________________________________
 
 
-class GlobalState:
+class GlobalState(object):
     def clear(self):
         self.origin = None
         self.destination = None

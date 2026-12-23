@@ -13,13 +13,13 @@ class TestLLInterpedRefcounting(LLInterpedTranformerTests):
     def test_llinterp_refcounted_graph_with_del(self):
         from rpython.annotator.model import SomeInteger
 
-        class D:
+        class D(object):
             pass
 
         delcounter = D()
         delcounter.dels = 0
 
-        class C:
+        class C(object):
             def __del__(self):
                 delcounter.dels += 1
         c = C()

@@ -55,7 +55,7 @@ if MESSAGEBOX:
     cffi_errorbox = rffi.llexternal("_cffi_errorbox", [rffi.CCHARP],
                                     lltype.Void, compilation_info=eci)
 
-    class Message:
+    class Message(object):
         def __init__(self, space):
             self.space = space
             self.text_p = lltype.nullptr(rffi.CCHARP.TO)

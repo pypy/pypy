@@ -739,7 +739,7 @@ class TestFinalizerQueue:
         from rpython.rlib import objectmodel
         from rpython.translator.interactive import Translation
         #
-        class Seen:
+        class Seen(object):
             count = 0
         class MySimpleFQ(rgc.FinalizerQueue):
             if not llcase:

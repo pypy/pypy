@@ -6,7 +6,7 @@ from pypy.interpreter.baseobjspace import W_Root
 from rpython.rlib.rjitlog import rjitlog
 from rpython.rlib import jit
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_JitlogError = space.new_exception_class("_jitlog.JitlogError")
 

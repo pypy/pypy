@@ -52,7 +52,7 @@ class TestExecuteCode(RVMProfTest):
 
 class TestResultClass(RVMProfTest):
 
-    class A: pass
+    class A(object): pass
 
     @rvmprof.vmprof_execute_code("xcode2", lambda self, num, code: code,
                                  result_class=A)

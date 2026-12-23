@@ -25,7 +25,7 @@ class TestRefcount(object):
         assert fn(1) == 1
 
     def test_call_function(self):
-        class C:
+        class C(object):
             pass
         def f():
             c = C()

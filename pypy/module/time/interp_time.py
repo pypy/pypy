@@ -69,7 +69,7 @@ if _WIN:
         compilation_info=eci,
         save_err=rffi.RFFI_SAVE_LASTERROR)
 
-    class GlobalState:
+    class GlobalState(object):
         def __init__(self):
             self.init()
 
@@ -89,7 +89,7 @@ if _WIN:
 
     globalState = GlobalState()
 
-    class State:
+    class State(object):
         def __init__(self, space):
             self.main_thread = 0
 

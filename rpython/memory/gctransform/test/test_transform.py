@@ -33,7 +33,7 @@ class LLInterpedTranformerTests:
     def test_simple(self):
         from rpython.annotator.model import SomeInteger
 
-        class C:
+        class C(object):
             pass
         c = C()
         c.x = 1
@@ -171,7 +171,7 @@ def test_simple():
     rtype_and_transform(f, [], _TestGCTransformer)
 
 def test_fairly_simple():
-    class C:
+    class C(object):
         pass
     def f():
         c = C()
@@ -180,7 +180,7 @@ def test_fairly_simple():
     t, transformer = rtype_and_transform(f, [], _TestGCTransformer)
 
 def test_return_gcpointer():
-    class C:
+    class C(object):
         pass
     def f():
         c = C()
@@ -189,7 +189,7 @@ def test_return_gcpointer():
     t, transformer = rtype_and_transform(f, [], _TestGCTransformer)
 
 def test_call_function():
-    class C:
+    class C(object):
         pass
     def f():
         c = C()
@@ -276,10 +276,10 @@ def test_no_livevars_with_exception():
 
 def test_bare_setfield():
     from rpython.rtyper.lltypesystem.lloperation import llop
-    class A:
+    class A(object):
         def __init__(self, obj):
             self.x = obj
-    class B:
+    class B(object):
         def __init__(self, i):
             self.i = i
     def f(i):

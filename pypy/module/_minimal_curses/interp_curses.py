@@ -5,7 +5,7 @@ from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.rlib.rarithmetic import r_uint, intmask, widen
 
 
-class ModuleInfo:
+class ModuleInfo(object):
     def __init__(self, space):
         self.setupterm_called = False
 

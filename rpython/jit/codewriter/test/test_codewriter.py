@@ -129,13 +129,13 @@ def test_integration():
 
 
 def test_instantiate():
-    class A1:
+    class A1(object):
         id = 651
 
     class A2(A1):
         id = 652
 
-    class B1:
+    class B1(object):
         id = 661
 
     class B2(B1):
@@ -182,7 +182,7 @@ def test_instantiate_with_unreasonable_attr():
             return not (name.startswith('instantiate_') and
                         name.endswith('A2'))
 
-    class A1:
+    class A1(object):
         pass
 
     class A2(A1):

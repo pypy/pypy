@@ -7,7 +7,7 @@ from rpython.rtyper.test.tool import BaseRtypingTest
 from rpython.rtyper.llannotation import SomePtr, lltype_to_annotation
 
 
-class MyBase:
+class MyBase(object):
     def m(self, x):
         return self.z + x
 
@@ -19,7 +19,7 @@ class MyStrangerSubclass(MyBase):
     def m(self, x, y):
         return x*y
 
-class MyBaseWithInit:
+class MyBaseWithInit(object):
     def __init__(self, a):
         self.a1 = a
 
@@ -167,7 +167,7 @@ class TestRPBC(BaseRtypingTest):
     def test_class_method_inherited(self):
         # The strange names for this test are taken from richards,
         # where the problem originally arose.
-        class Task:
+        class Task(object):
             def waitTask(self, a):
                 return a+1
 
@@ -402,7 +402,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 7
 
     def test_call_memo_with_single_value(self):
-        class A: pass
+        class A(object): pass
         def memofn(cls):
             return len(cls.__name__)
         memofn._annspecialcase_ = "specialize:memo"
@@ -414,7 +414,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 1
 
     def test_call_memo_with_class(self):
-        class A: pass
+        class A(object): pass
         class FooBar(A): pass
         def memofn(cls):
             return len(cls.__name__)
@@ -448,7 +448,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 10
 
     def test_rpbc_bound_method_static_call(self):
-        class R:
+        class R(object):
             def meth(self):
                 return 0
         r = R()
@@ -459,7 +459,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 0
 
     def test_rpbc_bound_method_static_call_w_kwds(self):
-        class R:
+        class R(object):
             def meth(self, x):
                 return x
         r = R()
@@ -471,7 +471,7 @@ class TestRPBC(BaseRtypingTest):
 
 
     def test_constant_return_disagreement(self):
-        class R:
+        class R(object):
             def meth(self):
                 return 0
         r = R()
@@ -493,7 +493,7 @@ class TestRPBC(BaseRtypingTest):
         assert res is False
 
     def test_classpbc_getattr(self):
-        class A:
+        class A(object):
             myvalue = 123
         class B(A):
             myvalue = 456
@@ -542,7 +542,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 3
 
     def test_classdef_getattr(self):
-        class A:
+        class A(object):
             myvalue = 123
         class B(A):
             myvalue = 456
@@ -559,7 +559,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 456
 
     def test_call_classes(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
         def f(i):
             if i == 1:
@@ -573,7 +573,7 @@ class TestRPBC(BaseRtypingTest):
         assert self.class_name(res) == 'B'
 
     def test_call_classes_or_None(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
         def f(i):
             if i == -1:
@@ -598,7 +598,7 @@ class TestRPBC(BaseRtypingTest):
         #assert self.class_name(res) == 'A'
 
     def test_call_classes_with_init2(self):
-        class A:
+        class A(object):
             def __init__(self, z):
                 self.z = z
         class B(A):
@@ -886,7 +886,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 7
 
     def test_call_special_starargs_method(self):
-        class Star:
+        class Star(object):
             def __init__(self, d):
                 self.d = d
             def meth(self, *args):
@@ -900,7 +900,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 5
 
     def test_call_star_method(self):
-        class N:
+        class N(object):
             def __init__(self, d):
                 self.d = d
             def meth(self, a, b):
@@ -914,7 +914,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 13
 
     def test_call_star_special_starargs_method(self):
-        class N:
+        class N(object):
             def __init__(self, d):
                 self.d = d
             def meth(self, *args):
@@ -928,7 +928,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 5
 
     def test_various_patterns_but_one_signature_method(self):
-        class A:
+        class A(object):
             def meth(self, a, b=0):
                 raise NotImplementedError
         class B(A):
@@ -988,7 +988,7 @@ class TestRPBC(BaseRtypingTest):
         res = self.interpret(call, [0])
 
     def test_multiple_pbc_with_void_attr(self):
-        class A:
+        class A(object):
             def _freeze_(self):
                 return True
         a1 = A()
@@ -1062,7 +1062,7 @@ class TestRPBC(BaseRtypingTest):
             assert item1 == f(i)[1]
 
     def test_pbc_getattr_conversion_with_classes(self):
-        class base: pass
+        class base(object): pass
         class fr1(base): pass
         class fr2(base): pass
         class fr3(base): pass
@@ -1157,7 +1157,7 @@ class TestRPBC(BaseRtypingTest):
         assert self.ll_to_string(res) == 'tag2:hellotag2:< 42 >'
 
     def test_specialized_method(self):
-        class A:
+        class A(object):
             def __init__(self, tag):
                 self.tag = tag
             def wrap(self, x):
@@ -1289,7 +1289,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 42
 
     def test_convert_multiple_to_single(self):
-        class A:
+        class A(object):
             def meth(self, fr):
                 return 65
         class B(A):
@@ -1304,7 +1304,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 65*66
 
     def test_convert_multiple_to_single_method_of_frozen_pbc(self):
-        class A:
+        class A(object):
             def meth(self, frmeth):
                 return frmeth(100)
         class B(A):
@@ -1398,7 +1398,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == True
 
     def test_except_class_call(self):
-        class A:
+        class A(object):
             pass   # no constructor
         def f():
             try:
@@ -1464,7 +1464,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 2 * 42 + 4
 
     def test_convert_multiple_classes_to_single(self):
-        class A:
+        class A(object):
             result = 321
             def meth(self, n):
                 if n:
@@ -1562,7 +1562,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 11
 
     def test_single_pbc_getattr(self):
-        class C:
+        class C(object):
             def __init__(self, v1, v2):
                 self.v1 = v1
                 self.v2 = v2
@@ -1588,7 +1588,7 @@ class TestRPBC(BaseRtypingTest):
         assert item1 == 623
 
     def test_always_raising_methods(self):
-        class Base:
+        class Base(object):
             def m(self):
                 raise KeyError
         class A(Base):
@@ -1641,7 +1641,7 @@ class TestRPBC(BaseRtypingTest):
 
     def test_funcpointer_default_value(self):
         def foo(x): return x+1
-        class Foo:
+        class Foo(object):
             func = None
             def __init__(self, n):
                 if n == 1:
@@ -1730,7 +1730,7 @@ class TestRPBC(BaseRtypingTest):
         assert res == 42
 
     def test_equality_of_frozen_pbcs_inside_data_structures(self):
-        class A:
+        class A(object):
             def _freeze_(self):
                 return True
         a1 = A()

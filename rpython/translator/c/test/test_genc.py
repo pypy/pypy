@@ -320,7 +320,7 @@ def test_rstr():
 
 def test_recursive_struct():
     # B has an A as its super field, and A has a pointer to B.
-    class A:
+    class A(object):
         pass
     class B(A):
         pass
@@ -335,14 +335,14 @@ def test_recursive_struct():
     assert res == 42
 
 def test_recursive_struct_2():
-    class L:
+    class L(object):
         def __init__(self, target):
             self.target = target
     class RL(L):
         pass
     class SL(L):
         pass
-    class B:
+    class B(object):
         def __init__(self, exits):
             self.exits = exits
     def fn(i):
@@ -366,7 +366,7 @@ def test_infinite_float():
     f1 = compile(fn, [])
     res = f1()
     assert res < 0 and res == res / 2
-    class Box:
+    class Box(object):
 
         def __init__(self, d):
             self.d = d
@@ -446,7 +446,7 @@ def test_nan_and_special_values():
         assert checker(res)
 
 def test_prebuilt_instance_with_dict():
-    class A:
+    class A(object):
         pass
     a = A()
     a.d = {}
@@ -550,7 +550,7 @@ def test_recursive_llhelper():
     STRUCT = lltype.Struct("foo", ("bar", FTPTR))
     FT.become(lltype.FuncType([lltype.Ptr(STRUCT)], lltype.Signed))
 
-    class A:
+    class A(object):
         def __init__(self, func, name):
             self.func = func
             self.name = name

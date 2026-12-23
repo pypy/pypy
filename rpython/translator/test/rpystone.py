@@ -36,7 +36,7 @@ from __future__ import print_function
 LOOPS = 50000
 
 # use a global instance instead of globals
-class G:pass
+class G(object):pass
 g = G()
 
 import sys
@@ -47,7 +47,7 @@ __version__ = "1.1"
 
 [Ident1, Ident2, Ident3, Ident4, Ident5] = range(1, 6)
 
-class Record:
+class Record(object):
 
     def __init__(self, PtrComp = None, Discr = 0, EnumComp = 0,
                        IntComp = 0, StringComp = ""):

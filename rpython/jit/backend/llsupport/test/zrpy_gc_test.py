@@ -340,10 +340,10 @@ class CompileFrameworkTests(BaseFrameworkTests):
     def define_compile_framework_4(cls):
         # Fourth version of the test, with __del__.
         from rpython.rlib.debug import debug_print
-        class Counter:
+        class Counter(object):
             cnt = 0
         counter = Counter()
-        class Z:
+        class Z(object):
             def __del__(self):
                 counter.cnt -= 1
         def before(n, x):
@@ -447,7 +447,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
         A = lltype.GcArray(lltype.Struct('entry', ('x', lltype.Ptr(S)),
                                                   ('y', lltype.Ptr(S)),
                                                   ('z', lltype.Ptr(S))))
-        class Glob:
+        class Glob(object):
             a = lltype.nullptr(A)
         glob = Glob()
         #
@@ -681,7 +681,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
 
     def define_compile_framework_vref(self):
         from rpython.rlib.jit import virtual_ref, virtual_ref_finish
-        class A:
+        class A(object):
             pass
         glob = A()
         def f(n, x, x0, x1, x2, x3, x4, x5, x6, x7, l, s):
@@ -698,7 +698,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
     def define_compile_framework_float(self):
         # test for a bug: the fastpath_malloc does not save and restore
         # xmm registers around the actual call to the slow path
-        class A:
+        class A(object):
             x0 = x1 = x2 = x3 = x4 = x5 = x6 = x7 = 0
         @dont_look_inside
         def escape1(a):
@@ -793,7 +793,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
         self.run('compile_framework_call_assembler')
 
     def define_pinned_simple(cls):
-        class H:
+        class H(object):
             inst = None
         helper = H()
 
@@ -820,7 +820,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
         self.run('pinned_simple')
 
     def define_pinned_unpin(cls):
-        class H:
+        class H(object):
             inst = None
             pinned = False
             count_pinned = 0
@@ -864,7 +864,7 @@ class CompileFrameworkTests(BaseFrameworkTests):
         self.run('pinned_unpin')
 
     def define_multiple_pinned(cls):
-        class H:
+        class H(object):
             inst1 = None
             inst2 = None
             inst3 = None

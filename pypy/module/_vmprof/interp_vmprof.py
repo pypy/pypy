@@ -9,7 +9,7 @@ from pypy.interpreter.error import oefmt
 # ____________________________________________________________
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_VMProfError = space.new_exception_class("_vmprof.VMProfError")
 

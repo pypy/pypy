@@ -114,7 +114,7 @@ class TestAnnotateAndSimplifyTestCase(parent):
         assert famCinit.calltables == {(1, (), False): [{mdescCinit.funcdesc: gfCinit}]}
 
     def test_call_classes_with_noarg_init(self):
-        class A:
+        class A(object):
             foo = 21
         class B(A):
             foo = 22

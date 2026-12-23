@@ -408,7 +408,7 @@ if os.name == 'posix':
     legacy_getpagesize = rffi.llexternal('getpagesize', [], rffi.INT,
                                          sandboxsafe=True, _nowrapper=True)
 
-    class PosixPageSize:
+    class PosixPageSize(object):
         def __init__(self):
             self.pagesize = 0
         def _cleanup_(self):
@@ -449,7 +449,7 @@ else:
     # them immediately.
     clear_large_memory_chunk = llmemory.raw_memclear
 
-    class PosixPageSize:
+    class PosixPageSize(object):
         def get(self):
             from rpython.rlib import rmmap
             return rmmap.PAGESIZE

@@ -30,7 +30,7 @@ class JitHookInterfaceTests(object):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'],
                                 get_printable_location=lambda *args: 'blah')
 
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
 
             def __init__(self, a):
@@ -295,7 +295,7 @@ class JitHookInterfaceTests(object):
         myjitdriver = JitDriver(greens=['foo'], reds=['x', 'total'],
                                 get_printable_location=lambda *args: 'blah')
 
-        class Foo:
+        class Foo(object):
             _immutable_fields_ = ['a?']
 
             def __init__(self, a):

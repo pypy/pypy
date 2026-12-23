@@ -3,7 +3,7 @@ from rpython.rtyper.test.tool import BaseRtypingTest
 
 class TestRemptydict(BaseRtypingTest):
     def test_empty_dict(self):
-        class A:
+        class A(object):
             pass
         a = A()
         a.d1 = {}

@@ -58,7 +58,7 @@ class TestTypedTestCase(object):
         assert fn()
 
     def test_class_defaultattr(self):
-        class K:
+        class K(object):
             n = "hello"
         def class_defaultattr():
             k = K()
@@ -120,7 +120,7 @@ class TestTypedTestCase(object):
                           True, False, True, False]
 
     def test_mutate_global(self):
-        class Stuff:
+        class Stuff(object):
             pass
         g1 = Stuff(); g1.value = 1
         g2 = Stuff(); g2.value = 2
@@ -514,7 +514,7 @@ class TestTypedTestCase(object):
         assert fn(5.0, 6.0) == func(5.0, 6.0)
 
     def test_rpbc_bound_method_static_call(self):
-        class R:
+        class R(object):
             def meth(self):
                 return 0
         r = R()
@@ -525,7 +525,7 @@ class TestTypedTestCase(object):
         assert res == 0
 
     def test_constant_return_disagreement(self):
-        class R:
+        class R(object):
             def meth(self):
                 return 0
         r = R()
@@ -571,7 +571,7 @@ class TestTypedTestCase(object):
         assert f(255) == 255
 
     def test_hash_preservation(self):
-        class C:
+        class C(object):
             pass
         class D(C):
             pass
@@ -898,7 +898,7 @@ class TestTypedTestCase(object):
 
     def test_context_manager(self):
         state = []
-        class C:
+        class C(object):
             def __init__(self, name):
                 self.name = name
             def __enter__(self):

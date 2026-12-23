@@ -43,7 +43,7 @@ def _decode64(s):
             r_uint64(ord(s[6])) << 48 |
             r_uint64(ord(s[7])) << 56)
 
-class Seed:
+class Seed(object):
     k0l = k1l = r_uint64(0)
 seed = Seed()
 

@@ -218,7 +218,7 @@ def test_hybrid_gc():
     assert rescode == 0
 
 def test_segfault_1():
-    class A:
+    class A(object):
         def __init__(self, m):
             self.m = m
     def g(m):

@@ -174,8 +174,8 @@ def test_rpython_RWeakValueDictionary_or_None():
 
 
 def test_bogus_makekey():
-    class X: pass
-    class Y: pass
+    class X(object): pass
+    class Y(object): pass
     def g():
         X(); Y()
         RWeakValueDictionary(str, X).get("foobar")
@@ -216,7 +216,7 @@ def test_key_instance():
     interpret(f, [])
 
 def test_translation_prebuilt_1():
-    class K:
+    class K(object):
         pass
     d = RWeakValueDictionary(K, X)
     k1 = K(); k2 = K()

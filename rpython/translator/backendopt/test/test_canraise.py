@@ -158,7 +158,7 @@ class TestCanRaise(object):
         assert ra.can_raise(op_call_m)
 
     def test_method_recursive(self):
-        class A:
+        class A(object):
             def m(self, x):
                 if x > 0:
                     return self.m(x-1)
@@ -181,7 +181,7 @@ class TestCanRaise(object):
         # instantiate is interesting, because it leads to one of the few cases of
         # an indirect call without a list of graphs
         from rpython.rlib.objectmodel import instantiate
-        class A:
+        class A(object):
             pass
         class B(A):
             pass

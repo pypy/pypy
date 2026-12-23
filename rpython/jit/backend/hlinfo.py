@@ -1,5 +1,5 @@
 
-class HighLevelJITInfo:
+class HighLevelJITInfo(object):
     """
     A singleton class for the RPython-level JITed program to push information
     that the backend can use or log.

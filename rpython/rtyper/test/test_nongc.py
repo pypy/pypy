@@ -32,7 +32,7 @@ def test_free_non_gc_object():
     py.test.raises(AssertionError, "free_non_gc_object(TestClass2())")
 
 def test_alloc_flavor():
-    class A:
+    class A(object):
         _alloc_flavor_ = "raw"
     def f():
         return A()
@@ -47,7 +47,7 @@ def test_alloc_flavor():
     assert (Adef, 'gc') not in rtyper.instance_reprs
 
 def test_alloc_flavor_subclassing():
-    class A:
+    class A(object):
         _alloc_flavor_ = "raw"
     class B(A):
         def __init__(self, a):
@@ -68,7 +68,7 @@ def test_alloc_flavor_subclassing():
     assert (Bdef, 'gc') not in rtyper.instance_reprs
 
 def test_unsupported():
-    class A:
+    class A(object):
         _alloc_flavor_ = "raw"
     def f():
         return str(A())
@@ -131,11 +131,11 @@ def test_isinstance():
     assert res == 0
 
 def test_is():
-    class A:
+    class A(object):
         _alloc_flavor_ = "raw"
         pass
     class B(A): pass
-    class C:
+    class C(object):
         _alloc_flavor_ = "raw"
     def f(i):
         a = A()
@@ -173,11 +173,11 @@ def test_is():
     assert res == 0x0200
 
 def test_is_mixing():
-    class A:
+    class A(object):
         _alloc_flavor_ = "raw"
         pass
     class B(A): pass
-    class C:
+    class C(object):
         pass
     def f(i):
         a = A()

@@ -32,7 +32,7 @@ class BasicTests:
         assert res == 42
 
     def test_basic_inst(self):
-        class A:
+        class A(object):
             pass
         def f(n):
             a = A()
@@ -336,7 +336,7 @@ class BasicTests:
 
     def test_loop_invariant_intbox(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'res', 'x'])
-        class I:
+        class I(object):
             __slots__ = 'intval'
             _immutable_ = True
             def __init__(self, intval):
@@ -505,7 +505,7 @@ class BasicTests:
         @elidable
         def externfn(x):
             return x - 3
-        class V:
+        class V(object):
             def __init__(self, value):
                 self.value = value
         def f(n, m):
@@ -522,7 +522,7 @@ class BasicTests:
 
     def test_elidable_function_returning_object(self):
         myjitdriver = JitDriver(greens = ['m'], reds = ['n'])
-        class V:
+        class V(object):
             def __init__(self, x):
                 self.x = x
         v1 = V(1)
@@ -861,7 +861,7 @@ class BasicTests:
         check(2, 40, 60, True)
 
     def test_getfield(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         a1.foo = 5
@@ -878,7 +878,7 @@ class BasicTests:
         self.check_operations_history(getfield_gc_i=1)
 
     def test_getfield_immutable(self):
-        class A:
+        class A(object):
             _immutable_ = True
         a1 = A()
         a1.foo = 5
@@ -895,7 +895,7 @@ class BasicTests:
         self.check_operations_history(getfield_gc_i=0)
 
     def test_setfield_bool(self):
-        class A:
+        class A(object):
             def __init__(self):
                 self.flag = True
         myjitdriver = JitDriver(greens = [], reds = ['n', 'obj'])
@@ -1161,7 +1161,7 @@ class BasicTests:
     def test_bridge_from_interpreter_3(self):
         # one case for backend - computing of framesize on guard failure
         mydriver = JitDriver(reds = ['n', 'x', 'y', 'z', 'k'], greens = [])
-        class Global:
+        class Global(object):
             pass
         glob = Global()
 
@@ -1223,7 +1223,7 @@ class BasicTests:
 
     def test_bridge_leaving_interpreter_5(self):
         mydriver = JitDriver(reds = ['n', 'x'], greens = [])
-        class Global:
+        class Global(object):
             pass
         glob = Global()
 
@@ -1242,7 +1242,7 @@ class BasicTests:
         assert res == f(20)
 
     def test_instantiate_classes(self):
-        class Base: pass
+        class Base(object): pass
         class A(Base): foo = 72
         class B(Base): foo = 8
         def f(n):
@@ -1258,7 +1258,7 @@ class BasicTests:
 
     def test_instantiate_does_not_call(self):
         mydriver = JitDriver(reds = ['n', 'x'], greens = [])
-        class Base: pass
+        class Base(object): pass
         class A(Base): foo = 72
         class B(Base): foo = 8
 
@@ -1356,7 +1356,7 @@ class BasicTests:
         self.check_resops(guard_true=2, guard_false=0)
 
     def test_isinstance(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -1377,7 +1377,7 @@ class BasicTests:
 
     def test_isinstance_2(self):
         driver = JitDriver(greens = [], reds = ['n', 'sum', 'x'])
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -1402,7 +1402,7 @@ class BasicTests:
 
 
     def test_assert_isinstance(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -1581,7 +1581,7 @@ class BasicTests:
         self.check_operations_history(setfield_gc=2, getfield_gc_i=0)
 
     def test_oosend_look_inside_only_one(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             def g(self):
@@ -1961,7 +1961,7 @@ class BasicTests:
 
     def test_jit_debug(self):
         myjitdriver = JitDriver(greens = [], reds = ['x'])
-        class A:
+        class A(object):
             pass
         def f(x):
             while x > 0:
@@ -1987,7 +1987,7 @@ class BasicTests:
 
     def test_multiple_specialied_versions1(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'res'])
-        class Base:
+        class Base(object):
             def __init__(self, val):
                 self.val = val
         class A(Base):
@@ -2023,7 +2023,7 @@ class BasicTests:
     def test_multiple_specialied_versions_array(self):
         myjitdriver = JitDriver(greens = [], reds = ['idx', 'y', 'x', 'res',
                                                      'array'])
-        class Base:
+        class Base(object):
             def __init__(self, val):
                 self.val = val
         class A(Base):
@@ -2064,7 +2064,7 @@ class BasicTests:
 
     def test_multiple_specialied_versions_bridge(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'z', 'res'])
-        class Base:
+        class Base(object):
             def __init__(self, val):
                 self.val = val
             def getval(self):
@@ -2104,7 +2104,7 @@ class BasicTests:
 
     def test_failing_inlined_guard(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'z', 'res'])
-        class Base:
+        class Base(object):
             def __init__(self, val):
                 self.val = val
             def getval(self):
@@ -2135,7 +2135,7 @@ class BasicTests:
 
     def test_inlined_guard_in_short_preamble(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'z', 'res'])
-        class A:
+        class A(object):
             def __init__(self, val):
                 self.val = val
             def getval(self):
@@ -2162,7 +2162,7 @@ class BasicTests:
 
     def test_specialized_bridge(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'res'])
-        class A:
+        class A(object):
             def __init__(self, val):
                 self.val = val
             def binop(self, other):
@@ -2187,7 +2187,7 @@ class BasicTests:
 
     def test_specialied_bridge_const(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'const', 'x', 'res'])
-        class A:
+        class A(object):
             def __init__(self, val):
                 self.val = val
             def binop(self, other):
@@ -2214,7 +2214,7 @@ class BasicTests:
 
     def test_multiple_specialied_zigzag(self):
         myjitdriver = JitDriver(greens = [], reds = ['y', 'x', 'res'])
-        class Base:
+        class Base(object):
             def __init__(self, val):
                 self.val = val
         class A(Base):
@@ -2323,7 +2323,7 @@ class BasicTests:
 
     def test_wrap_around_add(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'n'])
-        class A:
+        class A(object):
             pass
         def f(x):
             n = 0
@@ -2339,7 +2339,7 @@ class BasicTests:
 
     def test_wrap_around_mul(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'n'])
-        class A:
+        class A(object):
             pass
         def f(x):
             n = 0
@@ -2355,7 +2355,7 @@ class BasicTests:
 
     def test_wrap_around_sub(self):
         myjitdriver = JitDriver(greens = [], reds = ['x', 'n'])
-        class A:
+        class A(object):
             pass
         def f(x):
             n = 0
@@ -2371,7 +2371,7 @@ class BasicTests:
 
     def test_caching_setfield(self):
         myjitdriver = JitDriver(greens = [], reds = ['sa', 'i', 'n', 'a', 'node'])
-        class A:
+        class A(object):
             pass
         def f(n, a):
             i = sa = 0
@@ -2434,7 +2434,7 @@ class BasicTests:
 
     def test_getfield_result_with_intbound(self):
         myjitdriver = JitDriver(greens = [], reds = ['sa', 'i', 'n', 'a', 'node'])
-        class A:
+        class A(object):
             pass
         def f(n, a):
             i = sa = 0
@@ -2454,7 +2454,7 @@ class BasicTests:
 
     def test_getfield_result_constant(self):
         myjitdriver = JitDriver(greens = [], reds = ['sa', 'i', 'n', 'a', 'node'])
-        class A:
+        class A(object):
             pass
         def f(n, a):
             i = sa = 0
@@ -2674,9 +2674,9 @@ class BasicTests:
     def test_bug688_multiple_immutable_fields(self):
         myjitdriver = JitDriver(greens=[], reds=['counter','context'])
 
-        class Tag:
+        class Tag(object):
             pass
-        class InnerContext():
+        class InnerContext(object):
             _immutable_fields_ = ['variables','local_names']
             def __init__(self, variables):
                 self.variables = variables
@@ -3208,7 +3208,7 @@ class BasicTests:
 
     def test_remove_array_operations(self):
         myjitdriver = JitDriver(greens = [], reds = ['a'])
-        class W_Int:
+        class W_Int(object):
             def __init__(self, intvalue):
                 self.intvalue = intvalue
         def f(x):
@@ -3263,7 +3263,7 @@ class BasicTests:
 
     def test_ulonglong_mod(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'a'])
-        class A:
+        class A(object):
             pass
         def f(n):
             sa = i = rffi.cast(rffi.ULONGLONG, 1)
@@ -3397,7 +3397,7 @@ class BasicTests:
                 a.x += 1
             else:
                 a.x += 3
-        class A:
+        class A(object):
             pass
         a = A()
         a.x = 12
@@ -3422,7 +3422,7 @@ class BasicTests:
 
     def test_bounds_instance_fields(self):
         myjitdriver = JitDriver(greens=[], reds='auto')
-        class A:
+        class A(object):
             pass
         a = A()
         a.x = 12
@@ -4293,7 +4293,7 @@ class BaseLLtypeTests(BasicTests):
         self.check_operations_history(record_exact_value_r=1)
 
     def test_record_exact_value_int_constant(self):
-        class A:
+        class A(object):
             pass
         def f(x):
             a = A()
@@ -4309,7 +4309,7 @@ class BaseLLtypeTests(BasicTests):
         self.check_operations_history(record_exact_value_i=0)
 
     def test_record_exact_value_int_constant_bogus(self):
-        class A:
+        class A(object):
             pass
         def f(x):
             a = A()
@@ -4424,7 +4424,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
     def test_rerased(self):
         eraseX, uneraseX = rerased.new_erasing_pair("X")
         #
-        class X:
+        class X(object):
             def __init__(self, a, b):
                 self.a = a
                 self.b = b
@@ -4522,7 +4522,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
 
         class Oups(Exception):
             pass
-        class State:
+        class State(object):
             pass
         state = State()
 
@@ -4544,7 +4544,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
         self.check_operations_history(call_release_gil_i=1, call_may_force_i=0)
 
     def test_unescaped_write_zero(self):
-        class A:
+        class A(object):
             pass
         def g():
             return A()
@@ -4571,7 +4571,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
         self.check_operations_history(guard_true=1, guard_false=0)
 
     def test_not_in_trace(self):
-        class X:
+        class X(object):
             n = 0
         def g(x):
             if we_are_jitted():
@@ -4619,7 +4619,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
         self.check_aborted_count(3)
 
     def test_not_in_trace_blackhole(self):
-        class X:
+        class X(object):
             seen = 0
         def g(x):
             if we_are_jitted():
@@ -4648,7 +4648,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
         assert res == 0
 
     def test_cmp_fastpaths(self):
-        class Z: pass
+        class Z(object): pass
         def make_int(cmp):
             def f(x):
                 if cmp == 'eq':
@@ -4878,7 +4878,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
 
     def test_pending_setarrayitem_with_indirect_constant_index(self):
         driver = JitDriver(greens=[], reds='auto')
-        class X:
+        class X(object):
             pass
         def f():
             xs = [None]
@@ -4975,7 +4975,7 @@ class TestLLtype(BaseLLtypeTests, LLJitMixin):
         # the presence of ll_assert_not_none(), even in cases where it
         # doesn't influence the annotation, is a hint for the JIT
         from rpython.rlib.debug import ll_assert_not_none
-        class X:
+        class X(object):
             pass
         class Y(X):
             pass

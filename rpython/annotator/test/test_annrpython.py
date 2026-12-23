@@ -937,7 +937,7 @@ class TestAnnotateTestCase:
         assert s.classdef is a.bookkeeper.getuniqueclassdef(IndexError)  # KeyError ignored because l is a list
 
     def test_freeze_protocol(self):
-        class Stuff:
+        class Stuff(object):
             def __init__(self):
                 self.called = False
             def _freeze_(self):
@@ -951,7 +951,7 @@ class TestAnnotateTestCase:
         assert s.const == myobj
 
     def test_cleanup_protocol(self):
-        class Stuff:
+        class Stuff(object):
             def __init__(self):
                 self.called = False
             def _cleanup_(self):
@@ -964,7 +964,7 @@ class TestAnnotateTestCase:
         assert s.classdef is a.bookkeeper.getuniqueclassdef(Stuff)
 
     def test_circular_mutable_getattr(self):
-        class C:
+        class C(object):
             pass
         c = C()
         c.x = c
@@ -1092,7 +1092,7 @@ class TestAnnotateTestCase:
         assert not s.unsigned
 
     def test_pbc_getattr(self):
-        class C:
+        class C(object):
             def __init__(self, v1, v2):
                 self.v2 = v2
                 self.v1 = v1
@@ -1135,7 +1135,7 @@ class TestAnnotateTestCase:
         assert dict.fromkeys(acc1.attrs) == {'v1': None, 'v2': None}
 
     def test_single_pbc_getattr(self):
-        class C:
+        class C(object):
             def __init__(self, v1, v2):
                 self.v1 = v1
                 self.v2 = v2
@@ -1178,7 +1178,7 @@ class TestAnnotateTestCase:
         assert s.const == True
 
     def test_isinstance_unsigned_2(self):
-        class Foo:
+        class Foo(object):
             pass
         def f(x):
             return isinstance(x, r_uint)
@@ -1585,7 +1585,7 @@ class TestAnnotateTestCase:
         assert s == a.bookkeeper.immutablevalue(None)
 
     def test_non_None_path(self):
-        class C:
+        class C(object):
             pass
         def g(c):
             if c is None:
@@ -1602,7 +1602,7 @@ class TestAnnotateTestCase:
         assert s.can_be_none() == False
 
     def test_can_be_None_path(self):
-        class C:
+        class C(object):
             pass
         def f(x):
             if x:
@@ -1709,7 +1709,7 @@ class TestAnnotateTestCase:
         assert s.nonneg
 
     def test_attr_moving_into_parent(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
         a1 = A()
         b1 = B()
@@ -1724,7 +1724,7 @@ class TestAnnotateTestCase:
         assert s.classdef is a.bookkeeper.getuniqueclassdef(A)
 
     def test_class_attribute(self):
-        class A:
+        class A(object):
             stuff = 42
         class B(A):
             pass
@@ -1736,7 +1736,7 @@ class TestAnnotateTestCase:
         assert s == a.bookkeeper.immutablevalue(42)
 
     def test_attr_recursive_getvalue(self):
-        class A: pass
+        class A(object): pass
         a2 = A()
         a2.stuff = None
         a1 = A()
@@ -1750,7 +1750,7 @@ class TestAnnotateTestCase:
         assert s.classdef is a.bookkeeper.getuniqueclassdef(A)
 
     def test_long_list_recursive_getvalue(self):
-        class A: pass
+        class A(object): pass
         lst = []
         for i in range(500):
             a1 = A()
@@ -1806,7 +1806,7 @@ class TestAnnotateTestCase:
         assert isinstance(s2.dictdef.dictvalue.s_value, annmodel.SomeInteger)
 
     def test_pbc_union(self):
-        class A:
+        class A(object):
             def meth(self):
                 return 12
         class B(A):
@@ -1841,7 +1841,7 @@ class TestAnnotateTestCase:
         assert s.nonneg
 
     def test_listitem_merge_asymmetry_bug(self):
-        class K:
+        class K(object):
             pass
         def mutr(k, x, i):
             k.l2 = [x] + k.l2 # this involves a side-effectful union and unification, with this order
@@ -1885,7 +1885,7 @@ class TestAnnotateTestCase:
         assert s.const == "dontknow"
 
     def test_hidden_method(self):
-        class Base:
+        class Base(object):
             def method(self):
                 return ["should be hidden"]
             def indirect(self):
@@ -1907,7 +1907,7 @@ class TestAnnotateTestCase:
         assert annmodel.SomeString(can_be_None=True).contains(s)
 
     def test_dont_see_AttributeError_clause(self):
-        class Stuff:
+        class Stuff(object):
             def _freeze_(self):
                 return True
             def createcompiler(self):
@@ -1926,7 +1926,7 @@ class TestAnnotateTestCase:
         assert s == a.bookkeeper.immutablevalue(123)
 
     def test_class_attribute_is_an_instance_of_itself(self):
-        class Base:
+        class Base(object):
             hello = None
         class A(Base):
             pass
@@ -2348,10 +2348,10 @@ class TestAnnotateTestCase:
 
     def test_stored_bound_method(self):
         # issue 129
-        class H:
+        class H(object):
             def h(self):
                 return 42
-        class C:
+        class C(object):
             def __init__(self, func):
                 self.f = func
             def do(self):
@@ -2368,7 +2368,7 @@ class TestAnnotateTestCase:
 
     def test_stored_bound_method_2(self):
         # issue 129
-        class H:
+        class H(object):
             pass
         class H1(H):
             def h(self):
@@ -2376,7 +2376,7 @@ class TestAnnotateTestCase:
         class H2(H):
             def h(self):
                 return 17
-        class C:
+        class C(object):
             def __init__(self, func):
                 self.f = func
             def do(self):
@@ -2405,7 +2405,7 @@ class TestAnnotateTestCase:
         class CacheY(Cache):
             def _build(self, key):
                 return key.y
-        class X:
+        class X(object):
             def __init__(self, x):
                 self.x = x
             def _freeze_(self):
@@ -2428,7 +2428,7 @@ class TestAnnotateTestCase:
         assert s.items[1].knowntype == str
 
     def test_constant_bound_method(self):
-        class C:
+        class C(object):
             def __init__(self, value):
                 self.value = value
             def meth(self):
@@ -2474,7 +2474,7 @@ class TestAnnotateTestCase:
         assert graph.startblock in a.annotated
 
     def test_annotate_type(self):
-        class A:
+        class A(object):
             pass
         x = [A(), A()]
         def witness(t):
@@ -2855,9 +2855,9 @@ class TestAnnotateTestCase:
         assert s.nonneg
 
     def test_prebuilt_mutables(self):
-        class A:
+        class A(object):
             pass
-        class B:
+        class B(object):
             pass
         a1 = A()
         a2 = A()
@@ -3212,7 +3212,7 @@ class TestAnnotateTestCase:
     def test_instance_with_flags(self):
         from rpython.rlib.jit import hint
 
-        class A:
+        class A(object):
             _virtualizable_ = []
         class B(A):
             def meth(self):
@@ -3253,10 +3253,10 @@ class TestAnnotateTestCase:
     def test_no_access_directly_on_heap(self):
         from rpython.rlib.jit import hint
 
-        class A:
+        class A(object):
             _virtualizable_ = []
 
-        class I:
+        class I(object):
             pass
 
         def f():
@@ -3275,7 +3275,7 @@ class TestAnnotateTestCase:
                 self.l = []
                 self.d = {}
 
-        class C:
+        class C(object):
             def _freeze_(self):
                 return True
 
@@ -3311,7 +3311,7 @@ class TestAnnotateTestCase:
 
     def test_access_direct_eq_False(self):
         from rpython.rlib import jit, debug
-        class Root:
+        class Root(object):
             def f(self):
                 debug.check_not_access_directly(self)
         class Frame(Root):
@@ -3335,7 +3335,7 @@ class TestAnnotateTestCase:
 
     def test_access_direct_no_virtualizable(self):
         from rpython.rlib import jit, debug
-        class Root:
+        class Root(object):
             def f(self):
                 debug.check_not_access_directly(self)
         class Frame(Root):
@@ -3360,7 +3360,7 @@ class TestAnnotateTestCase:
     def test_weakref(self):
         import weakref
 
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -3711,7 +3711,7 @@ class TestAnnotateTestCase:
 
 
     def test_len_of_empty_list(self):
-        class X:
+        class X(object):
             pass
         def f(n):
             x = X()
@@ -3794,7 +3794,7 @@ class TestAnnotateTestCase:
         assert isinstance(s, annmodel.SomeChar)
 
     def test_context_manager(self):
-        class C:
+        class C(object):
             def __init__(self):
                 pass
             def __enter__(self):
@@ -3832,7 +3832,7 @@ class TestAnnotateTestCase:
         # assert did not raise ListChangeUnallowed
 
     def test_return_immutable_list(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         def f(n):
             a = A()
@@ -3846,7 +3846,7 @@ class TestAnnotateTestCase:
         assert s.listdef.listitem.immutable
 
     def test_return_immutable_list_quasiimmut_field(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst?[*]']
         def f(n):
             a = A()
@@ -3860,7 +3860,7 @@ class TestAnnotateTestCase:
         assert s.listdef.listitem.immutable
 
     def test_immutable_list_is_actually_resized(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         def f(n):
             a = A()
@@ -3873,7 +3873,7 @@ class TestAnnotateTestCase:
         py.test.raises(ListChangeUnallowed, a.build_types, f, [int])
 
     def test_immutable_list_is_assigned_a_resizable_list(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         def f(n):
             a = A()
@@ -3885,7 +3885,7 @@ class TestAnnotateTestCase:
         py.test.raises(ListChangeUnallowed, a.build_types, f, [int])
 
     def test_can_merge_immutable_list_with_regular_list(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         def foo(lst):
             pass
@@ -3921,7 +3921,7 @@ class TestAnnotateTestCase:
         a.build_types(f, [int])
 
     def test_immutable_field_subclass(self):
-        class Root:
+        class Root(object):
             pass
         class A(Root):
             _immutable_fields_ = ['_my_lst[*]']
@@ -4726,7 +4726,7 @@ class TestAnnotateTestCase:
     def test_specialize_argtype_with_subclasses(self):
         # checks that specialize:argtype() makes two copies of a
         # function f(), one for the base class and one for the subclass
-        class A:
+        class A(object):
             def foo(self):
                 return 123
         class B(A):

@@ -524,7 +524,7 @@ class UsingFrameworkTest(object):
     def define_weakref(cls):
         import weakref
 
-        class A:
+        class A(object):
             pass
 
         keepalive = []
@@ -560,7 +560,7 @@ class UsingFrameworkTest(object):
 
     def define_prebuilt_weakref(cls):
         import weakref
-        class A:
+        class A(object):
             pass
         a = A()
         a.hello = 42
@@ -583,7 +583,7 @@ class UsingFrameworkTest(object):
         assert res == self.run_orig('prebuilt_weakref')
 
     def define_prebuilt_dicts_of_all_sizes(self):
-        class X:
+        class X(object):
             pass
         dlist = []
         keyslist = []
@@ -704,7 +704,7 @@ class UsingFrameworkTest(object):
         assert (res & (expected_alignment - 1)) == 0
 
     def define_void_list(cls):
-        class E:
+        class E(object):
             def __init__(self):
                 self.l = []
         def f():
@@ -793,7 +793,7 @@ class UsingFrameworkTest(object):
         assert self.run('callback_with_collect')
 
     def define_can_move(cls):
-        class A:
+        class A(object):
             pass
         def fn():
             return rgc.can_move(A())
@@ -828,7 +828,7 @@ class UsingFrameworkTest(object):
         assert res == expected
 
     def define_hash_preservation(cls):
-        class C:
+        class C(object):
             pass
         class D(C):
             pass
@@ -1044,7 +1044,7 @@ class UsingFrameworkTest(object):
         self.run("get_rpy_referents")
 
     def define_is_rpy_instance(self):
-        class Foo:
+        class Foo(object):
             pass
         S = lltype.GcStruct('S', ('x', lltype.Signed))
 
@@ -1069,7 +1069,7 @@ class UsingFrameworkTest(object):
         self.run("is_rpy_instance")
 
     def define_try_cast_gcref_to_instance(self):
-        class Foo:
+        class Foo(object):
             pass
         class FooBar(Foo):
             pass
@@ -1253,7 +1253,7 @@ class UsingFrameworkTest(object):
         assert 'GcArray of * GcStruct S {' in data
 
     def define_gcflag_extra(self):
-        class A:
+        class A(object):
             pass
         a1 = A()
         def fn():
@@ -1493,7 +1493,7 @@ class _TestSemiSpaceGC(UsingFrameworkTest, snippet.SemiSpaceGCTestDefines):
     def define_nursery_hash_base(cls):
         from rpython.rlib.debug import debug_print
 
-        class A:
+        class A(object):
             pass
         def fn():
             objects = []
@@ -1571,7 +1571,7 @@ class _TestSemiSpaceGC(UsingFrameworkTest, snippet.SemiSpaceGCTestDefines):
         from rpython.rlib.rerased import new_erasing_pair, try_cast_erased
         erase_obj, unerase_obj = new_erasing_pair("test obj")
         erase_str, unerase_str = new_erasing_pair("test str")
-        class X:
+        class X(object):
             pass
         def f():
             x = X()
@@ -1622,7 +1622,7 @@ class TestMiniMarkGC(_TestSemiSpaceGC):
     def define_nongc_attached_to_gc(cls):
         from rpython.rtyper.lltypesystem import rffi
         ARRAY = rffi.CArray(rffi.INT)
-        class A:
+        class A(object):
             def __init__(self, n):
                 self.buf = lltype.malloc(ARRAY, n, flavor='raw',
                                          add_memory_pressure=True)
@@ -1651,7 +1651,7 @@ class TestMiniMarkGC(_TestSemiSpaceGC):
     def define_nongc_opaque_attached_to_gc(cls):
         from rpython.rlib import rgc, rzlib
 
-        class A:
+        class A(object):
             def __init__(self):
                 self.stream = rzlib.deflateInit()
 
@@ -1749,7 +1749,7 @@ class TestIncrementalMiniMarkGC(TestMiniMarkGC):
         assert res == 30 # total reachable is 3
 
     def define_random_pin(self):
-        class A:
+        class A(object):
             foo = None
             bar = '..'
         def f():
@@ -1985,7 +1985,7 @@ class TestIncrementalMiniMarkGC(TestMiniMarkGC):
         assert res > 0 # should take a few microseconds
 
     def define_increase_root_stack_depth(cls):
-        class X:
+        class X(object):
             pass
         def g(n):
             if n <= 0:

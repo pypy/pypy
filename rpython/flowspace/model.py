@@ -7,9 +7,24 @@ import types
 import py
 
 from rpython.tool import twothree
+from rpython.tool.ansi_print import AnsiLogger
 from rpython.tool.uid import uid, Hashable
 from rpython.tool.sourcetools import PY_IDENTIFIER, nice_repr_for_func
 from rpython.tool.twothree import ClassType, unicode
+
+
+_log = AnsiLogger("flowspace")
+
+_warned_old_style = set()
+
+def warn_if_old_style(cls):
+    """Log a deprecation warning, once per class, if cls is an old-style
+    class.  Python 3 has none, so it never warns there."""
+    if isinstance(cls, type) or cls in _warned_old_style:
+        return
+    _warned_old_style.add(cls)
+    _log.WARNING("old-style classes are deprecated in RPython, "
+                 "inherit from object: %r" % (cls,))
 
 
 class FunctionGraph(object):
@@ -380,6 +395,8 @@ class Constant(Hashable):
             to_check = to_check.im_self
         if isinstance(to_check, (type, ClassType, types.ModuleType)):
             # classes/types/modules are assumed immutable
+            if isinstance(to_check, ClassType):
+                warn_if_old_style(to_check)
             return True
         if (hasattr(to_check, '__class__') and
                 to_check.__class__.__module__ == '__builtin__'):

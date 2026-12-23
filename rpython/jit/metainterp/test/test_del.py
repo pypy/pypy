@@ -9,7 +9,7 @@ class DelTests:
 
     def test_del_keep_obj(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'x'])
-        class Foo:
+        class Foo(object):
             def __del__(self):
                 pass
         def f(n):
@@ -31,7 +31,7 @@ class DelTests:
 
     def test_class_of_allocated(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'x'])
-        class Foo:
+        class Foo(object):
             def __del__(self):
                 pass
             def f(self):
@@ -59,7 +59,7 @@ class DelTests:
     def test_instantiate_with_or_without_del(self):
         import gc
         mydriver = JitDriver(reds = ['n', 'x'], greens = [])
-        class Base: pass
+        class Base(object): pass
         class A(Base): foo = 72
         class B(Base):
             foo = 8

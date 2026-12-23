@@ -75,7 +75,7 @@ def get_ll_cffi_call_python():
     return llhelper(lltype.Ptr(EXTERNPY_FN), _cffi_call_python)
 
 
-class KeepaliveCache:
+class KeepaliveCache(object):
     def __init__(self, space):
         self.cache_dict = {}
 

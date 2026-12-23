@@ -25,7 +25,7 @@ class TestHybridGC(test_generational_gc.TestGenerationalGC):
         # test for the case where a weakref points to a very old object
         # that was made non-movable after several collections
         import gc, weakref
-        class A:
+        class A(object):
             pass
         def step1(x):
             a = A()

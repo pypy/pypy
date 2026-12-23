@@ -1699,7 +1699,7 @@ W_CPPInstance.typedef = TypeDef(
 W_CPPInstance.typedef.acceptable_as_base_class = True
 
 
-class MemoryRegulator:
+class MemoryRegulator(object):
     _immutable_ = True
 
     @staticmethod

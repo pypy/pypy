@@ -12,7 +12,7 @@ from pypy.interpreter.typedef import TypeDef
 defaultevents = rpoll.POLLIN | rpoll.POLLOUT | rpoll.POLLPRI
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_error = space.new_exception_class("select.error")
 

@@ -20,7 +20,7 @@ def test_canrelease_external():
             assert releases == gilanalysis.GilAnalyzer(t).analyze_direct_call(gg)
 
 def test_canrelease_instantiate():
-    class O:
+    class O(object):
         pass
     class A(O):
         pass

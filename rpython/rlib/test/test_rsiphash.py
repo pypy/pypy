@@ -98,7 +98,7 @@ def test_fix_seed():
 def test_translated():
     d1 = {"foo": 123}
     d2 = {u"foo": 456, u"\u1234\u5678": 789}
-    class G:
+    class G(object):
         pass
     g = G()
     g.v1 = d1.copy()

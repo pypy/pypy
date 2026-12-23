@@ -69,7 +69,7 @@ if hasattr(os.path, 'splitdrive'):
 
 # _________________________________________________________________________
 # a simplified version of the basic printing routines, for RPython programs
-class StdOutBuffer:
+class StdOutBuffer(object):
     linebuf = []
     final = True
 stdoutbuffer = StdOutBuffer()

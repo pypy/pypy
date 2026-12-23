@@ -35,7 +35,7 @@ backend_library = 'libcppyy_backend'
 # this is not technically correct, but will do for now
 std_string_name = 'std::string'
 
-class _Arg:         # poor man's union
+class _Arg(object):         # poor man's union
     _immutable_ = True
     def __init__(self, tc, h = rffi.cast(C_SCOPE, 0),
                            m = rffi.cast(C_METHOD, 0),

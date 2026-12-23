@@ -14,7 +14,7 @@ from pypy.module.struct.formatiterator import (
 )
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.error = space.new_exception_class("struct.error", space.w_Exception)
 

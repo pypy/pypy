@@ -58,7 +58,7 @@ class VirtualTests:
                           new=0)
 
     def test_virtualized_circular1(self):
-        class MyNode():
+        class MyNode(object):
             pass
         myjitdriver = JitDriver(greens=[], reds=['n', 'node'])
         def f(n):
@@ -241,7 +241,7 @@ class VirtualTests:
 
     def test_specialied_bridge(self):
         myjitdriver = JitDriver(greens=[], reds=['y', 'x', 'res'])
-        class A:
+        class A(object):
             def __init__(self, val):
                 self.val = val
             def binop(self, other):
@@ -709,7 +709,7 @@ class VirtualTests:
         assert self.meta_interp(f, [40]) == f(40)
 
     def test_virtual_array_with_nulls(self):
-        class Foo:
+        class Foo(object):
             pass
         myjitdriver = JitDriver(greens=[], reds=['n', 'node'])
         def f(n):
@@ -807,7 +807,7 @@ class VirtualTests:
         def external(node):
             return node.value + 1
         myjitdriver = JitDriver(greens=[], reds=['n', 'i', 'node', 'node2'])
-        class A():
+        class A(object):
             def new(self):
                 return A()
             def val(self, i):
@@ -844,7 +844,7 @@ class VirtualTests:
         def external(node):
             return node.value + 1
         myjitdriver = JitDriver(greens=[], reds=['n', 'i', 'node', 'node2', 's'])
-        class A():
+        class A(object):
             def new(self):
                 return A()
             def val(self, i):
@@ -1044,7 +1044,7 @@ class VirtualTests:
 class VirtualMiscTests:
     def test_multiple_equal_virtuals(self):
         mydriver = JitDriver(reds=['i'], greens=[])
-        class A:
+        class A(object):
             pass
         def f():
             i = A()
@@ -1314,7 +1314,7 @@ class VirtualMiscTests:
 # ____________________________________________________________
 # Run 1: all the tests instantiate a real RPython class
 
-class MyClass:
+class MyClass(object):
     pass
 
 class TestLLtype_Instance(VirtualTests, LLJitMixin):
@@ -1326,7 +1326,7 @@ class TestLLtype_Instance(VirtualTests, LLJitMixin):
         return MyClass()
 
     def test_class_with_default_fields(self):
-        class MyClass:
+        class MyClass(object):
             value = 2
             value2 = 0
 

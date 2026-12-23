@@ -349,7 +349,7 @@ def llexternal(name, args, result, _callable=None,
     return wrapper
 
 
-class CallbackHolder:
+class CallbackHolder(object):
     def __init__(self):
         self.callbacks = {}
 
@@ -1408,7 +1408,7 @@ def getintfield(pdst, fieldname):
     return cast(lltype.Signed, getattr(pdst, fieldname))
 getintfield._annspecialcase_ = 'specialize:ll_and_arg(1)'
 
-class scoped_str2charp:
+class scoped_str2charp(object):
     def __init__(self, value):
         if value is not None:
             self.buf = str2charp(value)
@@ -1422,7 +1422,7 @@ class scoped_str2charp:
             free_charp(self.buf)
 
 
-class scoped_unicode2wcharp:
+class scoped_unicode2wcharp(object):
     def __init__(self, value):
         if value is not None:
             self.buf = unicode2wcharp(value)
@@ -1436,7 +1436,7 @@ class scoped_unicode2wcharp:
         if self.buf:
             free_wcharp(self.buf)
 
-class scoped_utf82wcharp:
+class scoped_utf82wcharp(object):
     def __init__(self, value, unicode_len=-1):
         from rpython.rlib import rutf8
         if value is None:
@@ -1452,7 +1452,7 @@ class scoped_utf82wcharp:
             free_wcharp(self.buf)
 
 
-class scoped_nonmovingbuffer:
+class scoped_nonmovingbuffer(object):
 
     def __init__(self, data):
         self.buf, self.llobj, self.flag = get_nonmovingbuffer_ll(data)
@@ -1466,7 +1466,7 @@ class scoped_nonmovingbuffer:
     __enter__._always_inline_ = 'try'
     __exit__._always_inline_ = 'try'
 
-class scoped_view_charp:
+class scoped_view_charp(object):
     """Returns a 'char *' that (tries to) point inside the given RPython
     string (which must not be None).  You can replace scoped_str2charp()
     with scoped_view_charp() in all places that guarantee that the
@@ -1484,7 +1484,7 @@ class scoped_view_charp:
     __enter__._always_inline_ = 'try'
     __exit__._always_inline_ = 'try'
 
-class scoped_nonmoving_unicodebuffer:
+class scoped_nonmoving_unicodebuffer(object):
     def __init__(self, data):
         self.buf, self.llobj, self.flag = get_nonmoving_unicodebuffer_ll(data)
     def __enter__(self):
@@ -1495,7 +1495,7 @@ class scoped_nonmoving_unicodebuffer:
     __enter__._always_inline_ = 'try'
     __exit__._always_inline_ = 'try'
 
-class scoped_alloc_buffer:
+class scoped_alloc_buffer(object):
     def __init__(self, size):
         self.size = size
     def __enter__(self):
@@ -1507,7 +1507,7 @@ class scoped_alloc_buffer:
         return str_from_buffer(self.raw, self.gc_buf, self.case_num,
                                self.size, length)
 
-class scoped_alloc_unicodebuffer:
+class scoped_alloc_unicodebuffer(object):
     def __init__(self, size):
         self.size = size
     def __enter__(self):
@@ -1516,7 +1516,7 @@ class scoped_alloc_unicodebuffer:
     def __exit__(self, *args):
         keep_unicodebuffer_alive_until_here(self.raw, self.gc_buf, self.case_num)
 
-class scoped_alloc_utf8buffer:
+class scoped_alloc_utf8buffer(object):
     def __init__(self, size):
         self.size = size
     def __enter__(self):

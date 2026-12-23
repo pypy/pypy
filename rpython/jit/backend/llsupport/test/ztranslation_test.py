@@ -292,7 +292,7 @@ class TranslationRemoveTypePtrTest(CCompiledMixin):
             if x > 150:
                 raise ValueError
             return 2
-        class Base:
+        class Base(object):
             def meth(self):
                 return 2
         class Sub(Base):

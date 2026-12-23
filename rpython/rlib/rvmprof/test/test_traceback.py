@@ -8,7 +8,7 @@ from rpython.translator.interactive import Translation
 from rpython.rtyper.lltypesystem import lltype
 
 def _test_direct():
-    class MyCode:
+    class MyCode(object):
         pass
     def get_name(mycode):
         raise NotImplementedError
@@ -37,7 +37,7 @@ def _test_direct():
                     (code1, traceback.LOC_INTERPRETED, 42)]
 
 def _test_compiled():
-    class MyCode:
+    class MyCode(object):
         pass
     def get_name(mycode):
         raise NotImplementedError
@@ -82,7 +82,7 @@ def _test_jitted():
         # because a correct fix needs per-call-site PC recording in the aarch64
         # backend and nobody relies on aarch64 vmprof JIT traces yet.
         pytest.skip("vmprof JIT-frame traceback not supported on aarch64")
-    class MyCode:
+    class MyCode(object):
         pass
     def get_name(mycode):
         raise NotImplementedError

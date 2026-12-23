@@ -611,7 +611,7 @@ def make_timsort_class(getitem=None, setitem=None, length=None,
             assert self.pending[0].base == 0
             assert self.pending[0].len == self.listlength
 
-    class ListSlice:
+    class ListSlice(object):
         "A sublist of a list."
 
         def __init__(self, list, base, len):

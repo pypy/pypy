@@ -22,12 +22,12 @@ from rpython.tool.twothree import unichr
 class EmptyBase(object):
     pass
 
-class Random:
+class Random(object):
     xyzzy = 12
     yadda = 21
 
 # for method calls
-class A:
+class A(object):
     def f(self):
         return self.g()
 
@@ -67,7 +67,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 12
 
     def test_classattr_both(self):
-        class A:
+        class A(object):
             a = 1
         class B(A):
             a = 2
@@ -186,14 +186,14 @@ class TestRclass(BaseRtypingTest):
         assert res == 6
 
     def test_recursive_prebuilt_instance_classattr(self):
-        class Base:
+        class Base(object):
             def m(self):
                 return self.d.t.v
         class T1(Base):
             v = 3
         class T2(Base):
             v = 4
-        class D:
+        class D(object):
             def _freeze_(self):
                 return True
 
@@ -254,7 +254,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 0
 
     def test_method_used_in_subclasses_only(self):
-        class A:
+        class A(object):
             def meth(self):
                 return 123
         class B(A):
@@ -266,7 +266,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 123
 
     def test_method_both_A_and_B(self):
-        class A:
+        class A(object):
             def meth(self):
                 return 123
         class B(A):
@@ -279,7 +279,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 246
 
     def test_method_specialized_with_subclass(self):
-        class A:
+        class A(object):
             def meth(self, n):
                 return -1
             meth._annspecialcase_ = 'specialize:arg(1)'
@@ -298,7 +298,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 42
 
     def test_issubclass_type(self):
-        class Abstract:
+        class Abstract(object):
             pass
         class A(Abstract):
             pass
@@ -343,9 +343,9 @@ class TestRclass(BaseRtypingTest):
         assert res == 13
 
     def test_is(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
-        class C: pass
+        class C(object): pass
         def f(i):
             a = A()
             b = B()
@@ -372,9 +372,9 @@ class TestRclass(BaseRtypingTest):
         assert res == 0x0200
 
     def test_eq(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
-        class C: pass
+        class C(object): pass
         def f(i):
             a = A()
             b = B()
@@ -401,7 +401,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 0x0200
 
     def test_istrue(self):
-        class A:
+        class A(object):
             pass
         def f(i):
             if i == 0:
@@ -418,9 +418,9 @@ class TestRclass(BaseRtypingTest):
         assert res == 2
 
     def test_ne(self):
-        class A: pass
+        class A(object): pass
         class B(A): pass
-        class C: pass
+        class C(object): pass
         def f(i):
             a = A()
             b = B()
@@ -467,7 +467,7 @@ class TestRclass(BaseRtypingTest):
 
     def test_compute_identity_hash(self):
         from rpython.rlib.objectmodel import compute_identity_hash
-        class C:
+        class C(object):
             pass
         class D(C):
             pass
@@ -484,7 +484,7 @@ class TestRclass(BaseRtypingTest):
         # check does not crash
 
     def test_circular_hash_initialization(self):
-        class B:
+        class B(object):
             pass
         class C(B):
             pass
@@ -498,7 +498,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 2
 
     def test_type(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -520,7 +520,7 @@ class TestRclass(BaseRtypingTest):
         assert res is False
 
     def test_type_of_constant(self):
-        class A:
+        class A(object):
             pass
         a = A()
 
@@ -541,7 +541,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 42
 
     def test_getattr_on_classes(self):
-        class A:
+        class A(object):
             def meth(self):
                 return self.value + 42
         class B(A):
@@ -566,7 +566,7 @@ class TestRclass(BaseRtypingTest):
         assert res == 11
 
     def test_constant_bound_method(self):
-        class C:
+        class C(object):
             value = 1
             def meth(self):
                 return self.value
@@ -633,7 +633,7 @@ class TestRclass(BaseRtypingTest):
 
 
     def test_common_class_attribute(self):
-        class A:
+        class A(object):
             def meth(self):
                 return self.x
         class B(A):
@@ -649,7 +649,7 @@ class TestRclass(BaseRtypingTest):
         assert self.interpret(f, []) == 85
 
     def test_default_attribute_non_primitive(self):
-        class A:
+        class A(object):
             x = (1, 2)
         def f():
             a = A()
@@ -660,7 +660,7 @@ class TestRclass(BaseRtypingTest):
     def test_filter_unreachable_methods(self):
         # this creates a family with 20 unreachable methods m(), all
         # hidden by a 21st method m().
-        class Base:
+        class Base(object):
             pass
         prev = Base
         for i in range(20):
@@ -677,7 +677,7 @@ class TestRclass(BaseRtypingTest):
         assert res == -7
 
     def test_instantiate_despite_abstract_methods(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             def foo(self):
@@ -699,7 +699,7 @@ class TestRclass(BaseRtypingTest):
 
     def test_specialize_methods(self):
         from rpython.rlib.objectmodel import specialize
-        class A:
+        class A(object):
             @specialize.arg(1)
             def revealconst(self, T):
                 return 3 * T
@@ -718,7 +718,7 @@ class TestRclass(BaseRtypingTest):
 
     def test_hash_of_none(self):
         from rpython.rlib.objectmodel import compute_hash
-        class A:
+        class A(object):
             pass
         def fn(x):
             if x:
@@ -959,7 +959,7 @@ class TestRclass(BaseRtypingTest):
         assert found == ['mutate_c']
 
     def test_bad_type_for_immutable_field_1(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         def f(n):
             a = A()
@@ -971,7 +971,7 @@ class TestRclass(BaseRtypingTest):
 
     def test_bad_type_for_immutable_field_2(self):
         from rpython.rtyper.lltypesystem import lltype
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst[*]']
         ARRAY = lltype.GcArray(lltype.Signed)
         def f(n):
@@ -983,7 +983,7 @@ class TestRclass(BaseRtypingTest):
             self.gengraph(f, [int])
 
     def test_bad_type_for_immutable_field_3(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['lst?[*]']
         def f(n):
             a = A()
@@ -1025,7 +1025,7 @@ class TestRclass(BaseRtypingTest):
 
     def test_del_inheritance(self):
         from rpython.rlib import rgc
-        class State:
+        class State(object):
             pass
         s = State()
         s.a_dels = 0

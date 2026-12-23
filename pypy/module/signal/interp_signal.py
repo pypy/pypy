@@ -143,7 +143,7 @@ class CheckSignalAction(PeriodicAsyncAction):
 # ____________________________________________________________
 
 
-class Handlers:
+class Handlers(object):
     def __init__(self, space):
         self.handlers_w = {}
         for signum in range(1, NSIG):
@@ -362,7 +362,7 @@ def itimer_retval(space, val):
     return space.newtuple2(w_value, w_interval)
 
 
-class Cache:
+class Cache(object):
     def __init__(self, space):
         self.w_itimererror = space.new_exception_class("signal.ItimerError",
                                                        space.w_IOError)

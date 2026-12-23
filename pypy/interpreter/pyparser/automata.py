@@ -27,7 +27,7 @@ ERROR_STATE = chr(255)
 NON_ASCII = chr(128)
 
 
-class DFA:
+class DFA(object):
     # ____________________________________________________________
     def __init__(self, states, accepts, start = 0):
         """ NOT_RPYTHON """

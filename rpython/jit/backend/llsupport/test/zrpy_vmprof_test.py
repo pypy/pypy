@@ -21,7 +21,7 @@ class CompiledVmprofTest(CCompiledMixin):
     def test_vmprof(self):
         from rpython.rlib import rvmprof
 
-        class MyCode:
+        class MyCode(object):
             _vmprof_unique_id = 0
             _vmprof_weak_list = RWeakListMixin() ; _vmprof_weak_list.initialize()
             def __init__(self, name):

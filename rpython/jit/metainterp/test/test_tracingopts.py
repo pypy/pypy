@@ -8,7 +8,7 @@ from rpython.rlib.rstring import StringBuilder
 
 class TestLLtype(LLJitMixin):
     def test_dont_record_repeated_guard_class(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -30,7 +30,7 @@ class TestLLtype(LLJitMixin):
         assert not res
 
     def test_dont_record_guard_class_after_new(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -49,7 +49,7 @@ class TestLLtype(LLJitMixin):
         assert not res
 
     def test_guard_isnull_nullifies(self):
-        class A:
+        class A(object):
             pass
         a = A()
         a.x = None
@@ -72,7 +72,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(guard_isnull=1)
 
     def test_heap_caching_while_tracing(self):
-        class A:
+        class A(object):
             pass
 
         @jit.dont_look_inside
@@ -115,7 +115,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(getfield_gc_i=0)
 
     def test_heap_caching_nonnull(self):
-        class A:
+        class A(object):
             def __init__(self, x=None):
                 self.next = x
         a0 = A()
@@ -137,7 +137,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(guard_nonnull=1)
 
     def test_heap_caching_while_tracing_invalidation(self):
-        class A:
+        class A(object):
             pass
         @jit.dont_look_inside
         def f(a):
@@ -162,7 +162,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(getfield_gc_i=1)
 
     def test_heap_caching_dont_store_same(self):
-        class A:
+        class A(object):
             pass
         @jit.dont_look_inside
         def get():
@@ -260,7 +260,7 @@ class TestLLtype(LLJitMixin):
         @jit.dont_look_inside
         def f(a):
             a[0] = 5
-        class A: pass
+        class A(object): pass
         l = A()
         def fn(n):
             if n > 0:
@@ -278,7 +278,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(getarrayitem_gc_i=1)
 
     def test_array_and_getfield_interaction(self):
-        class A: pass
+        class A(object): pass
         @jit.dont_look_inside
         def get():
             a = A()
@@ -304,7 +304,7 @@ class TestLLtype(LLJitMixin):
                                       getarrayitem_gc_i=0, getfield_gc_r=1)
 
     def test_promote_changes_heap_cache(self):
-        class A: pass
+        class A(object): pass
         @jit.dont_look_inside
         def get():
             a = A()
@@ -527,7 +527,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(getfield_gc_r=0)
 
     def test_heap_caching_and_elidable_function(self):
-        class A:
+        class A(object):
             pass
         @jit.dont_look_inside
         def get():
@@ -585,7 +585,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(getfield_gc_i=2, getfield_gc_r=2)
 
     def test_heap_caching_quasi_immutable(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['x?']
         a1 = A()
         a1.x = 5
@@ -610,7 +610,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(quasiimmut_field=1)
 
     def test_heap_caching_quasi_immutable_2(self):
-        class A:
+        class A(object):
             _immutable_fields_ = ['x?']
         a1 = A()
         a1.x = 5
@@ -842,7 +842,7 @@ class TestLLtype(LLJitMixin):
         self.check_operations_history(setfield_gc=0)
 
     def test_record_known_class_does_not_invalidate(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass

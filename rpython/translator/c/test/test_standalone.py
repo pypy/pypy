@@ -978,7 +978,7 @@ class TestStandalone(StandaloneTestsVerified):
     def test_inhibit_tail_call(self):
         # the point is to check that the f()->f() recursion stops
         from rpython.rlib.rstackovf import StackOverflow
-        class Glob:
+        class Glob(object):
             pass
         glob = Glob()
         def f(n):
@@ -1003,7 +1003,7 @@ class TestStandalone(StandaloneTestsVerified):
         # check for rpython.rlib.rstack._stack_set_length_fraction()
         from rpython.rlib.rstack import _stack_set_length_fraction
         from rpython.rlib.rstackovf import StackOverflow
-        class A:
+        class A(object):
             n = 0
         glob = A()
         def f(n):
@@ -1048,7 +1048,7 @@ class TestStandalone(StandaloneTestsVerified):
             py.test.skip("requires the resource module to bound RLIMIT_STACK")
         from rpython.rlib.rstack import _stack_set_length_fraction
         from rpython.rlib.rstackovf import StackOverflow
-        class A:
+        class A(object):
             n = 0
         glob = A()
         def f(n):
@@ -1086,7 +1086,7 @@ class TestStandalone(StandaloneTestsVerified):
         from rpython.rlib.rstack import _stack_criticalcode_start
         from rpython.rlib.rstack import _stack_criticalcode_stop
         from rpython.rlib.rstackovf import StackOverflow
-        class A:
+        class A(object):
             pass
         glob = A()
         def f(n):
@@ -1185,7 +1185,7 @@ class TestStandalone(StandaloneTestsVerified):
     def test_call_at_startup(self):
         from rpython.rtyper.extregistry import ExtRegistryEntry
 
-        class State:
+        class State(object):
             seen = 0
         state = State()
         def startup():
@@ -1243,7 +1243,7 @@ class TestStandalone(StandaloneTestsVerified):
     def test_field_access_stats(self):
         t = TranslationContext(self.config)
         t.config.translation.countfieldaccess = True
-        class A:
+        class A(object):
             pass
         def entry_point(argv):
             l = []
@@ -1295,7 +1295,7 @@ class TestThread(object):
         from rpython.rlib import rthread
         from rpython.rtyper.lltypesystem import lltype
 
-        class State:
+        class State(object):
             pass
         state = State()
 
@@ -1380,11 +1380,11 @@ class TestThread(object):
         from rpython.rlib import rthread, rposix
         from rpython.rtyper.lltypesystem import lltype
 
-        class State:
+        class State(object):
             pass
         state = State()
 
-        class Cons:
+        class Cons(object):
             def __init__(self, head, tail):
                 self.head = head
                 self.tail = tail
@@ -1490,16 +1490,16 @@ class TestThread(object):
             "write", [rffi.INT, rffi.CCHARP, rffi.SIZE_T], lltype.Void,
             _nowrapper=True)
 
-        class State:
+        class State(object):
             pass
         state = State()
 
-        class Cons:
+        class Cons(object):
             def __init__(self, head, tail):
                 self.head = head
                 self.tail = tail
 
-        class Stuff:
+        class Stuff(object):
             def __del__(self):
                 p = rffi.str2charp('d')
                 one = rffi.cast(rffi.SIZE_T, 1)

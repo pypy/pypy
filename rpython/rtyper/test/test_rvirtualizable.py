@@ -255,7 +255,7 @@ class TestVirtualizable(BaseRtypingTest):
         assert res == 46
 
     def test_access_directly_escape(self):
-        class Global:
+        class Global(object):
             pass
         glob = Global()
 
@@ -289,7 +289,7 @@ class TestVirtualizable(BaseRtypingTest):
         assert res == 23
 
     def test_access_directly_method(self):
-        class A:
+        class A(object):
             _virtualizable_ = ['v0']
 
             def __init__(self, v):
@@ -319,7 +319,7 @@ class TestVirtualizable(BaseRtypingTest):
     def test_access_directly_stop_at_dont_look_inside(self):
         from rpython.rlib.jit import dont_look_inside
 
-        class A:
+        class A(object):
             _virtualizable_ = ['x']
 
         def h(a):

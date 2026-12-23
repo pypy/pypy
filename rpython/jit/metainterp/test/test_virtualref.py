@@ -21,7 +21,7 @@ class VRefTests(object):
         self.cw.setup_vrefinfo(self.vrefinfo)
 
     def test_rewrite_graphs(self):
-        class X:
+        class X(object):
             pass
         def fn():
             x = X()
@@ -44,9 +44,9 @@ class VRefTests(object):
         check_call(ops[-1], 'virtual_ref_finish')
 
     def test_make_vref_simple(self):
-        class X:
+        class X(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -68,10 +68,10 @@ class VRefTests(object):
         #
         class FooBarError(Exception):
             pass
-        class X:
+        class X(object):
             def __init__(self, n):
                 self.n = n
-        class ExCtx:
+        class ExCtx(object):
             _frame = None
         exctx = ExCtx()
         #
@@ -150,9 +150,9 @@ class VRefTests(object):
     def test_make_vref_escape_after_finish(self):
         jitdriver = JitDriver(greens = [], reds = ['n'])
         #
-        class X:
+        class X(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -185,9 +185,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -219,9 +219,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -256,9 +256,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -294,9 +294,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -342,9 +342,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -384,9 +384,9 @@ class VRefTests(object):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
         A = lltype.GcArray(lltype.Signed)
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -465,9 +465,9 @@ class VRefTests(object):
     def test_recursive_call_1(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'rec', 'frame'])
         #
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -495,9 +495,9 @@ class VRefTests(object):
     def test_recursive_call_2(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'rec', 'frame'])
         #
-        class XY:
+        class XY(object):
             n = 0
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         #
@@ -528,9 +528,9 @@ class VRefTests(object):
     def test_alloc_virtualref_and_then_alloc_structure(self):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
-        class XY:
+        class XY(object):
             pass
-        class ExCtx:
+        class ExCtx(object):
             pass
         exctx = ExCtx()
         @dont_look_inside
@@ -564,7 +564,7 @@ class VRefTests(object):
     def test_cannot_use_invalid_virtualref(self):
         myjitdriver = JitDriver(greens = [], reds = ['n'])
         #
-        class XY:
+        class XY(object):
             n = 0
         #
         def fn(n):
@@ -585,7 +585,7 @@ class VRefTests(object):
     def test_call_virtualref_already_forced(self):
         myjitdriver = JitDriver(greens = [], reds = ['n', 'res'])
         #
-        class XY:
+        class XY(object):
             n = 0
         #
         @dont_look_inside
@@ -613,7 +613,7 @@ class VRefTests(object):
 
     def test_is_virtual(self):
         myjitdriver = JitDriver(greens=[], reds=['n', 'res1'])
-        class X:
+        class X(object):
             pass
         @dont_look_inside
         def residual(vref):
@@ -652,7 +652,7 @@ class VRefTests(object):
 
     def test_is_not_virtual_non_none(self):
         myjitdriver = JitDriver(greens=[], reds=['n', 'res1'])
-        class X:
+        class X(object):
             pass
         @dont_look_inside
         def residual(vref):

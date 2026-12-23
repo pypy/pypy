@@ -165,10 +165,10 @@ def test_rpython_merge_RWeakKeyDictionary4():
 
 @py.test.mark.xfail(reason="not implemented, messy")
 def test_rpython_free_values():
-    class VXDel:
+    class VXDel(object):
         def __del__(self):
             state.freed.append(1)
-    class State:
+    class State(object):
         pass
     state = State()
     state.freed = []

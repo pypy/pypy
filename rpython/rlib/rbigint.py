@@ -2538,7 +2538,7 @@ def _divrem(a, b):
 
 
 
-class LimitHolder:
+class LimitHolder(object):
     pass
 
 HOLDER = LimitHolder()

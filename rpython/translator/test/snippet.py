@@ -375,7 +375,7 @@ def inheritance2():
     e.stuff = (3, 12.3)
     return _getstuff(d), _getstuff(e)
 
-class F:
+class F(object):
     pass
 class G(F):
     def m(self, x):
@@ -404,7 +404,7 @@ def generaldict(key=str, value=int, key2=str, value2=int):
 def prime(n=int):
     return len([i for i in range(1,n+1) if n%i==0]) == 2
 
-class A0:
+class A0(object):
     pass
 class A1(A0):
     clsattr = 123
@@ -431,11 +431,11 @@ def classattribute(flag=int):
     return x.clsattr
 
 
-class Z:
+class Z(object):
     def my_method(self):
         return self.my_attribute
 
-class WithInit:
+class WithInit(object):
     def __init__(self, n):
         self.a = n
 
@@ -704,7 +704,7 @@ def func_arg_unpack():
     a,b = 3, "hello"
     return a
 
-class APBC:
+class APBC(object):
     def __init__(self):
         self.answer = 42
 
@@ -865,11 +865,11 @@ class Exc4(Exc3):
     def m(self):
         return 1
 
-class Sp:
+class Sp(object):
     def o(self):
         raise Exc3
 
-class Mod:
+class Mod(object):
     def __init__(self, s):
         self.s = s
 
@@ -881,7 +881,7 @@ class Mod:
             return e.m()
         return 0
 
-class Mod3:
+class Mod3(object):
     def __init__(self, s):
         self.s = s
 
@@ -939,14 +939,14 @@ def one_thing2():
 
 # propagation of fresh instances through attributes
 
-class Stk:
+class Stk(object):
     def __init__(self):
         self.itms = []
 
     def push(self, v):
         self.itms.append(v)
 
-class EC:
+class EC(object):
 
     def __init__(self):
         self.stk = Stk()
@@ -961,7 +961,7 @@ def propagation_of_fresh_instances_through_attrs(x):
 # same involving recursion
 
 
-class R:
+class R(object):
     def __init__(self, n):
         if n > 0:
             self.r = R(n-1)
@@ -976,7 +976,7 @@ class R:
 def make_r(n):
     return R(n)
 
-class B:
+class B(object):
     pass
 
 class Even(B):
@@ -1003,10 +1003,10 @@ def make_eo(n):
 # shows that we care about the expanded structure in front of changes to attributes involving only
 # instances rev numbers
 
-class Box:
+class Box(object):
     pass
 
-class Box2:
+class Box2(object):
     pass
 
 class Box3(Box2):

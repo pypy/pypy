@@ -324,7 +324,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert self.interpret(f, [self.string_to_ll("another/unlikely/directory/name")]) == False
 
     def test_pbc_isTrue(self):
-        class C:
+        class C(object):
             def f(self):
                 pass
 
@@ -423,7 +423,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert res is False
 
     def test_instantiate(self):
-        class A:
+        class A(object):
             pass
         def f():
             return instantiate(A)
@@ -431,7 +431,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert self.class_name(res) == 'A'
 
     def test_instantiate_multiple(self):
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -447,7 +447,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert self.class_name(res) == 'B'
 
     def test_instantiate_nonmovable(self):
-        class A:
+        class A(object):
             pass
         def f():
             return instantiate(A, nonmovable=True)   # no effect before GC
@@ -471,7 +471,7 @@ class TestRbuiltin(BaseRtypingTest):
         assert res == 7.25
 
     def test_id(self):
-        class A:
+        class A(object):
             pass
         def fn():
             a1 = A()

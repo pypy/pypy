@@ -180,7 +180,7 @@ class TestWriteAnalyze(BaseTest):
 
     def test_instantiate(self):
         from rpython.rlib.objectmodel import instantiate
-        class A:
+        class A(object):
             pass
         class B(A):
             pass
@@ -258,7 +258,7 @@ class TestWriteAnalyze(BaseTest):
         from rpython.rtyper.lltypesystem.rffi import llexternal
         from rpython.rtyper.lltypesystem import lltype
 
-        class Abc:
+        class Abc(object):
             pass
         abc = Abc()
 
