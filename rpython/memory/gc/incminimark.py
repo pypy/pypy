@@ -596,6 +596,17 @@ class IncrementalMiniMarkGC(MovingGCBase):
         self.next_major_collection_threshold = threshold
         return bounded
 
+    def _undo_reserved_threshold(self):
+        # Called when a large malloc fails.  If a major collection finished
+        # just before, then the threshold contains the 'reserving_size' of the
+        # object that we could not allocate.  This only ever lowers the
+        # threshold, to not delay the next major collection.
+        total_memory_used = float(self.get_total_memory_used())
+        threshold = min(total_memory_used * self.major_collection_threshold,
+                        total_memory_used + self.max_delta)
+        threshold = max(threshold, self.min_heap_size)
+        if threshold < self.next_major_collection_threshold:
+            self.set_major_threshold_from(threshold)
 
     def post_setup(self):
         # set up extra stuff for PYPY_GC_DEBUG.
@@ -1041,6 +1052,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
             # Detect very rare cases of overflows
             if raw_malloc_usage(totalsize) > (sys.maxsize - (WORD-1)
                                               - cardheadersize):
+                self._undo_reserved_threshold()
                 raise MemoryError("rare case of overflow")
             #
             # Now we know that the following computations cannot overflow.
@@ -1055,6 +1067,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
             # The memory returned is not cleared.
             arena = llarena.arena_malloc(allocsize, 0)
             if not arena:
+                self._undo_reserved_threshold()
                 raise MemoryError("cannot allocate large object")
             #
             # Reserve the card mark bits as a list of single bytes,

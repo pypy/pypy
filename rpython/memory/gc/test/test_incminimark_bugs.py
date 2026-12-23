@@ -1,7 +1,8 @@
 """Regression tests for bugs found by reading through incminimark.py.
 All of these run directly on the GC class, without translation.
 """
-from rpython.rtyper.lltypesystem import lltype, llmemory
+import pytest
+from rpython.rtyper.lltypesystem import lltype, llmemory, llarena
 from rpython.memory.gc import incminimark
 from rpython.memory.gc.test.test_direct import BaseDirectGCTest, S, VAR, STR
 
@@ -99,3 +100,17 @@ class TestIncminimarkBugs(BaseDirectGCTest):
         self.writearray(middle, 0, lltype.nullptr(S))
         self._finish_and_check(target)
     test_arraycopy_marking_chained.GC_PARAMS = {"card_page_indices": 4}
+
+    # ---- a failing huge malloc disables major collections
+
+    def test_failed_huge_malloc_keeps_threshold(self, monkeypatch):
+        orig = llarena.arena_malloc
+        def arena_malloc(nbytes, zero):
+            if nbytes > 10**12:
+                return llmemory.NULL
+            return orig(nbytes, zero)
+        monkeypatch.setattr(llarena, 'arena_malloc', arena_malloc)
+        before = self.gc.next_major_collection_threshold
+        with pytest.raises(MemoryError):
+            self.malloc(VAR, 10**14)
+        assert self.gc.next_major_collection_threshold < 100 * before
