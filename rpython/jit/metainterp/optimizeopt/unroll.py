@@ -83,13 +83,14 @@ class UnrollOptimizer(Optimizer):
                 self.make_constant_class(op, known_class, False)
             if isinstance(preamble_info, info.ArrayPtrInfo):
                 arr_info = info.ArrayPtrInfo(preamble_info.descr)
-                bound = preamble_info.getlenbound(None).clone()
+                # widen, to not know more than what the virtual state checks
+                bound = preamble_info.getlenbound(None).widen()
                 assert isinstance(bound, intutils.IntBound)
                 arr_info.lenbound = bound
                 op.set_forwarded(arr_info)
             if isinstance(preamble_info, StrPtrInfo):
                 str_info = StrPtrInfo(preamble_info.mode)
-                bound = preamble_info.getlenbound(None).clone()
+                bound = preamble_info.getlenbound(None).widen()
                 assert isinstance(bound, intutils.IntBound)
                 str_info.lenbound = bound
                 op.set_forwarded(str_info)

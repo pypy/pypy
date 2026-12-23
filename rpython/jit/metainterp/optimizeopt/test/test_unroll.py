@@ -294,6 +294,10 @@ class TestUnroll(BaseTestUnroll):
         # assert did not crash
 
 
+def opnums(ops):
+    return [op.getopnum() for op in ops]
+
+
 class BaseTestMultiTrace(BaseTest):
     """Drives the optimizer like compile_loop, compile_trace and
     compile_retrace do, with all traces sharing one JitCellToken."""
@@ -468,3 +472,29 @@ class TestMultiTrace(BaseTestMultiTrace):
         jump(s"abc", 100, i3)
         """)
         assert self.jumps_to(info, ops, token.target_tokens[0])
+
+    def test_array_length_known_bits_not_in_virtual_state(self):
+        # The virtual state doesn't contain the known bits of the length, so
+        # the loop must not rely on them. Usually the short preamble has guards
+        # for them. Here there are more arraylen_gc than pureop_historylength,
+        # so they don't come from the short preamble.
+        n = self.jitdriver_sd.warmstate.pureop_historylength + 1
+        args = ', '.join(['p%d' % i for i in range(n)])
+        lengths = ['i%d = arraylen_gc(p%d, descr=arraydescr)' % (i, i)
+                   for i in range(n)]
+        checks = ['i%d = int_and(i%d, 1)\nguard_value(i%d, 0) []' %
+                  (i + 100, i, i + 100) for i in range(n)]
+        token = self.compile_loop('\n'.join(
+            ['[%s]' % args] + lengths + checks + ['jump(%s)' % args]))
+        loop_ops = self.last_peeled_ops
+        # self.arrayref has 15 items, an odd length
+        info, ops = self.compile_bridge(token, '\n'.join(
+            ['[%s]' % args] + lengths + ['jump(%s)' % args]),
+            [self.arrayref] * n)
+        if self.jumps_to(info, ops, token.target_tokens[1]):
+            # somebody has to check that the lengths are even
+            assert rop.INT_AND in opnums(ops) + opnums(loop_ops)
+
+    def compile_peeled(self, *args):
+        self.last_peeled_ops = BaseTestMultiTrace.compile_peeled(self, *args)
+        return self.last_peeled_ops
