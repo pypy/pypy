@@ -7,9 +7,6 @@ from rpython.rlib.objectmodel import (
     enforceargs, newlist_hint, not_rpython, specialize, we_are_translated)
 from rpython.rlib.nonconst import NonConstant
 from rpython.rlib.rarithmetic import ovfcheck, r_uint, intmask
-from rpython.rlib.buffer import StringBuffer
-from rpython.rlib.mutbuffer import MutableStringBuffer
-from rpython.rlib.rarithmetic import ovfcheck, r_uint
 from rpython.rlib.rstring import (
     StringBuilder, split, rsplit, replace_count, startswith, endswith)
 from rpython.rlib import rutf8, runicode, jit
