@@ -4,6 +4,9 @@ from rpython.tool.dump_on_kill import install as _install_dump_on_kill
 
 _install_dump_on_kill()
 
+if not hasattr(pytest, 'Subtests'):  # built into pytest since 9.0
+    from pypy.tool.pytest.subtests import subtests, pytest_pyfunc_call
+
 APPLEVEL_FN = 'apptest_*.py'
 
 # pytest settings

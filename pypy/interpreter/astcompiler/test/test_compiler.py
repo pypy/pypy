@@ -79,50 +79,68 @@ class TestCompiler(BaseTestCompiler):
 
     def test_issue_713(self):
         func = "def f(_=2): return (_ if _ else _) if False else _"
-        yield self.st, func, "f()", 2
+        self.st(func, "f()", 2)
 
-    def test_long_jump(self):
+    def test_long_jump(self, subtests):
         func = """def f(x):
     y = 0
     if x:
 %s        return 1
     else:
         return 0""" % ("        y += 1\n" * 6700,)
-        yield self.st, func, "f(1)", 1
-        yield self.st, func, "f(0)", 0
+        with subtests.test():
+            self.st(func, "f(1)", 1)
+        with subtests.test():
+            self.st(func, "f(0)", 0)
 
-    def test_argtuple(self):
-        yield (self.simple_test, "def f( x, (y,z) ): return x,y,z",
-               "f((1,2),(3,4))", ((1,2),3,4))
-        yield (self.simple_test, "def f( x, (y,(z,t)) ): return x,y,z,t",
-               "f(1,(2,(3,4)))", (1,2,3,4))
-        yield (self.simple_test, "def f(((((x,),y),z),t),u): return x,y,z,t,u",
-               "f(((((1,),2),3),4),5)", (1,2,3,4,5))
+    def test_argtuple(self, subtests):
+        with subtests.test():
+            self.simple_test("def f( x, (y,z) ): return x,y,z",
+                "f((1,2),(3,4))", ((1,2),3,4))
+        with subtests.test():
+            self.simple_test("def f( x, (y,(z,t)) ): return x,y,z,t",
+                "f(1,(2,(3,4)))", (1,2,3,4))
+        with subtests.test():
+            self.simple_test("def f(((((x,),y),z),t),u): return x,y,z,t,u",
+                "f(((((1,),2),3),4),5)", (1,2,3,4,5))
 
-    def test_constants(self):
+    def test_constants(self, subtests):
         for c in expressions.constants:
-            yield (self.simple_test, "x="+c, "x", eval(c))
+            with subtests.test(c=c):
+                self.simple_test("x="+c, "x", eval(c))
 
     def test_neg_sys_maxint(self):
         import sys
         stmt = "x = %s" % (-sys.maxint-1)
         self.simple_test(stmt, "type(x)", int)
 
-    def test_tuple_assign(self):
-        yield self.error_test, "() = 1", SyntaxError
-        yield self.simple_test, "x,= 1,", "x", 1
-        yield self.simple_test, "x,y = 1,2", "x,y", (1, 2)
-        yield self.simple_test, "x,y,z = 1,2,3", "x,y,z", (1, 2, 3)
-        yield self.simple_test, "x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4)
-        yield self.simple_test, "x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4)
-        yield self.simple_test, "[] = []", "1", 1
-        yield self.simple_test, "[x]= 1,", "x", 1
-        yield self.simple_test, "[x,y] = [1,2]", "x,y", (1, 2)
-        yield self.simple_test, "[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3)
-        yield self.simple_test, "[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4)
-        yield self.simple_test, "[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4)
+    def test_tuple_assign(self, subtests):
+        with subtests.test():
+            self.error_test("() = 1", SyntaxError)
+        with subtests.test():
+            self.simple_test("x,= 1,", "x", 1)
+        with subtests.test():
+            self.simple_test("x,y = 1,2", "x,y", (1, 2))
+        with subtests.test():
+            self.simple_test("x,y,z = 1,2,3", "x,y,z", (1, 2, 3))
+        with subtests.test():
+            self.simple_test("x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4))
+        with subtests.test():
+            self.simple_test("x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4))
+        with subtests.test():
+            self.simple_test("[] = []", "1", 1)
+        with subtests.test():
+            self.simple_test("[x]= 1,", "x", 1)
+        with subtests.test():
+            self.simple_test("[x,y] = [1,2]", "x,y", (1, 2))
+        with subtests.test():
+            self.simple_test("[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3))
+        with subtests.test():
+            self.simple_test("[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4))
+        with subtests.test():
+            self.simple_test("[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4))
 
-    def test_tuple_assign_order(self):
+    def test_tuple_assign_order(self, subtests):
         decl = py.code.Source("""
             class A:
                 def __getattr__(self, name):
@@ -136,44 +154,59 @@ class TestCompiler(BaseTestCompiler):
             a = A()
         """)
         decl = str(decl) + '\n'
-        yield self.st, decl+"a.x,= a.a,", 'seen', 'ax=a'
-        yield self.st, decl+"a.x,a.y = a.a,a.b", 'seen', 'abx=ay=b'
-        yield self.st, decl+"a.x,a.y,a.z = a.a,a.b,a.c", 'seen', 'abcx=ay=bz=c'
-        yield self.st, decl+"a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'seen', \
-            'abcdx=ay=bx=ct=d'
-        yield self.st, decl+"[a.x] = [a.a]", 'seen', 'ax=a'
-        yield self.st, decl+"[a.x,a.y] = a.a,a.b", 'seen', 'abx=ay=b'
-        yield self.st, decl+"[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'seen', \
-            'abcx=ay=bz=c'
-        yield self.st, decl+"[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'seen', \
-            'abcdx=ay=bx=ct=d'
+        with subtests.test():
+            self.st(decl+"a.x,= a.a,", 'seen', 'ax=a')
+        with subtests.test():
+            self.st(decl+"a.x,a.y = a.a,a.b", 'seen', 'abx=ay=b')
+        with subtests.test():
+            self.st(decl+"a.x,a.y,a.z = a.a,a.b,a.c", 'seen', 'abcx=ay=bz=c')
+        with subtests.test():
+            self.st(decl+"a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'seen',
+                'abcdx=ay=bx=ct=d')
+        with subtests.test():
+            self.st(decl+"[a.x] = [a.a]", 'seen', 'ax=a')
+        with subtests.test():
+            self.st(decl+"[a.x,a.y] = a.a,a.b", 'seen', 'abx=ay=b')
+        with subtests.test():
+            self.st(decl+"[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'seen',
+                'abcx=ay=bz=c')
+        with subtests.test():
+            self.st(decl+"[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'seen',
+                'abcdx=ay=bx=ct=d')
 
-    def test_binary_operator(self):
+    def test_binary_operator(self, subtests):
         for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
                          '<<', '>>', 'and', 'or', '<', '>', '<=', '>=',
                          'is', 'is not']:
             expected = eval("17 %s 5" % operator)
-            yield self.simple_test, "x = 17 %s 5" % operator, "x", expected
+            with subtests.test(operator=operator):
+                self.simple_test("x = 17 %s 5" % operator, "x", expected)
             expected = eval("0 %s 11" % operator)
-            yield self.simple_test, "x = 0 %s 11" % operator, "x", expected
+            with subtests.test(operator=operator):
+                self.simple_test("x = 0 %s 11" % operator, "x", expected)
 
     def test_compare(self):
-        yield self.st, "x = 2; y = 5; y; h = 1 < x >= 3 < x", "h", False
+        self.st("x = 2; y = 5; y; h = 1 < x >= 3 < x", "h", False)
 
-    def test_augmented_assignment(self):
+    def test_augmented_assignment(self, subtests):
         for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
                          '<<', '>>']:
             expected = eval("17 %s 5" % operator)
-            yield self.simple_test, "x = 17; x %s= 5" % operator, "x", expected
+            with subtests.test(operator=operator):
+                self.simple_test("x = 17; x %s= 5" % operator, "x", expected)
 
-    def test_subscript(self):
-        yield self.simple_test, "d={2:3}; x=d[2]", "x", 3
-        yield self.simple_test, "d={(2,):3}; x=d[2,]", "x", 3
-        yield self.simple_test, "d={}; d[1]=len(d); x=d[len(d)]", "x", 0
-        yield self.simple_test, "d={}; d[1]=3; del d[1]", "len(d)", 0
+    def test_subscript(self, subtests):
+        with subtests.test():
+            self.simple_test("d={2:3}; x=d[2]", "x", 3)
+        with subtests.test():
+            self.simple_test("d={(2,):3}; x=d[2,]", "x", 3)
+        with subtests.test():
+            self.simple_test("d={}; d[1]=len(d); x=d[len(d)]", "x", 0)
+        with subtests.test():
+            self.simple_test("d={}; d[1]=3; del d[1]", "len(d)", 0)
 
     def test_attribute(self):
-        yield self.simple_test, """
+        self.simple_test("""
             class A:
                 pass
             a1 = A()
@@ -183,9 +216,9 @@ class TestCompiler(BaseTestCompiler):
             a2.see = 4
             a1.bc.de.see += 3
             x = a1.bc.de.see
-        """, 'x', 7
+        """, 'x', 7)
 
-    def test_slice(self):
+    def test_slice(self, subtests):
         decl = py.code.Source("""
             class A(object):
                 def __getitem__(self, x):
@@ -219,11 +252,14 @@ class TestCompiler(BaseTestCompiler):
         checker = Checker()
         for testcase in testcases:
             exec "checker" + testcase
-            yield self.st, decl + "a" + testcase, "got", checker.got
-            yield self.st, decl + "a" + testcase + ' = 5', "set", checker.got
-            yield self.st, decl + "del a" + testcase, "deleted", checker.got
+            with subtests.test(testcase=testcase):
+                self.st(decl + "a" + testcase, "got", checker.got)
+            with subtests.test(testcase=testcase):
+                self.st(decl + "a" + testcase + ' = 5', "set", checker.got)
+            with subtests.test(testcase=testcase):
+                self.st(decl + "del a" + testcase, "deleted", checker.got)
 
-    def test_funccalls(self):
+    def test_funccalls(self, subtests):
         decl = py.code.Source("""
             def f(*args, **kwds):
                 kwds = kwds.items()
@@ -231,88 +267,133 @@ class TestCompiler(BaseTestCompiler):
                 return list(args) + kwds
         """)
         decl = str(decl) + '\n'
-        yield self.st, decl + "x=f()", "x", []
-        yield self.st, decl + "x=f(5)", "x", [5]
-        yield self.st, decl + "x=f(5, 6, 7, 8)", "x", [5, 6, 7, 8]
-        yield self.st, decl + "x=f(a=2, b=5)", "x", [('a',2), ('b',5)]
-        yield self.st, decl + "x=f(5, b=2, *[6,7])", "x", [5, 6, 7, ('b', 2)]
-        yield self.st, decl + "x=f(5, b=2, **{'a': 8})", "x", [5, ('a', 8),
-                                                                  ('b', 2)]
+        with subtests.test():
+            self.st(decl + "x=f()", "x", [])
+        with subtests.test():
+            self.st(decl + "x=f(5)", "x", [5])
+        with subtests.test():
+            self.st(decl + "x=f(5, 6, 7, 8)", "x", [5, 6, 7, 8])
+        with subtests.test():
+            self.st(decl + "x=f(a=2, b=5)", "x", [('a',2), ('b',5)])
+        with subtests.test():
+            self.st(decl + "x=f(5, b=2, *[6,7])", "x", [5, 6, 7, ('b', 2)])
+        with subtests.test():
+            self.st(decl + "x=f(5, b=2, **{'a': 8})", "x", [5, ('a', 8),
+                                                               ('b', 2)])
 
     def test_listmakers(self):
-        yield (self.st,
-               "l = [(j, i) for j in range(10) for i in range(j)"
-               + " if (i+j)%2 == 0 and i%3 == 0]",
-               "l",
-               [(2, 0), (4, 0), (5, 3), (6, 0),
-                (7, 3), (8, 0), (8, 6), (9, 3)])
+        self.st("l = [(j, i) for j in range(10) for i in range(j)"
+                + " if (i+j)%2 == 0 and i%3 == 0]",
+                "l",
+                [(2, 0), (4, 0), (5, 3), (6, 0),
+                 (7, 3), (8, 0), (8, 6), (9, 3)])
 
     def test_genexprs(self):
-        yield (self.st,
-               "l = list((j, i) for j in range(10) for i in range(j)"
-               + " if (i+j)%2 == 0 and i%3 == 0)",
-               "l",
-               [(2, 0), (4, 0), (5, 3), (6, 0),
-                (7, 3), (8, 0), (8, 6), (9, 3)])
+        self.st("l = list((j, i) for j in range(10) for i in range(j)"
+                + " if (i+j)%2 == 0 and i%3 == 0)",
+                "l",
+                [(2, 0), (4, 0), (5, 3), (6, 0),
+                 (7, 3), (8, 0), (8, 6), (9, 3)])
 
-    def test_comparisons(self):
-        yield self.st, "x = 3 in {3: 5}", "x", True
-        yield self.st, "x = 3 not in {3: 5}", "x", False
-        yield self.st, "t = True; x = t is True", "x", True
-        yield self.st, "t = True; x = t is False", "x", False
-        yield self.st, "t = True; x = t is None", "x", False
-        yield self.st, "n = None; x = n is True", "x", False
-        yield self.st, "n = None; x = n is False", "x", False
-        yield self.st, "n = None; x = n is None", "x", True
-        yield self.st, "t = True; x = t is not True", "x", False
-        yield self.st, "t = True; x = t is not False", "x", True
-        yield self.st, "t = True; x = t is not None", "x", True
-        yield self.st, "n = None; x = n is not True", "x", True
-        yield self.st, "n = None; x = n is not False", "x", True
-        yield self.st, "n = None; x = n is not None", "x", False
+    def test_comparisons(self, subtests):
+        with subtests.test():
+            self.st("x = 3 in {3: 5}", "x", True)
+        with subtests.test():
+            self.st("x = 3 not in {3: 5}", "x", False)
+        with subtests.test():
+            self.st("t = True; x = t is True", "x", True)
+        with subtests.test():
+            self.st("t = True; x = t is False", "x", False)
+        with subtests.test():
+            self.st("t = True; x = t is None", "x", False)
+        with subtests.test():
+            self.st("n = None; x = n is True", "x", False)
+        with subtests.test():
+            self.st("n = None; x = n is False", "x", False)
+        with subtests.test():
+            self.st("n = None; x = n is None", "x", True)
+        with subtests.test():
+            self.st("t = True; x = t is not True", "x", False)
+        with subtests.test():
+            self.st("t = True; x = t is not False", "x", True)
+        with subtests.test():
+            self.st("t = True; x = t is not None", "x", True)
+        with subtests.test():
+            self.st("n = None; x = n is not True", "x", True)
+        with subtests.test():
+            self.st("n = None; x = n is not False", "x", True)
+        with subtests.test():
+            self.st("n = None; x = n is not None", "x", False)
 
-        yield self.st, "x = not (3 in {3: 5})", "x", False
-        yield self.st, "x = not (3 not in {3: 5})", "x", True
-        yield self.st, "t = True; x = not (t is True)", "x", False
-        yield self.st, "t = True; x = not (t is False)", "x", True
-        yield self.st, "t = True; x = not (t is None)", "x", True
-        yield self.st, "n = None; x = not (n is True)", "x", True
-        yield self.st, "n = None; x = not (n is False)", "x", True
-        yield self.st, "n = None; x = not (n is None)", "x", False
-        yield self.st, "t = True; x = not (t is not True)", "x", True
-        yield self.st, "t = True; x = not (t is not False)", "x", False
-        yield self.st, "t = True; x = not (t is not None)", "x", False
-        yield self.st, "n = None; x = not (n is not True)", "x", False
-        yield self.st, "n = None; x = not (n is not False)", "x", False
-        yield self.st, "n = None; x = not (n is not None)", "x", True
+        with subtests.test():
+            self.st("x = not (3 in {3: 5})", "x", False)
+        with subtests.test():
+            self.st("x = not (3 not in {3: 5})", "x", True)
+        with subtests.test():
+            self.st("t = True; x = not (t is True)", "x", False)
+        with subtests.test():
+            self.st("t = True; x = not (t is False)", "x", True)
+        with subtests.test():
+            self.st("t = True; x = not (t is None)", "x", True)
+        with subtests.test():
+            self.st("n = None; x = not (n is True)", "x", True)
+        with subtests.test():
+            self.st("n = None; x = not (n is False)", "x", True)
+        with subtests.test():
+            self.st("n = None; x = not (n is None)", "x", False)
+        with subtests.test():
+            self.st("t = True; x = not (t is not True)", "x", True)
+        with subtests.test():
+            self.st("t = True; x = not (t is not False)", "x", False)
+        with subtests.test():
+            self.st("t = True; x = not (t is not None)", "x", False)
+        with subtests.test():
+            self.st("n = None; x = not (n is not True)", "x", False)
+        with subtests.test():
+            self.st("n = None; x = not (n is not False)", "x", False)
+        with subtests.test():
+            self.st("n = None; x = not (n is not None)", "x", True)
 
     def test_multiexpr(self):
-        yield self.st, "z = 2+3; x = y = z", "x,y,z", (5,5,5)
+        self.st("z = 2+3; x = y = z", "x,y,z", (5,5,5))
 
-    def test_imports(self):
+    def test_imports(self, subtests):
         import os
-        yield self.st, "import sys", "sys.__name__", "sys"
-        yield self.st, "import sys as y", "y.__name__", "sys"
-        yield (self.st, "import sys, os",
-               "sys.__name__, os.__name__", ("sys", "os"))
-        yield (self.st, "import sys as x, os.path as y",
-               "x.__name__, y.__name__", ("sys", os.path.__name__))
-        yield self.st, 'import os.path', "os.path.__name__", os.path.__name__
-        yield (self.st, 'import os.path, sys',
-               "os.path.__name__, sys.__name__", (os.path.__name__, "sys"))
-        yield (self.st, 'import sys, os.path as osp',
-               "osp.__name__, sys.__name__", (os.path.__name__, "sys"))
-        yield (self.st, 'import os.path as osp',
-               "osp.__name__", os.path.__name__)
-        yield (self.st, 'from os import path',
-               "path.__name__", os.path.__name__)
-        yield (self.st, 'from os import path, sep',
-               "path.__name__, sep", (os.path.__name__, os.sep))
-        yield (self.st, 'from os import path as p',
-               "p.__name__", os.path.__name__)
-        yield (self.st, 'from os import *',
-               "path.__name__, sep", (os.path.__name__, os.sep))
-        yield (self.st, '''
+        with subtests.test():
+            self.st("import sys", "sys.__name__", "sys")
+        with subtests.test():
+            self.st("import sys as y", "y.__name__", "sys")
+        with subtests.test():
+            self.st("import sys, os",
+                "sys.__name__, os.__name__", ("sys", "os"))
+        with subtests.test():
+            self.st("import sys as x, os.path as y",
+                "x.__name__, y.__name__", ("sys", os.path.__name__))
+        with subtests.test():
+            self.st('import os.path', "os.path.__name__", os.path.__name__)
+        with subtests.test():
+            self.st('import os.path, sys',
+                "os.path.__name__, sys.__name__", (os.path.__name__, "sys"))
+        with subtests.test():
+            self.st('import sys, os.path as osp',
+                "osp.__name__, sys.__name__", (os.path.__name__, "sys"))
+        with subtests.test():
+            self.st('import os.path as osp',
+                "osp.__name__", os.path.__name__)
+        with subtests.test():
+            self.st('from os import path',
+                "path.__name__", os.path.__name__)
+        with subtests.test():
+            self.st('from os import path, sep',
+                "path.__name__, sep", (os.path.__name__, os.sep))
+        with subtests.test():
+            self.st('from os import path as p',
+                "p.__name__", os.path.__name__)
+        with subtests.test():
+            self.st('from os import *',
+                "path.__name__, sep", (os.path.__name__, os.sep))
+        with subtests.test():
+            self.st('''
             class A(object):
                 def m(self):
                     from __foo__.bar import x
@@ -322,12 +403,17 @@ class TestCompiler(BaseTestCompiler):
                 msg = str(e)
             ''', "msg", "No module named __foo__")
 
-    def test_if_stmts(self):
-        yield self.st, "a = 42\nif a > 10: a += 2", "a", 44
-        yield self.st, "a=5\nif 0: a=7", "a", 5
-        yield self.st, "a=5\nif 1: a=7", "a", 7
-        yield self.st, "a=5\nif a and not not (a<10): a=7", "a", 7
-        yield self.st, """
+    def test_if_stmts(self, subtests):
+        with subtests.test():
+            self.st("a = 42\nif a > 10: a += 2", "a", 44)
+        with subtests.test():
+            self.st("a=5\nif 0: a=7", "a", 5)
+        with subtests.test():
+            self.st("a=5\nif 1: a=7", "a", 7)
+        with subtests.test():
+            self.st("a=5\nif a and not not (a<10): a=7", "a", 7)
+        with subtests.test():
+            self.st("""
             lst = []
             for a in range(10):
                 if a < 3:
@@ -337,8 +423,9 @@ class TestCompiler(BaseTestCompiler):
                 else:
                     a += 40
                 lst.append(a)
-            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49]
-        yield self.st, """
+            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49])
+        with subtests.test():
+            self.st("""
             lst = []
             for a in range(10):
                 b = (a & 7) ^ 1
@@ -355,13 +442,13 @@ class TestCompiler(BaseTestCompiler):
                 if (not a) and (not 1) and (not b): lst.append('C')
                 if (not a) and (not 0) and (not b): lst.append('D')
             """, "lst", ['A', 'B', '-C', '-D', 'A', 'B', 'A', 'B', '-C',
-                         '-D', 'A', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                         '-C', '-D', 'A', 'B']
+                      '-D', 'A', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                      '-C', '-D', 'A', 'B'])
 
-    def test_docstrings(self):
+    def test_docstrings(self, subtests):
         for source, expected in [
             ('''def foo(): return 1''',      None),
             ('''class foo: pass''',          None),
@@ -389,44 +476,64 @@ class TestCompiler(BaseTestCompiler):
                 exec "'moduledoc'" in foo.__dict__
              ''',                            "moduledoc"),
             ]:
-            yield self.simple_test, source, "foo.__doc__", expected
+            with subtests.test(source=source):
+                self.simple_test(source, "foo.__doc__", expected)
 
-    def test_in(self):
-        yield self.st, "n = 5; x = n in [3,4,5]", 'x', True
-        yield self.st, "n = 5; x = n in [3,4,6]", 'x', False
-        yield self.st, "n = 5; x = n in [3,4,n]", 'x', True
-        yield self.st, "n = 5; x = n in [3,4,n+1]", 'x', False
-        yield self.st, "n = 5; x = n in (3,4,5)", 'x', True
-        yield self.st, "n = 5; x = n in (3,4,6)", 'x', False
-        yield self.st, "n = 5; x = n in (3,4,n)", 'x', True
-        yield self.st, "n = 5; x = n in (3,4,n+1)", 'x', False
+    def test_in(self, subtests):
+        with subtests.test():
+            self.st("n = 5; x = n in [3,4,5]", 'x', True)
+        with subtests.test():
+            self.st("n = 5; x = n in [3,4,6]", 'x', False)
+        with subtests.test():
+            self.st("n = 5; x = n in [3,4,n]", 'x', True)
+        with subtests.test():
+            self.st("n = 5; x = n in [3,4,n+1]", 'x', False)
+        with subtests.test():
+            self.st("n = 5; x = n in (3,4,5)", 'x', True)
+        with subtests.test():
+            self.st("n = 5; x = n in (3,4,6)", 'x', False)
+        with subtests.test():
+            self.st("n = 5; x = n in (3,4,n)", 'x', True)
+        with subtests.test():
+            self.st("n = 5; x = n in (3,4,n+1)", 'x', False)
 
-    def test_for_loops(self):
-        yield self.st, """
+    def test_for_loops(self, subtests):
+        with subtests.test():
+            self.st("""
             total = 0
             for i in [2, 7, 5]:
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, """
+        """, 'total', 2 + 7 + 5)
+        with subtests.test():
+            self.st("""
             total = 0
             for i in (2, 7, 5):
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, """
+        """, 'total', 2 + 7 + 5)
+        with subtests.test():
+            self.st("""
             total = 0
             for i in [2, 7, total+5]:
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, "x = sum([n+2 for n in [6, 1, 2]])", 'x', 15
-        yield self.st, "x = sum([n+2 for n in (6, 1, 2)])", 'x', 15
-        yield self.st, "k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15
-        yield self.st, "k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15
-        yield self.st, "x = sum(n+2 for n in [6, 1, 2])", 'x', 15
-        yield self.st, "x = sum(n+2 for n in (6, 1, 2))", 'x', 15
-        yield self.st, "k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15
-        yield self.st, "k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15
+        """, 'total', 2 + 7 + 5)
+        with subtests.test():
+            self.st("x = sum([n+2 for n in [6, 1, 2]])", 'x', 15)
+        with subtests.test():
+            self.st("x = sum([n+2 for n in (6, 1, 2)])", 'x', 15)
+        with subtests.test():
+            self.st("k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15)
+        with subtests.test():
+            self.st("k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15)
+        with subtests.test():
+            self.st("x = sum(n+2 for n in [6, 1, 2])", 'x', 15)
+        with subtests.test():
+            self.st("x = sum(n+2 for n in (6, 1, 2))", 'x', 15)
+        with subtests.test():
+            self.st("k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15)
+        with subtests.test():
+            self.st("k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15)
 
-    def test_closure(self):
+    def test_closure(self, subtests):
         decl = py.code.Source("""
             def make_adder(n):
                 def add(m):
@@ -434,7 +541,8 @@ class TestCompiler(BaseTestCompiler):
                 return add
         """)
         decl = str(decl) + "\n"
-        yield self.st, decl + "x = make_adder(40)(2)", 'x', 42
+        with subtests.test():
+            self.st(decl + "x = make_adder(40)(2)", 'x', 42)
 
         decl = py.code.Source("""
             def f(a, g, e, c):
@@ -448,8 +556,9 @@ class TestCompiler(BaseTestCompiler):
             A2, B2, C2, G2 = F(1, 4)
         """)
         decl = str(decl) + "\n"
-        yield self.st, decl, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1', \
-                             (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 )
+        with subtests.test():
+            self.st(decl, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1',
+                          (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 ))
 
         decl = py.code.Source("""
             def f((a, b)):
@@ -459,7 +568,8 @@ class TestCompiler(BaseTestCompiler):
             x = f((1, 2))((3, 4))
         """)
         decl = str(decl) + "\n"
-        yield self.st, decl, 'x', (1, 2, 3, 4)
+        with subtests.test():
+            self.st(decl, 'x', (1, 2, 3, 4))
 
     def test_closure_error(self):
         source = """if 1:
@@ -474,7 +584,7 @@ class TestCompiler(BaseTestCompiler):
         assert msg == "Can't delete variable used in nested scopes: 'a'"
 
     def test_try_except_finally(self):
-        yield self.simple_test, """
+        self.simple_test("""
             try:
                 x = 5
                 try:
@@ -484,29 +594,31 @@ class TestCompiler(BaseTestCompiler):
                     x += 1
             except ValueError:
                 x *= 7
-        """, 'x', 42
+        """, 'x', 42)
 
-    def test_while_loop(self):
-        yield self.simple_test, """
+    def test_while_loop(self, subtests):
+        with subtests.test():
+            self.simple_test("""
             comments = [42]
             comment = '# foo'
             while comment[:1] == '#':
                 comments[:0] = [comment]
                 comment = ''
-        """, 'comments', ['# foo', 42]
-        yield self.simple_test, """
+        """, 'comments', ['# foo', 42])
+        with subtests.test():
+            self.simple_test("""
              while 0:
                  pass
              else:
                  x = 1
-        """, "x", 1
+        """, "x", 1)
 
     def test_return_lineno(self):
         # the point of this test is to check that there is no code associated
         # with any line greater than 4.
         # The implict return will have the line number of the last statement
         # so we check that that line contains exactly the implicit return None
-        yield self.simple_test, """\
+        self.simple_test("""\
             def ireturn_example():    # line 1
                 global b              # line 2
                 if a == b:            # line 3
@@ -519,12 +631,15 @@ class TestCompiler(BaseTestCompiler):
             addrreturn = linestarts[-1][0]
             x = [addrreturn == (len(co.co_code) - 4)]
             x.extend([lineno for addr, lineno in linestarts])
-        """, 'x', [True, 3, 4, 6]
+        """, 'x', [True, 3, 4, 6])
 
-    def test_type_of_constants(self):
-        yield self.simple_test, "x=[0, 0L]", 'type(x[1])', long
-        yield self.simple_test, "x=[(1,0), (1,0L)]", 'type(x[1][1])', long
-        yield self.simple_test, "x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True
+    def test_type_of_constants(self, subtests):
+        with subtests.test():
+            self.simple_test("x=[0, 0L]", 'type(x[1])', long)
+        with subtests.test():
+            self.simple_test("x=[(1,0), (1,0L)]", 'type(x[1][1])', long)
+        with subtests.test():
+            self.simple_test("x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True)
 
     def test_pprint(self):
         # a larger example that showed a bug with jumps
@@ -617,7 +732,7 @@ class TestCompiler(BaseTestCompiler):
         g = {}
         exec decl in g
         expected = g['_safe_repr']([5], {}, 3, 0)
-        yield self.st, decl + 'x=_safe_repr([5], {}, 3, 0)', 'x', expected
+        self.st(decl + 'x=_safe_repr([5], {}, 3, 0)', 'x', expected)
 
     def test_mapping_test(self):
         decl = py.code.Source("""
@@ -688,7 +803,7 @@ class TestCompiler(BaseTestCompiler):
                 return 42
         """)
         decl = str(decl) + '\n'
-        yield self.simple_test, decl + 'r = test_read(X())', 'r', 42
+        self.simple_test(decl + 'r = test_read(X())', 'r', 42)
 
     def test_stack_depth_bug(self):
         decl = py.code.Source("""
@@ -702,7 +817,7 @@ class TestCompiler(BaseTestCompiler):
         r = None
         """)
         decl = str(decl) + '\n'
-        yield self.simple_test, decl, 'r', None
+        self.simple_test(decl, 'r', None)
 
     def test_indentation_error(self):
         source = py.code.Source("""
@@ -858,10 +973,10 @@ class TestCompiler(BaseTestCompiler):
         code = compile_with_astcompiler(source, 'exec', self.space)
 
     def test_lambda(self):
-        yield self.st, "y = lambda x: x", "y(4)", 4
+        self.st("y = lambda x: x", "y(4)", 4)
 
     def test_backquote_repr(self):
-        yield self.st, "x = None; y = `x`", "y", "None"
+        self.st("x = None; y = `x`", "y", "None")
 
     def test_deleting_attributes(self):
         test = """if 1:
@@ -874,7 +989,7 @@ class TestCompiler(BaseTestCompiler):
             pass
         else:
             raise AssertionError("attribute not removed")"""
-        yield self.st, test, "X.__name__", "X"
+        self.st(test, "X.__name__", "X")
 
     def test_lots_of_loops(self):
         source = "for x in y: pass\n" * 1000
@@ -963,10 +1078,12 @@ class TestCompiler(BaseTestCompiler):
         finally:
             space.call_function(w_set_debug, space.w_True)
 
-    def test_dont_fold_equal_code_objects(self):
-        yield self.st, "f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float
-        yield (self.st, "x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
-                        'repr(x)', '(0.0, -0.0)')
+    def test_dont_fold_equal_code_objects(self, subtests):
+        with subtests.test():
+            self.st("f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float)
+        with subtests.test():
+            self.st("x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
+                    'repr(x)', '(0.0, -0.0)')
 
 class TestCompilerRevDB(BaseTestCompiler):
     spaceconfig = {"translation.reverse_debugger": True}

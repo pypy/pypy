@@ -9,7 +9,7 @@ class TestStdlib:
         source = filepath.read()
         compile_with_astcompiler(source, mode='exec', space=space)
 
-    def test_all(self):
+    def test_all(self, subtests):
         space = self.space
         libpythondir = space.str_w(space.appexec((), """():
         import os
@@ -18,4 +18,5 @@ class TestStdlib:
         files = p.listdir("*.py")
         files.sort()
         for s in files:
-            yield self.check_file_compile, s
+            with subtests.test(filename=s.basename):
+                self.check_file_compile(s)
