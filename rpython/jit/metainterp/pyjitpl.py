@@ -2878,7 +2878,7 @@ class MetaInterp(object):
             # (bit crude, but creating a segmented bridge is generally
             # quite safe)
             loop_token = self.resumekey_original_loop_token
-            loop_token.retraced_count |= loop_token.FORCE_BRIDGE_SEGMENTING
+            loop_token.force_bridge_segmenting = True
             debug_print("enable bridge segmenting of base loop")
         debug_stop("jit-disableinlining")
 
