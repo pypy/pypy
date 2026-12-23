@@ -807,6 +807,58 @@ def test_tcp_recvmsg_into():
     cli.close()
     serv.close()
 
+@pytest.mark.skipif(os.name == 'nt', reason="no recvmsg on win32")
+def test_recvmsg_truncated_ancillary():
+    _check_recvmsg_truncated_ancillary(False)
+
+@pytest.mark.skipif(os.name == 'nt', reason="no recvmsg on win32")
+def test_recvmsg_into_truncated_ancillary():
+    _check_recvmsg_truncated_ancillary(True)
+
+def _check_recvmsg_truncated_ancillary(into):
+    # like CPython: ancillary data that does not fit is truncated with a
+    # RuntimeWarning, it is not an error
+    import _socket, struct, warnings
+    a, b = _socket.socketpair(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    fds = struct.pack('ii', a.fileno(), b.fileno())
+
+    def recv(ancbufsize):
+        a.sendmsg([b'x'], [(_socket.SOL_SOCKET, _socket.SCM_RIGHTS, fds)])
+        if into:
+            buf = bytearray(1)
+            nbytes, ancdata, flags, addr = b.recvmsg_into([buf], ancbufsize)
+            assert nbytes == 1
+            msg = bytes(buf)
+        else:
+            msg, ancdata, flags, addr = b.recvmsg(1, ancbufsize)
+        assert msg == b'x'
+        for level, type, data in ancdata:
+            for i in range(len(data) // 4):
+                os.close(struct.unpack('i', data[i * 4:i * 4 + 4])[0])
+        return ancdata, flags
+
+    try:
+        # room for the header and one of the two descriptors
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            ancdata, flags = recv(_socket.CMSG_LEN(4))
+        assert flags & _socket.MSG_CTRUNC
+        assert len(ancdata) == 1
+        assert len(ancdata[0][2]) == 4
+        assert [x.category for x in w] == [RuntimeWarning]
+        assert 'truncated ancillary data' in str(w[0].message)
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            ancdata, flags = recv(_socket.CMSG_SPACE(2 * 4))
+        assert not flags & _socket.MSG_CTRUNC
+        assert len(ancdata) == 1
+        assert len(ancdata[0][2]) == 2 * 4
+        assert w == []
+    finally:
+        a.close()
+        b.close()
+
 def test_tcp_family():
     import _socket as socket
     cli = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

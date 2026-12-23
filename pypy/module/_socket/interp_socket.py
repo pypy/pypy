@@ -245,6 +245,11 @@ else:
                 chr((v >> 8) & 0xff) + chr(v & 0xff))
 
 
+def _warn_truncated_ancillary(space):
+    space.warn(space.newtext(
+        "received malformed or improperly-truncated ancillary data"),
+        space.w_RuntimeWarning)
+
 class W_Socket(W_Root):
     def __init__(self, space, sock=None):
         self.space = space
@@ -599,7 +604,8 @@ class W_Socket(W_Root):
             raise oefmt(space.w_ValueError, "invalid ancillary data buffer length")
         while True:
             try:
-                recvtup = self.sock.recvmsg(message_size, ancbufsize, flags)
+                recvtup = self.sock.recvmsg_ex(message_size, ancbufsize, flags)
+                truncated = recvtup[4]
                 w_message = space.newbytes(recvtup[0])
                 anclist = []
                 for l in recvtup[1]:
@@ -617,6 +623,8 @@ class W_Socket(W_Root):
                 break
             except SocketError as e:
                 converted_error(space, e, eintr_retry=True)
+        if truncated:
+            _warn_truncated_ancillary(space)
         return rettup
 
     @unwrap_spec(ancbufsize=int, flags=int)
@@ -683,8 +691,8 @@ class W_Socket(W_Root):
 
         while True:
             try:
-                recvtup = self.sock.recvmsg_into(rawbufs, ancbufsize, flags)
-                nbytes, ancdata, retflag, address = recvtup
+                recvtup = self.sock.recvmsg_into_ex(rawbufs, ancbufsize, flags)
+                nbytes, ancdata, retflag, address, truncated = recvtup
                 w_nbytes = space.newint(nbytes)
                 anclist = []
                 for level, type, anc in ancdata:
@@ -714,6 +722,8 @@ class W_Socket(W_Root):
                 buffers[i].setslice(0, rawbufs[i].getslice(0, 1, n_read))
             if n_remaining == 0:
                 break
+        if truncated:
+            _warn_truncated_ancillary(space)
         return rettup
 
     @unwrap_spec(data='bufferstr', flags=int)
