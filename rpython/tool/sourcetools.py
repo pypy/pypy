@@ -8,7 +8,7 @@
 
 import sys, os, inspect, types
 import py
-from rpython.tool.twothree import getargspec
+from rpython.tool.twothree import get_function, getargspec
 
 def render_docstr(func, indent_str='', closing_str=''):
     """ Render a docstring as a string of lines.
@@ -242,7 +242,8 @@ def compile_template(source, resultname):
 # ____________________________________________________________
 
 def func_with_new_name(func, newname, globals=None):
-    """Make a renamed copy of a function."""
+    """Make a renamed copy of a function, or of the function of a method."""
+    func = get_function(func)
     if globals is None:
         globals = func.__globals__
     f = types.FunctionType(func.__code__, globals, newname,

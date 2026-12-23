@@ -1,4 +1,3 @@
-import types
 
 from rpython.flowspace.model import FunctionGraph, Link, Block, SpaceOperation
 from rpython.annotator import model as annmodel
@@ -21,7 +20,6 @@ from rpython.rtyper.rmodel import (Repr, inputconst, CanBeNull, mangle,
     warning, impossible_repr)
 from rpython.tool.pairtype import pair, pairtype
 from rpython.translator.unsimplify import varoftype
-from rpython.tool.twothree import get_function
 
 
 def small_cand(rtyper, s_pbc):
@@ -288,9 +286,7 @@ class FunctionsPBCRepr(CanBeNull, FunctionReprBase):
         return result
 
     def convert_const(self, value):
-        if isinstance(value, types.MethodType) and value.im_self is None:
-            value = get_function(value)  # unbound method -> bare function
-        elif isinstance(value, staticmethod):
+        if isinstance(value, staticmethod):
             value = value.__get__(42)  # hackish, get the function wrapped by staticmethod
         if value is None:
             null = nullptr(self.lowleveltype.TO)
@@ -434,8 +430,6 @@ class SmallFunctionSetPBCRepr(FunctionReprBase):
         return chr(self.descriptions.index(funcdesc))
 
     def convert_const(self, value):
-        if isinstance(value, types.MethodType) and value.im_self is None:
-            value = get_function(value)   # unbound method -> bare function
         if value is None:
             assert self.descriptions[0] is None
             return chr(0)

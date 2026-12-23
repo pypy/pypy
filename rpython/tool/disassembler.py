@@ -93,8 +93,7 @@ def dis(x=None):
         return
     if type(x) is types.InstanceType:
         x = x.__class__
-    if hasattr(x, 'im_func'):
-        x = get_function(x)
+    x = get_function(x)
     if hasattr(x, 'func_code'):
         x = x.__code__
     if hasattr(x, '__dict__'):

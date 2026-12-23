@@ -20,10 +20,7 @@ IS_PYPY = "__pypy__" in sys.builtin_module_names
 class Base:
     def codetest(self, func, **kwds):
         import inspect
-        try:
-            func = get_function(func)
-        except AttributeError:
-            pass
+        func = get_function(func)
         #name = func.func_name
         graph = build_flow(func, **kwds)
         graph.source = inspect.getsource(func)

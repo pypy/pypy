@@ -732,7 +732,7 @@ class FqTagEntry(ExtRegistryEntry):
         from rpython.rtyper.rclass import InstanceRepr
         translator = hop.rtyper.annotator.translator
         fq = hop.args_s[0].const
-        graph = translator._graphof(get_function(fq.finalizer_trigger))
+        graph = translator._graphof(fq.finalizer_trigger)
         InstanceRepr.check_graph_of_del_does_not_call_too_much(hop.rtyper,
                                                                graph)
         hop.exception_cannot_occur()

@@ -181,8 +181,7 @@ if obj is a class or ClassDef the class definition graph is shown"""
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = get_function(obj)
+        obj = get_function(obj)
         if isinstance(obj, types.FunctionType):
             page = graphpage.LocalizedCallGraphPage(translator, self._allgraphs(obj))
         elif isinstance(obj, FunctionGraph):
@@ -363,8 +362,7 @@ show flow graph for function obj, obj can be an expression or a dotted name
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = get_function(obj)
+        obj = get_function(obj)
         if isinstance(obj, types.FunctionType):
             graphs = self._allgraphs(obj)
         elif isinstance(obj, FunctionGraph):
@@ -393,8 +391,7 @@ show localized call-graph for function obj, obj can be an expression or a dotted
         obj = self._getobj(arg)
         if obj is None:
             return
-        if hasattr(obj, 'im_func'):
-            obj = get_function(obj)
+        obj = get_function(obj)
         if isinstance(obj, types.FunctionType):
             graphs = self._allgraphs(obj)
         elif isinstance(obj, FunctionGraph):
