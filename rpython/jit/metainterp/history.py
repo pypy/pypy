@@ -434,12 +434,13 @@ class JitCellToken(AbstractDescr):
     was compiled; but the LoopDescr remains alive and points to the
     generated assembler.
     """
-    FORCE_BRIDGE_SEGMENTING = 1 # stored in retraced_count
-
     target_tokens = None
     failed_states = None
     retraced_count = 0
     invalidated = False
+    # set if a bridge from this loop got too long without there being a function
+    # that could be blamed. the next bridges are segmented, if necessary
+    force_bridge_segmenting = False
     outermost_jitdriver_sd = None
     # and more data specified by the backend when the loop is compiled
     number = -1
@@ -466,12 +467,6 @@ class JitCellToken(AbstractDescr):
 
     def dump(self):
         self.compiled_loop_token.cpu.dump_loop_token(self)
-
-    def get_retraced_count(self):
-        return self.retraced_count >> 1
-
-    def set_retraced_count(self, value):
-        self.retraced_count = (value << 1) | (self.retraced_count & 1)
 
 class TargetToken(AbstractDescr):
     _ll_loop_code = 0     # for the backend.  If 0, we know that it is

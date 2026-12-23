@@ -234,6 +234,19 @@ class CBuilder(object):
         return extrafiles
 
 
+def _cc_is_clang(cc):
+    """Ask the compiler whether it is clang: 'cc' and, on Darwin, 'gcc'
+    are clang under another name."""
+    import subprocess
+    try:
+        p = subprocess.Popen(cc.split() + ['--version'],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = p.communicate()[0]
+    except OSError:
+        return False
+    return 'clang' in out
+
+
 class CStandaloneBuilder(CBuilder):
     standalone = True
     split = True
@@ -388,9 +401,12 @@ class CStandaloneBuilder(CBuilder):
             llvm_profdata = ""
 
             cc = self.translator.platform.cc
+            # The name is not enough: CC is often plain "cc", and on Darwin
+            # "gcc" is clang too, so ask the compiler
+            is_clang = "clang" in cc or _cc_is_clang(cc)
 
             # Locate llvm-profdata
-            if "clang" in cc:
+            if is_clang:
                 clang_bin = cc
                 path = os.environ.get("PATH").split(":")
                 profdata_found = False
@@ -435,26 +451,18 @@ class CStandaloneBuilder(CBuilder):
                         "Please add it to PATH and run the translation again.")
 
             # Set the PGO flags
-            if "clang" in cc:
-                # Any changes made here should be reflected in the GCC+Darwin case below
+            if is_clang:
                 coverage_flag = '--coverage'
                 profopt_gen_flag = "-fprofile-instr-generate"
                 profopt_use_flag = "-fprofile-instr-use=code.profclangd"
                 profopt_merger = "%s merge -output=code.profclangd *.profclangr" % llvm_profdata
                 profopt_file = 'LLVM_PROFILE_FILE="code-%p.profclangr"'
-            elif "gcc" in cc:
-                if sys.platform == 'darwin':
-                    coverage_flag = '--coverage'
-                    profopt_gen_flag = "-fprofile-instr-generate"
-                    profopt_use_flag = "-fprofile-instr-use=code.profclangd"
-                    profopt_merger = "%s merge -output=code.profclangd *.profclangr" % llvm_profdata
-                    profopt_file = 'LLVM_PROFILE_FILE="code-%p.profclangr"'
-                else:
-                    coverage_flag = '-lgcov'
-                    profopt_gen_flag = "-fprofile-generate"
-                    profopt_use_flag = "-fprofile-use -fprofile-correction"
-                    profopt_merger = "true"
-                    profopt_file = ""
+            else:
+                coverage_flag = "-lgcov"
+                profopt_gen_flag = "-fprofile-generate"
+                profopt_use_flag = "-fprofile-use -fprofile-correction"
+                profopt_merger = "true"
+                profopt_file = ""
 
             if self.config.translation.shared:
                 mk.rule('$(PROFOPT_TARGET)',
