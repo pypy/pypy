@@ -114,3 +114,27 @@ class TestIncminimarkBugs(BaseDirectGCTest):
         with pytest.raises(MemoryError):
             self.malloc(VAR, 10**14)
         assert self.gc.next_major_collection_threshold < 100 * before
+
+    # ---- deal_with_objects_with_finalizers() walks into prebuilt objects
+
+    def test_dying_finalizer_does_not_count_prebuilt_objects(self):
+        # visit() ignores GCFLAG_NO_HEAP_PTRS objects, but the finalization
+        # ordering logic does not. So all the immortal prebuilt objects that
+        # are reachable from a dying object with a finalizer are traced at
+        # every major collection, and their size is subtracted from the
+        # memory usage that the next threshold is computed from.
+        prebuilts = [lltype.malloc(S, immortal=True, zero=True)
+                     for i in range(50)]
+        for i, prebuilt in enumerate(prebuilts):
+            self.consider_constant(prebuilt)
+            if i > 0:
+                prebuilt.next = prebuilts[i - 1]
+        self.gc.finalizer_lock = True     # don't try to call any finalizer
+        p = self.malloc(S)
+        p.x = 1
+        self.write(p, 'next', prebuilts[-1])
+        self.gc.register_finalizer(-1, lltype.cast_opaque_ptr(llmemory.GCREF, p))
+        self.gc.collect()
+        size = llmemory.raw_malloc_usage(
+            self.gc.gcheaderbuilder.size_gc_header + self.gc.get_size(adr(prebuilts[0])))
+        assert self.gc.kept_alive_by_finalizer <= size     # only 'p'

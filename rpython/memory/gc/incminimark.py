@@ -2967,6 +2967,8 @@ class IncrementalMiniMarkGC(MovingGCBase):
             pending.append(x)
             while pending.non_empty():
                 y = pending.pop()
+                if self.header(y).tid & GCFLAG_NO_HEAP_PTRS:
+                    continue    # prebuilt, never dies: same as in visit()
                 state = self._finalization_state(y)
                 if state == 0:
                     self._bump_finalization_state_from_0_to_1(y)
