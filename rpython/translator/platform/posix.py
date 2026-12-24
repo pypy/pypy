@@ -4,7 +4,7 @@ from __future__ import print_function
 import py, os, sys
 
 from rpython.translator.platform import (
-    Platform, log, _run_subprocess, CompilationError)
+    Platform, log, _run_subprocess, CompilationError, cc_is_clang)
 from rpython.config.support import detect_pax
 
 import rpython
@@ -233,12 +233,21 @@ class BasePosix(Platform):
         if detect_pax():
             postcompile_rule[2].append('attr -q -s pax.flags -V m $(BIN)')
 
-        if "gcc" in self.cc and headers_to_precompile:
+        is_clang = bool(headers_to_precompile) and cc_is_clang(self.cc)
+        if is_clang or ("gcc" in self.cc and headers_to_precompile):
             precompiled_header = headers_to_precompile[0].basename
-            pch = "%s.gch" % precompiled_header
+            pch = precompiled_header + ('.pch' if is_clang else '.gch')
             extra_rules = [(pch, str(precompiled_header), '$(CC) $(CFLAGS) $(CFLAGSEXTRA) -o $@ -c $< $(INCLUDEDIRS)')]
             m.definition('PRECOMPILEDHEADERS', [pch])
             o_dependency = '%.c ' + pch
+            if is_clang:
+                # clang only uses a precompiled header when asked to, and
+                # the files in no_precompile_cfiles do not compile with it
+                m.definition('PCHOBJECTS', [
+                    ofile for cfile, ofile in zip(cfiles, rel_ofiles)
+                    if cfile not in no_precompile_cfiles])
+                extra_rules.append(('$(PCHOBJECTS): %.o', o_dependency, '$(CC) $(CFLAGS) $(CFLAGSEXTRA) -include-pch ' + pch + ' -o $@ -c $< $(INCLUDEDIRS)'))
+                o_dependency = '%.c'
         else:
             pch = ""
             extra_rules = []

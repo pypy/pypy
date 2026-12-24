@@ -14,6 +14,7 @@ from rpython.translator.c.database import LowLevelDatabase
 from rpython.translator.c.extfunc import pre_include_code_lines
 from rpython.translator.c.support import log, c_char_array_constant
 from rpython.translator.gensupp import uniquemodulename, NameManager
+from rpython.translator.platform import cc_is_clang
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 
 
@@ -234,19 +235,6 @@ class CBuilder(object):
         return extrafiles
 
 
-def _cc_is_clang(cc):
-    """Ask the compiler whether it is clang: 'cc' and, on Darwin, 'gcc'
-    are clang under another name."""
-    import subprocess
-    try:
-        p = subprocess.Popen(cc.split() + ['--version'],
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        out = p.communicate()[0]
-    except OSError:
-        return False
-    return 'clang' in out
-
-
 class CStandaloneBuilder(CBuilder):
     standalone = True
     split = True
@@ -401,9 +389,7 @@ class CStandaloneBuilder(CBuilder):
             llvm_profdata = ""
 
             cc = self.translator.platform.cc
-            # The name is not enough: CC is often plain "cc", and on Darwin
-            # "gcc" is clang too, so ask the compiler
-            is_clang = "clang" in cc or _cc_is_clang(cc)
+            is_clang = cc_is_clang(cc)
 
             # Locate llvm-profdata
             if is_clang:
