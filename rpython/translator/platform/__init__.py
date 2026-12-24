@@ -25,6 +25,18 @@ class CompilationError(Exception):
 
     __str__ = __repr__
 
+def cc_is_clang(cc):
+    """Whether the compiler is clang. The name is not enough: CC is often
+    plain 'cc', and on Darwin 'gcc' is clang too, so ask the compiler."""
+    if 'clang' in cc:
+        return True
+    args = cc.split() + ['--version']
+    try:
+        returncode, stdout, stderr = _run_subprocess(args[0], args[1:])
+    except EnvironmentError:
+        return False
+    return 'clang' in stdout
+
 class ExecutionResult(object):
     def __init__(self, returncode, out, err):
         self.returncode = returncode
