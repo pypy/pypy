@@ -614,6 +614,7 @@ As should be clear by now, the translation toolchain of PyPy is a flexible
 and complicated beast, formed from many separate components.
 
 .. digraph:: translation
+   :alt: Flow chart of the translation toolchain: Input Program, Flow Analysis, Annotator, RTyper, optional Backend Optimizations, Exception Transformer, GC Transformer, GenC, ANSI C code
 
    graph [fontname = "Sans-Serif", size="6.00"]
    node [fontname = "Sans-Serif"]

@@ -25,16 +25,15 @@ import sys, os
 # on_rtd is whether we are on readthedocs.org, this line of code grabbed from docs.readthedocs.org
 on_rtd = os.environ.get('READTHEDOCS', None) == 'True'
 
-if on_rtd:  # only import and set the theme if we're building docs locally
-    html_theme = "sphinx_rtd_theme"
-else:
-    try:
-        import sphinx_rtd_theme
-        html_theme = 'sphinx_rtd_theme'
-        html_theme_path = [sphinx_rtd_theme.get_html_theme_path()]
-    except ImportError:
-        print('sphinx_rtd_theme is not installed')
-        html_theme = 'default'
+try:
+    import sphinx_rtd_theme
+    html_theme = 'sphinx_rtd_theme'
+except ImportError:
+    print('sphinx_rtd_theme is not installed')
+    html_theme = 'default'
+
+# Set canonical URL from the Read the Docs Domain
+html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
 
 # -- General configuration -----------------------------------------------------
 
@@ -46,18 +45,7 @@ else:
 extensions = ['sphinx.ext.extlinks',
               'sphinx.ext.intersphinx',
               'sphinx.ext.graphviz',
-              'sphinx_affiliates',
              ]
-
-# Canonical URL (including the '/') so searching from pypy docs finds these
-affiliate_options = {
-    'canonical_url': "https://rpython.readthedocs.io/en/latest"
-}
-
-# Other sites to add to the search of this site
-sphinx_affiliates = [
-    'https://doc.pypy.org/affiliate_searchindex.js',
-]
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['_templates']
@@ -240,8 +228,8 @@ latex_documents = [
 #latex_domain_indices = True
 
 
-intersphinx_mapping = {'python': ('http://docs.python.org/2.7', None),
-                       'pypy': ('http://pypy.readthedocs.org/en/latest/', None)}
+intersphinx_mapping = {'python': ('https://docs.python.org/2.7', None),
+                       'pypy': ('https://doc.pypy.org/', None)}
 
 
 # -- Options for manual page output --------------------------------------------
@@ -277,4 +265,4 @@ texinfo_documents = [
 # How to display URL addresses: 'footnote', 'no', or 'inline'.
 #texinfo_show_urls = 'footnote'
 
-extlinks = {'source': ('https://github.com/pypy/pypy/blob/main/%s', '')}
+extlinks = {'source': ('https://github.com/pypy/pypy/blob/main/%s', '%s')}
