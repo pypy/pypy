@@ -814,6 +814,37 @@ class BaseBackendTest(Runner):
             assert self.execute_operation(opname, args, 'void') == None
             assert self.guard_failed
 
+    def test_guard_value_float_compares_bits(self):
+        # after the guard the constant is used instead of the box, so the two
+        # must be the same in the sense of ConstFloat.same_constant()
+        if not self.cpu.supports_floats:
+            py.test.skip("requires floats")
+        nan = longlong2float.longlong2float(0x7ff8000000000000)
+        nan2 = longlong2float.longlong2float(0x7ff8000000000001)
+        inf = float("inf")
+        values = [0.0, -0.0, 1.5, -1.5, inf, -inf, nan, nan2]
+        for i, const in enumerate(values):
+            f0 = InputArgFloat()
+            f1 = ResOperation(rop.FLOAT_NEG, [f0])
+            guard = ResOperation(rop.GUARD_VALUE, [f1, constfloat(const)],
+                                 descr=BasicFailDescr(1))
+            guard.setfailargs([f0, f1])
+            finish = ResOperation(rop.FINISH, [f1], descr=BasicFinalDescr(2))
+            looptoken = JitCellToken()
+            self.cpu.compile_loop([f0], [f1, guard, finish], looptoken)
+            for j, value in enumerate(values):
+                neg = longlong.getfloatstorage(-value)
+                deadframe = self.cpu.execute_token(looptoken, neg)
+                fail = self.cpu.get_latest_descr(deadframe)
+                assert fail.identifier == (2 if i == j else 1)
+                if i != j:
+                    # the failure must see the unchanged values
+                    for index, expected in enumerate([-value, value]):
+                        got = self.cpu.get_float_value(deadframe, index)
+                        assert (longlong.extract_bits(got) ==
+                                longlong.extract_bits(
+                                    longlong.getfloatstorage(expected)))
+
     def test_failing_guard_class(self):
         t_box, T_box, _ = self.alloc_instance(self.T)
         u_box, U_box, _ = self.alloc_instance(self.U)

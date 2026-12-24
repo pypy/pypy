@@ -1249,7 +1249,12 @@ class LLFrame(object):
             self.fail_guard(descr)
 
     def execute_guard_value(self, descr, arg1, arg2):
-        if arg1 != arg2:
+        if isinstance(arg1, float):
+            # compare the bits, like ConstFloat.same_constant()
+            same = longlong.extract_bits(arg1) == longlong.extract_bits(arg2)
+        else:
+            same = arg1 == arg2
+        if not same:
             self.fail_guard(descr, extra_value=arg1)
 
     def execute_guard_nonnull(self, descr, arg):
