@@ -845,8 +845,13 @@ def _check_recvmsg_truncated_ancillary(into):
         assert flags & _socket.MSG_CTRUNC
         assert len(ancdata) == 1
         assert len(ancdata[0][2]) == 4
-        assert [x.category for x in w] == [RuntimeWarning]
-        assert 'truncated ancillary data' in str(w[0].message)
+        if sys.platform == 'darwin':
+            # the kernel leaves cmsg_len larger than what fit
+            assert [x.category for x in w] == [RuntimeWarning]
+            assert 'truncated ancillary data' in str(w[0].message)
+        elif sys.platform.startswith('linux'):
+            # the kernel rewrites cmsg_len to the truncated size
+            assert w == []
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter('always')
