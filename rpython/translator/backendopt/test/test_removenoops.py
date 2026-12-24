@@ -142,7 +142,7 @@ def test_remove_duplicate_casts():
     ops = getops(graph)
     assert len(ops['cast_pointer']) < num_cast_pointer
     print(len(ops['cast_pointer']), num_cast_pointer)
-    graph_getsum = graphof(t, B.getsum.im_func)
+    graph_getsum = graphof(t, B.getsum)
     num_cast_pointer = len(getops(graph_getsum)['cast_pointer'])
     changed = remove_duplicate_casts(graph_getsum, t)
     assert changed

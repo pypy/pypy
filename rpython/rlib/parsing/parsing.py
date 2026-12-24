@@ -233,7 +233,7 @@ class ParserCompiler(object):
         # XXX
         parsetable = self.parser.parsetablefactory([], self.parser)
         kls.terminal_equality = func_with_new_name(
-            parsetable.terminal_equality.im_func,
+            parsetable.terminal_equality,
             "terminal_equality_compileable")
         return kls
 

@@ -1328,7 +1328,7 @@ class TestAnnotateTestCase:
         a = self.RPythonAnnotator()
         s = a.build_types(f, [int, int])
 
-        executedesc = a.bookkeeper.getdesc(I.execute.im_func)
+        executedesc = a.bookkeeper.getdesc(I.execute)
         assert len(executedesc._cache) == 2
 
         assert len(executedesc._cache[(0, 'star', 2)].startblock.inputargs) == 4
@@ -2452,7 +2452,7 @@ class TestAnnotateTestCase:
         t = a.translator
         s = a.build_types(f, [])
         assert s.knowntype == int
-        graph = tgraphof(t, A.__del__.im_func)
+        graph = tgraphof(t, A.__del__)
         assert graph.startblock in a.annotated
 
     def test_annotate__del__baseclass(self):
@@ -2470,7 +2470,7 @@ class TestAnnotateTestCase:
         t = a.translator
         s = a.build_types(f, [])
         assert s.knowntype == int
-        graph = tgraphof(t, A.__del__.im_func)
+        graph = tgraphof(t, A.__del__)
         assert graph.startblock in a.annotated
 
     def test_annotate_type(self):
