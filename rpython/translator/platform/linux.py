@@ -34,6 +34,12 @@ class Linux(BasePosix):
     def _args_for_shared(self, args, **kwds):
         return ['-shared'] + args
 
+    def makefile_link_flags(self):
+        return ['-Wl,-z,relro,-z,now'] + list(self.link_flags)
+
+    def makefile_main_link_flags(self):
+        return ['-pie'] + self.makefile_link_flags()
+
     def _include_dirs_for_libffi(self):
         return self._pkg_config("libffi", "--cflags-only-I",
                                 ['/usr/include/libffi'],
