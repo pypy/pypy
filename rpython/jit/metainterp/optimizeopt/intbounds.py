@@ -9,6 +9,7 @@ from rpython.jit.metainterp.optimizeopt.info import getptrinfo
 from rpython.jit.metainterp.resoperation import rop
 from rpython.jit.metainterp.optimizeopt import vstring
 from rpython.jit.metainterp.optimizeopt import autogenintrules
+from rpython.jit.metainterp.optimizeopt import orderings
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.rlib.rarithmetic import intmask, r_uint
 from rpython.rlib.debug import debug_print
@@ -35,10 +36,193 @@ def safe_signed_subtraction(a, b):
 def safe_signed_negation(a):
     return safe_signed_subtraction(0, a)
 
+TM_INT_LT = orderings.TRUE_MASKS['int_lt']
+TM_INT_LE = orderings.TRUE_MASKS['int_le']
+TM_INT_EQ = orderings.TRUE_MASKS['int_eq']
+TM_INT_NE = orderings.TRUE_MASKS['int_ne']
+TM_INT_GT = orderings.TRUE_MASKS['int_gt']
+TM_INT_GE = orderings.TRUE_MASKS['int_ge']
+TM_UINT_LT = orderings.TRUE_MASKS['uint_lt']
+TM_UINT_LE = orderings.TRUE_MASKS['uint_le']
+TM_UINT_GT = orderings.TRUE_MASKS['uint_gt']
+TM_UINT_GE = orderings.TRUE_MASKS['uint_ge']
+
 
 class OptIntBounds(Optimization):
     """Keeps track of the bounds placed on integers by guards and remove
        redundant guards"""
+
+    def __init__(self):
+        self.orderings = orderings.OrderingRing()
+        # the operation currently being optimized, only kept when
+        # jit-log-intbounds is on, so that a fold the ordering decides can
+        # name the operation it folded
+        self._logging_current_op = None
+
+    def setup(self):
+        self.optimizer.optintbounds = self
+
+    def optimize_LABEL(self, op):
+        # ordering facts are only used within one trace segment
+        logger = self.optimizer.log_operations_intbounds
+        if logger and self.orderings.occupancy:
+            logger.log_order_cleared(self.orderings.occupancy)
+        self.orderings.clear()
+        return self.emit(op)
+
+    def import_settled_comparison(self, op):
+        """Called when unrolling forces a short-preamble comparison into
+        the peeled loop: if its result is already known, settle the
+        ordering fact it certifies. This is the only point where the fact
+        can enter the new trace segment's ordering: the guard that
+        settled it in the preamble is dropped in the peeled loop,
+        because its condition is already proven by the imported bound."""
+        if op.is_constant() or op.is_inputarg():
+            return
+        opnum = op.getopnum()
+        if (rop.INT_LT <= opnum <= rop.INT_GE or
+                rop.UINT_LT <= opnum <= rop.UINT_GE):
+            b = self.getintbound(op)
+            if b.is_constant():
+                # dispatch directly instead of going through
+                # propagate_bounds_backward: as_operation would refuse the
+                # op, which is not emitted in this trace segment; it is
+                # valid here because force_op_from_preamble hands it to us
+                dispatch_bounds_ops(self, op)
+
+    def intersect_order(self, box1, box2, mask):
+        """Record a settled ordering fact about the pair (box1, box2).
+        The fact is stored as given: what the bounds imply about the pair
+        is intersected at query time (_order_mask), so the common settle
+        path does no bounds work. A fact the bounds already imply mostly
+        never gets here anyway, because the rules fold its comparison to
+        a constant and the guard disappears."""
+        box1 = get_box_replacement(box1)
+        box2 = get_box_replacement(box2)
+        if box1.is_constant() or box2.is_constant() or box1 is box2:
+            # facts involving a constant live in the boxes' bounds; a pair
+            # of identical boxes never needs the ordering either
+            return
+        newmask, changed = self.orderings.intersect(box1, box2, mask)
+        logger = self.optimizer.log_operations_intbounds
+        if logger and changed:
+            logger.log_order_recorded(box1, box2, mask, newmask,
+                                      self.orderings.occupancy,
+                                      self.orderings.size)
+        if newmask == 0:
+            raise InvalidLoop("contradictory order facts about an integer "
+                              "pair: unreachable trace")
+        if changed and newmask != mask:
+            # the ordering combined this fact with an earlier one into
+            # something stronger than either (e.g. le and ne into lt):
+            # apply the interval projections of the combined fact
+            self._propagate_order_to_bounds(box1, box2, newmask)
+
+    def _propagate_order_to_bounds(self, box1, box2, mask):
+        """Re-trigger the bound updates for a narrowed ordering mask, by
+        dispatching back to the make_* helpers. Terminates: the helpers
+        re-enter intersect_order, but the ordering already stores the narrowed
+        mask, so the stored mask cannot change again and no further
+        narrowing fires; the helpers' own interval updates are
+        change-gated as always. A single state can imply both a signed
+        and an unsigned strict order, so the two families are checked
+        independently. There is no decode for a pure ne mask: an
+        inequality of two non-constant boxes has no interval
+        projection."""
+        if mask == orderings.EQ:
+            self.make_eq(box1, box2)
+            return
+        if orderings.known_result(mask, TM_INT_LT) == orderings.KNOWN_TRUE:
+            self.make_int_lt(box1, box2)
+        elif orderings.known_result(mask, TM_INT_GT) == orderings.KNOWN_TRUE:
+            self.make_int_gt(box1, box2)
+        elif orderings.known_result(mask, TM_INT_LE) == orderings.KNOWN_TRUE:
+            self.make_int_le(box1, box2)
+        elif orderings.known_result(mask, TM_INT_GE) == orderings.KNOWN_TRUE:
+            self.make_int_ge(box1, box2)
+        if orderings.known_result(mask, TM_UINT_LT) == orderings.KNOWN_TRUE:
+            self.make_unsigned_lt(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_GT) == orderings.KNOWN_TRUE:
+            self.make_unsigned_gt(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_LE) == orderings.KNOWN_TRUE:
+            self.make_unsigned_le(box1, box2)
+        elif orderings.known_result(mask, TM_UINT_GE) == orderings.KNOWN_TRUE:
+            self.make_unsigned_ge(box1, box2)
+
+    def _mask_from_bounds(self, bound0, bound1):
+        """The pairwise order knowledge that the two bounds already imply:
+        sign knowledge couples the signed and unsigned order, and the
+        nonstrict orders compose with inequality to the strict ones."""
+        mask = orderings.mask_from_signs(
+            not bound0.known_negative(), not bound0.known_nonnegative(),
+            not bound1.known_negative(), not bound1.known_nonnegative())
+        if bound0.known_le(bound1):
+            mask &= TM_INT_LE
+        if bound0.known_ge(bound1):
+            mask &= TM_INT_GE
+        if bound0.known_unsigned_le(bound1):
+            mask &= TM_UINT_LE
+        if bound0.known_unsigned_ge(bound1):
+            mask &= TM_UINT_GE
+        if bound0.known_ne(bound1):
+            mask &= TM_INT_NE
+        return mask
+
+    def _order_mask(self, box0, bound0, box1, bound1):
+        mask = self.orderings.get_mask(box0, box1)
+        if mask == orderings.UNKNOWN:
+            # the ordering stores no facts about constants, but a
+            # comparison of a difference with 0 is a comparison of the
+            # difference's operands
+            if bound1.known_eq_const(0):
+                mask = self._sub_mask_vs_zero(box0)
+            elif bound0.known_eq_const(0):
+                mask = orderings.mirror(self._sub_mask_vs_zero(box1))
+            if mask == orderings.UNKNOWN:
+                return mask
+        return mask & self._mask_from_bounds(bound0, bound1)
+
+    def _sub_mask_vs_zero(self, box):
+        """The mask of the pair (box, 0) that the ordering implies when
+        box = int_sub(a, b), from the recorded facts about (a, b),
+        sharpened like any query by what the bounds imply about the pair.
+        Without a recorded fact it gives nothing: what the bounds of a
+        and b alone imply about box is already in box's own bound, via
+        sub_bound.
+        - a != b: a - b != 0, even when the subtraction wraps.
+        - a >= b and b >= 0: 0 <= a - b <= a, no overflow.
+        - a <= b and a >= 0: -b <= a - b <= 0, no overflow.
+        - a >=u b and a >= 0: the wrapped difference is the unsigned
+          difference, in [0, a].
+        - a <=u b and b >= 0: likewise, a - b is in [-b, 0].
+        The strict versions follow by intersecting with the first rule."""
+        if self.orderings.occupancy == 0 or box.is_constant():
+            return orderings.UNKNOWN
+        op = self.optimizer.as_operation(box, rop.INT_SUB)
+        if op is None:
+            return orderings.UNKNOWN
+        a = get_box_replacement(op.getarg(0))
+        b = get_box_replacement(op.getarg(1))
+        m = self.orderings.get_mask(a, b)
+        if m == orderings.UNKNOWN:
+            return m
+        ba = self.getintbound(a)
+        bb = self.getintbound(b)
+        m &= self._mask_from_bounds(ba, bb)
+        mask = orderings.UNKNOWN
+        if not m & orderings.EQ:
+            mask &= TM_INT_NE
+        if ((orderings.known_result(m, TM_INT_GE) == orderings.KNOWN_TRUE
+                    and bb.known_nonnegative()) or
+                (orderings.known_result(m, TM_UINT_GE) == orderings.KNOWN_TRUE
+                    and ba.known_nonnegative())):
+            mask &= TM_INT_GE
+        if ((orderings.known_result(m, TM_INT_LE) == orderings.KNOWN_TRUE
+                    and ba.known_nonnegative()) or
+                (orderings.known_result(m, TM_UINT_LE) == orderings.KNOWN_TRUE
+                    and bb.known_nonnegative())):
+            mask &= TM_INT_LE
+        return mask
 
     @objectmodel.specialize.arg(2)
     def _emit_generated(self, op, opnum):
@@ -49,6 +233,8 @@ class OptIntBounds(Optimization):
         return self.emit_result(OptimizationResult(self, op))
 
     def propagate_forward(self, op):
+        if self.optimizer.log_operations_intbounds:
+            self._logging_current_op = op
         return dispatch_opt(self, op)
 
     def propagate_bounds_backward(self, box):
@@ -478,6 +664,7 @@ class OptIntBounds(Optimization):
                 lenbound.make_gt_const(intbound.lower)
 
     def make_int_lt(self, box1, box2):
+        self.intersect_order(box1, box2, TM_INT_LT)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_lt(b2):
@@ -486,6 +673,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(box2)
 
     def make_int_le(self, box1, box2):
+        self.intersect_order(box1, box2, TM_INT_LE)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_le(b2):
@@ -500,6 +688,7 @@ class OptIntBounds(Optimization):
         self.make_int_le(box2, box1)
 
     def make_unsigned_lt(self, box1, box2):
+        self.intersect_order(box1, box2, TM_UINT_LT)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_unsigned_lt(b2):
@@ -508,6 +697,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(box2)
 
     def make_unsigned_le(self, box1, box2):
+        self.intersect_order(box1, box2, TM_UINT_LE)
         b1 = self.getintbound(box1)
         b2 = self.getintbound(box2)
         if b1.make_unsigned_le(b2):
@@ -572,6 +762,7 @@ class OptIntBounds(Optimization):
             self.make_ne(op.getarg(0), op.getarg(1))
 
     def make_eq(self, arg0, arg1):
+        self.intersect_order(arg0, arg1, TM_INT_EQ)
         b0 = self.getintbound(arg0)
         b1 = self.getintbound(arg1)
         if b0.intersect(b1):
@@ -580,6 +771,7 @@ class OptIntBounds(Optimization):
             self.propagate_bounds_backward(arg1)
 
     def make_ne(self, arg0, arg1):
+        self.intersect_order(arg0, arg1, TM_INT_NE)
         b0 = self.getintbound(arg0)
         b1 = self.getintbound(arg1)
         if b1.is_constant():
@@ -729,6 +921,68 @@ class OptIntBounds(Optimization):
         if b0.intersect(b):
             self.propagate_bounds_backward(op.getarg(0))
 
+    # Oracle checks used by the generated rules. The rules spell them like
+    # IntBound methods, but the generated code calls these, passing the
+    # argument boxes as well as their bounds: they consult the bounds
+    # first, then the recorded ordering facts about the pair, intersected
+    # with the sign knowledge from the bounds. The proofs rely only on
+    # the guarantee that a true result implies the comparison of the
+    # operand values (see comparison_contract in ruleopt/proof.py).
+
+    def _order_implies(self, box0, bound0, box1, bound1, true_mask):
+        mask = self._order_mask(box0, bound0, box1, bound1)
+        if orderings.known_result(mask, true_mask) != orderings.KNOWN_TRUE:
+            return False
+        logger = self.optimizer.log_operations_intbounds
+        if logger and self._logging_current_op is not None:
+            logger.log_order_folded(self._logging_current_op, box0, box1, mask)
+        return True
+
+    def known_lt(self, box0, bound0, box1, bound1):
+        if bound0.known_lt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_LT)
+
+    def known_le(self, box0, bound0, box1, bound1):
+        if bound0.known_le(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_LE)
+
+    def known_gt(self, box0, bound0, box1, bound1):
+        if bound0.known_gt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_GT)
+
+    def known_ge(self, box0, bound0, box1, bound1):
+        if bound0.known_ge(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_GE)
+
+    def known_ne(self, box0, bound0, box1, bound1):
+        if bound0.known_ne(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_INT_NE)
+
+    def known_unsigned_lt(self, box0, bound0, box1, bound1):
+        if bound0.known_unsigned_lt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_LT)
+
+    def known_unsigned_le(self, box0, bound0, box1, bound1):
+        if bound0.known_unsigned_le(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_LE)
+
+    def known_unsigned_gt(self, box0, bound0, box1, bound1):
+        if bound0.known_unsigned_gt(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_GT)
+
+    def known_unsigned_ge(self, box0, bound0, box1, bound1):
+        if bound0.known_unsigned_ge(bound1):
+            return True
+        return self._order_implies(box0, bound0, box1, bound1, TM_UINT_GE)
+
     objectmodel.import_from_mixin(autogenintrules.OptIntAutoGenerated)
 
 dispatch_opt = make_dispatcher_method(OptIntBounds, 'optimize_',
@@ -780,6 +1034,31 @@ class IntegerAnalysisLogger(object):
             debug_print("# %s -> %s   %s" % (
                 self.log_operations.repr_of_arg(op), b.__str__(), r))
             self.last_printed_repr_memo[op] = r
+
+    def _describe_order(self, box1, box2, mask):
+        return orderings.describe(self.log_operations.repr_of_arg(box1),
+                                  self.log_operations.repr_of_arg(box2),
+                                  mask)
+
+    def log_order_recorded(self, box1, box2, mask, newmask, occupancy, size):
+        # a guard recorded a fact; "combined" marks that the
+        # ordering merged it with an earlier fact about the same pair into
+        # something stronger than the guard alone said
+        if newmask != mask:
+            what = "combined"
+        else:
+            what = "recorded"
+        debug_print("# ordering %s: %s   (%d/%d)" % (
+            what, self._describe_order(box1, box2, newmask), occupancy, size))
+
+    def log_order_folded(self, op, box0, box1, mask):
+        # the ordering, not the bounds alone, decided a comparison
+        debug_print("# ordering folds %s: %s" % (
+            self.log_operations.repr_of_resop(op),
+            self._describe_order(box0, box1, mask)))
+
+    def log_order_cleared(self, occupancy):
+        debug_print("# ordering cleared: %d facts dropped" % (occupancy,))
 
     def log_inputargs(self, inputargs):
         args = ", ".join([self.log_operations.repr_of_arg(arg) for arg in inputargs])

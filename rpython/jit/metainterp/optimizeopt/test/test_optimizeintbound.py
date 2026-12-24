@@ -3,6 +3,7 @@ import pytest
 from rpython.jit.metainterp.optimizeopt.test.test_optimizebasic import BaseTestBasic
 from rpython.jit.metainterp.optimizeopt.intutils import MININT, MAXINT
 from rpython.jit.metainterp.optimizeopt.intdiv import magic_numbers
+from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.rlib.rarithmetic import intmask, LONG_BIT
 
 
@@ -104,6 +105,213 @@ class TestOptimizeIntBounds(BaseTestBasic):
         """ % locals()
         self.optimize_loop(ops, expected)
 
+    def test_order_narrowing_folds_later_constant_comparison(self):
+        # the ordering proves i0 < i1 from le and ne; only the re-triggered
+        # interval update (i0 <= 99) can fold the final constant
+        # comparison, the ordering itself knows nothing about constants
+        ops = """
+        [i0, i1]
+        i2 = int_le(i1, 100)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        i5 = int_le(i0, 99)
+        guard_true(i5) []
+        finish(i0)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_le(i1, 100)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_contradictory_order_guards_fail_the_loop(self):
+        # int_le and int_ne together mean strict int_lt, so the int_ge
+        # guard can never pass. No single earlier comparison implies the
+        # contradiction: it only appears when the ordering narrows
+        # le and ne to lt, and the settled ge then empties the pair's mask.
+        ops = """
+        [i0, i1]
+        i2 = int_le(i0, i1)
+        guard_true(i2) []
+        i3 = int_ne(i0, i1)
+        guard_true(i3) []
+        i4 = int_ge(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        pytest.raises(InvalidLoop, self.optimize_loop, ops, ops)
+
+    def test_sub_of_unequal_pair_is_nonzero(self):
+        # i0 != i1 means i0 - i1 != 0, even if the subtraction wraps. No
+        # interval can express != 0, so the comparison with 0 consults
+        # the ordering of the subtraction's operands. The relation is
+        # settled after the subtraction: the lookup happens at query time.
+        ops = """
+        [i0, i1]
+        i2 = int_sub(i0, i1)
+        i3 = int_eq(i0, i1)
+        guard_false(i3) []
+        i4 = uint_ge(0, i2)
+        guard_false(i4) []
+        finish(i2)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_sub(i0, i1)
+        i3 = int_eq(i0, i1)
+        guard_false(i3) []
+        finish(i2)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_sub_of_unequal_pair_nonnegative_is_positive(self):
+        # i0 > i1 gives i2 != 0 (i1 may be negative, so the subtraction
+        # may overflow and i2 >= 0 does not follow). Together with the
+        # guarded i2 >= 0 in i2's bound, i2 > 0.
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_ge(i3, 0)
+        guard_true(i4) []
+        i5 = int_le(i3, 0)
+        guard_false(i5) []
+        finish(i3)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_ge(i3, 0)
+        guard_true(i4) []
+        finish(i3)
+        """
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.parametrize('compare,known', [
+        ('int_le(i1, i0)', 'int_lt(i3, 0)'),    # a >= b, b >= 0: a-b >= 0
+        ('int_lt(i1, i0)', 'int_le(i3, 0)'),    # a > b, b >= 0: a-b > 0
+        ('int_le(i0, i1)', 'int_gt(i3, 0)'),    # a <= b, a >= 0: a-b <= 0
+        ('uint_le(i1, i0)', 'int_lt(i3, 0)'),
+        ('uint_le(i0, i1)', 'int_gt(i3, 0)'),
+    ])
+    def test_sub_of_ordered_nonnegative_pair_sign(self, compare, known):
+        # with both operands nonnegative, the subtraction cannot overflow,
+        # so the operands' order gives the difference's sign. Here the
+        # signed and the unsigned order imply each other, so the signed
+        # and the unsigned rules both decide every case; the individual
+        # rules are tested in test_sub_of_ordered_pair_sign_one_operand
+        ops = """
+        [i0, i1]
+        i10 = int_ge(i0, 0)
+        guard_true(i10) []
+        i11 = int_ge(i1, 0)
+        guard_true(i11) []
+        i2 = %(compare)s
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = %(known)s
+        guard_false(i4) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0, i1]
+        i10 = int_ge(i0, 0)
+        guard_true(i10) []
+        i11 = int_ge(i1, 0)
+        guard_true(i11) []
+        i2 = %(compare)s
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    @pytest.mark.parametrize('compare,nonneg,known', [
+        ('int_le(i1, i0)', 'i1', 'int_lt(i3, 0)'),   # a >= b, b >= 0: a-b >= 0
+        ('int_le(i0, i1)', 'i0', 'int_gt(i3, 0)'),   # a <= b, a >= 0: a-b <= 0
+        ('uint_le(i1, i0)', 'i0', 'int_lt(i3, 0)'),  # a >=u b, a >= 0: a-b >= 0
+        ('uint_le(i0, i1)', 'i1', 'int_gt(i3, 0)'),  # a <=u b, b >= 0: a-b <= 0
+    ])
+    def test_sub_of_ordered_pair_sign_one_operand(self, compare, nonneg, known):
+        # only the operand the rule needs is known nonnegative, and only
+        # after the order guard, so that guard cannot narrow the other
+        # operand's bound. With one sign known the ordering then implies
+        # the other family's order too, but the other family's rule needs
+        # the sign of the other operand: each case is decided by exactly
+        # the rule in its comment
+        ops = """
+        [i0, i1]
+        i2 = %(compare)s
+        guard_true(i2) []
+        i10 = int_ge(%(nonneg)s, 0)
+        guard_true(i10) []
+        i3 = int_sub(i0, i1)
+        i4 = %(known)s
+        guard_false(i4) []
+        finish(i3)
+        """ % locals()
+        expected = """
+        [i0, i1]
+        i2 = %(compare)s
+        guard_true(i2) []
+        i10 = int_ge(%(nonneg)s, 0)
+        guard_true(i10) []
+        i3 = int_sub(i0, i1)
+        finish(i3)
+        """ % locals()
+        self.optimize_loop(ops, expected)
+
+    def test_sub_of_ordered_pair_may_overflow(self):
+        # i0 >= i1 alone does not give i0 - i1 >= 0: with i1 negative the
+        # subtraction can overflow
+        ops = """
+        [i0, i1]
+        i2 = int_le(i1, i0)
+        guard_true(i2) []
+        i3 = int_sub(i0, i1)
+        i4 = int_lt(i3, 0)
+        guard_false(i4) []
+        finish(i3)
+        """
+        self.optimize_loop(ops, ops)
+
+    def test_unsigned_comparison_implied_by_signed(self):
+        # the bounds-check pattern: i0 >= 0 and i0 < i1 prove
+        # uint_lt(i0, i1). The guarded signed order leaves the states
+        # {LT_ULT, LT_UGT}, and the nonnegative i0 rules out LT_UGT,
+        # so only the state satisfying uint_lt remains.
+        ops = """
+        [i0, i1]
+        i2 = int_ge(i0, 0)
+        guard_true(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        i4 = uint_lt(i0, i1)
+        guard_true(i4) []
+        finish(i0)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_ge(i0, 0)
+        guard_true(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        finish(i0)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_xor_preserves_signed_range(self):
         # The top two bits of a word in this interval agree. XOR only
         # changes low bits, so both signed bounds survive.
@@ -174,6 +382,28 @@ class TestOptimizeIntBounds(BaseTestBasic):
         finish(1)
         """
         self.optimize_loop(ops, expected)
+
+    def test_strlen_of_constant_string(self):
+        ops = """
+        []
+        i1 = strlen(s"abc")
+        finish(i1)
+        """
+        expected = """
+        []
+        finish(3)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_newstr_escapes(self):
+        # the string is virtual and re-emitted when forced by finish: the
+        # Z3 checker must not compare the two fresh pointers
+        ops = """
+        [i0]
+        p1 = newstr(i0)
+        finish(p1)
+        """
+        self.optimize_loop(ops, ops)
 
     def test_very_simple(self):
         ops = """
@@ -3734,7 +3964,6 @@ class TestOptimizeIntBounds(BaseTestBasic):
         i8 = call_pure_i(324, 4, i2, descr=int_py_div_descr)
         i9b = call_pure_i(325, i1, -2, descr=int_py_div_descr)
         i9c = call_pure_i(326, i1, -1, descr=int_py_div_descr)
-        i10 = call_pure_i(327, i1, 0, descr=int_py_div_descr)
         i11 = call_pure_i(328, i1, 1, descr=int_py_div_descr)
         i5 = call_pure_i(329, i1, 2, descr=int_py_div_descr)
         i9 = call_pure_i(331, i1, 4, descr=int_py_div_descr)
@@ -3748,11 +3977,26 @@ class TestOptimizeIntBounds(BaseTestBasic):
         i8 = call_i(324, 4, i2, descr=int_py_div_descr)
         i9b = call_i(325, i1, -2, descr=int_py_div_descr)
         i9c = call_i(326, i1, -1, descr=int_py_div_descr)
-        i10 = call_i(327, i1, 0, descr=int_py_div_descr)
         # i11 = i1
         i5 = int_rshift(i1, 1)
         i9 = int_rshift(i1, 2)
         jump(i5, i9)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_division_by_zero_not_folded(self):
+        # a zero divisor is undefined behaviour in the call (the
+        # ZeroDivisionError check comes before it), so there is nothing
+        # to fold it to; the optimizer must leave the call alone
+        ops = """
+        [i1]
+        i10 = call_pure_i(327, i1, 0, descr=int_py_div_descr)
+        jump(i10)
+        """
+        expected = """
+        [i1]
+        i10 = call_i(327, i1, 0, descr=int_py_div_descr)
+        jump(i10)
         """
         self.optimize_loop(ops, expected)
 
@@ -5687,3 +5931,77 @@ class TestComplexIntOpts(BaseTestBasic):
         jump()
         """
         self.optimize_loop(ops, ops) # used to crash
+
+    def test_range_check_pattern_folds_unsigned_bounds_check(self):
+        # the spellings that list indexing produces in real traces: the
+        # nonnegativity check is int_lt(i, 0)/guard_false, the range
+        # check int_lt(i, n)/guard_true, and ll_getitem's unsigned
+        # bounds check uint_ge(i, n)/guard_false must then fold: the
+        # ordering holds i < n and the bounds make both nonnegative
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        i4 = uint_ge(i0, i1)
+        guard_false(i4) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_lt(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_ordering_log(self, monkeypatch):
+        # with jit-log-intbounds on, the ordering logs the facts guards
+        # record, facts it combines into stronger ones, and the folds it
+        # decides, together with the operation it folded
+        from rpython.rlib import debug
+        log = debug.DebugLog()
+        monkeypatch.setattr(debug, '_log', log)
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        i5 = uint_ge(i0, i1)
+        guard_false(i5) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        i2 = int_lt(i0, 0)
+        guard_false(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        i4 = int_ne(i0, i1)
+        guard_true(i4) []
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+        def flatten(entries):
+            for entry in entries:
+                if entry[0] == 'debug_print':
+                    yield entry[1]
+                else:
+                    # a closed section: (category, [start, stop,] entries)
+                    for line in flatten(entry[-1]):
+                        yield line
+        lines = [line for line in flatten(log) if '# ordering' in line]
+        assert len(lines) == 3
+        assert lines[0].startswith('# ordering recorded: ')
+        assert ' <= ' in lines[0] and '(1/16)' in lines[0]
+        # le and ne combine into lt
+        assert lines[1].startswith('# ordering combined: ')
+        assert ' < ' in lines[1] and '(1/16)' in lines[1]
+        assert lines[2].startswith('# ordering folds ')
+        assert 'uint_ge(' in lines[2]

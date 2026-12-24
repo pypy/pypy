@@ -127,6 +127,16 @@ class W_SRE_Pattern(W_Root):
         if space.isinstance_w(w_string, space.w_unicode):
             w_unicode_obj = space.convert_arg_to_w_unicode(w_string)
             utf8str = w_unicode_obj._utf8
+            if w_unicode_obj.is_ascii():
+                # codepoint indexes are byte positions: clamp against the
+                # byte length only. '>=' and not '>' for endpos: with the
+                # default endpos == sys.maxint the JIT folds that check
+                length = len(utf8str)
+                if pos > length:
+                    pos = length
+                if endpos >= length:
+                    endpos = length
+                return UnicodeAsciiMatchContext(utf8str, pos, endpos)
             length = w_unicode_obj._len()
             if pos <= 0:
                 bytepos = 0
@@ -138,15 +148,11 @@ class W_SRE_Pattern(W_Root):
                 endbytepos = len(utf8str)
             else:
                 endbytepos = w_unicode_obj._index_to_byte(endpos)
-            if w_unicode_obj.is_ascii():
-                ctx = UnicodeAsciiMatchContext(
-                        utf8str, bytepos, endbytepos)
-            else:
-                ctx = rsre_utf8.Utf8MatchContext(
-                    utf8str, bytepos, endbytepos)
-                # we store the w_string on the ctx too, for
-                # W_SRE_Match.bytepos_to_charindex()
-                ctx.w_unicode_obj = w_unicode_obj
+            ctx = rsre_utf8.Utf8MatchContext(
+                utf8str, bytepos, endbytepos)
+            # we store the w_string on the ctx too, for
+            # W_SRE_Match.bytepos_to_charindex()
+            ctx.w_unicode_obj = w_unicode_obj
             return ctx
         elif space.isinstance_w(w_string, space.w_bytes):
             str = space.bytes_w(w_string)

@@ -38,7 +38,7 @@ from rpython.jit.backend.llgraph.runner import LLGraphCPU
 from rpython.jit.codewriter.effectinfo import EffectInfo
 from rpython.jit.metainterp.optimizeopt.intutils import MININT, MAXINT
 from rpython.jit.metainterp.history import new_ref_dict
-from rpython.rtyper.lltypesystem import lltype
+from rpython.rtyper.lltypesystem import lltype, rstr
 
 try:
     import z3
@@ -59,20 +59,17 @@ def check_z3(beforeinputargs, beforeops, afterinputargs, afterops):
     c.check()
     return c.unsat_count, c.unknown_count
 
+# a zero divisor is undefined behaviour, the checker makes it a precondition
+# of the call (see call_pure_i/call_i in add_to_solver)
+
 def z3_pydiv(x, y):
     r = x / y
     psubx = r * y - x
-    return z3.If(
-            y == z3.BitVecVal(0, LONG_BIT),
-            z3.BitVecVal(0xdeadbeef, LONG_BIT), # XXX model "undefined" better
-            r + (z3.If(y < 0, psubx, -psubx) >> (LONG_BIT - 1)))
+    return r + (z3.If(y < 0, psubx, -psubx) >> (LONG_BIT - 1))
 
 def z3_pymod(x, y):
     r = x % y
-    return z3.If(
-            y == z3.BitVecVal(0, LONG_BIT),
-            z3.BitVecVal(0xdeadbeef, LONG_BIT),
-            r + (y & z3.If(y < 0, -r, r) >> (LONG_BIT - 1)))
+    return r + (y & z3.If(y < 0, -r, r) >> (LONG_BIT - 1))
 
 class Checker(object):
     def __init__(self, beforeinputargs, beforeops, afterinputargs, afterops):
@@ -149,7 +146,7 @@ class Checker(object):
                 return self.constptr_to_z3[box.value]
             res = z3.BitVec('constPTR_%s' % len(self.constptr_to_z3), LONG_BIT)
             self.constptr_to_z3[box.value] = res
-            is_array = False
+            is_array = is_string = False
             try:
                 typeptr = lltype.cast_opaque_ptr(rclass.OBJECTPTR, box.value).typeptr
             except lltype.InvalidCast:
@@ -157,6 +154,8 @@ class Checker(object):
                 typ = self._lltype_heaptypes_index(T)
                 if isinstance(T, lltype.GcArray):
                     is_array = True
+                elif T == rstr.STR or T == rstr.UNICODE:
+                    is_string = True
             else:
                 typ = typeptr.subclassrange_min
             self.solver_add(self.state.heaptypes[res] == typ)
@@ -164,6 +163,9 @@ class Checker(object):
                 self.solver_add(freshptr != res)
             if is_array:
                 self.solver_add(self.state.arraylength[res] == box.value._obj.container.getlength())
+            elif is_string:
+                # strings share the length map with arrays (see strlen)
+                self.solver_add(self.state.arraylength[res] == box.value._obj.container.chars.getlength())
             else:
                 self.solver_add(self.state.arraylength[res] == -1)
             return res
@@ -217,7 +219,13 @@ class Checker(object):
         print("=============", label, "==================")
         for op in chunk:
             if op in self.box_to_z3:
-                text = "-----> " + hex(intmask(r_uint(int(str(model[self.box_to_z3[op]])))))
+                value = model[self.box_to_z3[op]]
+                if value is None:
+                    # e.g. the op whose precondition failed to prove: its
+                    # result is not constrained yet
+                    text = "-----> unassigned in the model"
+                else:
+                    text = "-----> " + hex(intmask(r_uint(int(str(value)))))
             else:
                 text = ""
             print(op, text)
@@ -284,6 +292,7 @@ class Checker(object):
             arg0 = arg1 = arg2 = None
             if not op.is_guard():
                 state.no_ovf = None
+                state.no_exc = None
             else:
                 assert state.before
                 cond = self.guard_to_condition(op, state) # was optimized away, must be true
@@ -456,6 +465,17 @@ class Checker(object):
                 # store array len
                 self.solver_add(state.arraylength[res] == arg0)
                 self.solver_add(state.heap[expr] == z3.K(z3.BitVecSort(LONG_BIT), z3.BitVecVal(0, LONG_BIT)))
+            elif opname == "newstr" or opname == "newunicode":
+                # modeled like new_array: a fresh non-null pointer whose
+                # length is the argument (the contents are not modeled)
+                expr = res
+                self.fresh_pointer(res)
+                self.solver_add(res != self.nullpointer)
+                self.solver_add(state.arraylength[res] == arg0)
+            elif opname == "strlen" or opname == "unicodelen":
+                expr = state.arraylength[arg0]
+                # lengths are nonnegative in a well-formed trace
+                self.solver_add(expr >= 0)
             elif opname == "escape_n":
                 # the heap is completely new, but it's the same between
                 # the before and the after state
@@ -550,6 +570,17 @@ class Checker(object):
                     expr = z3_pymod(arg0, arg1)
                 else:
                     assert 0, "unsupported"
+                # the ZeroDivisionError check happens before the call, in
+                # ll_int_py_{div,mod}_zer; the call itself cannot raise
+                # (EF_ELIDABLE_CANNOT_RAISE) and a zero divisor is undefined
+                # behaviour. So a zero divisor is a precondition: assumed
+                # in the trace before optimization, and the optimized trace
+                # must not make a call whose divisor may be zero
+                if state.before:
+                    self.solver_add(arg1 != 0)
+                else:
+                    self.prove(arg1 != 0, op)
+                state.no_exc = z3.BoolVal(True)
             else:
                 assert 0, "unsupported"
             if res is not None:
@@ -577,6 +608,10 @@ class Checker(object):
         elif opname == "guard_no_overflow":
             assert state.no_ovf is not None
             return state.no_ovf
+        elif opname == "guard_no_exception":
+            assert state.no_exc is not None, \
+                "guard_no_exception after an op with unmodeled exception behavior"
+            return state.no_exc
         elif opname == "guard_overflow":
             assert state.no_ovf is not None
             return z3.Not(state.no_ovf)
@@ -599,7 +634,8 @@ class Checker(object):
             for i in range(beforelast.numargs()):
                 beforearg = beforelast.getarg(i)
                 if beforearg.type == 'r' and isinstance(beforearg, AbstractResOp):
-                    if beforearg.opnum in (rop.NEW_WITH_VTABLE, rop.NEW, rop.NEW_ARRAY, rop.NEW_ARRAY_CLEAR):
+                    if beforearg.opnum in (rop.NEW_WITH_VTABLE, rop.NEW, rop.NEW_ARRAY, rop.NEW_ARRAY_CLEAR,
+                                          rop.NEWSTR, rop.NEWUNICODE):
                         continue # the pointer addresses might be different
                 before = self.convertarg(beforelast, i)
                 after = self.convertarg(afterlast, i)
@@ -640,6 +676,7 @@ class State(object):
     def __init__(self, state_before=None):
         self.before = state_before is None
         self.no_ovf = None
+        self.no_exc = None
         if self.before:
             self.heap_sequence = []
         else:
@@ -754,6 +791,21 @@ class TestBuggyTestsFail(BaseCheckZ3):
         setarrayitem_gc(p1, i1, p2, descr=arraydescr2)
         setarrayitem_gc(p1, 0, p3, descr=arraydescr2)
         jump(p2)
+        """
+        self.check_z3_throws_error(ops, expected)
+
+    def test_call_with_possibly_zero_divisor_introduced(self):
+        # the optimized trace must not make a py_div call whose divisor
+        # may be zero; reported as CheckError, with the call's result
+        # unassigned in the printed counterexample
+        ops = """
+        [i1, i2]
+        finish(i1)
+        """
+        expected = """
+        [i1, i2]
+        i4 = call_i(321, i1, i2, descr=int_py_div_descr)
+        finish(i1)
         """
         self.check_z3_throws_error(ops, expected)
 
@@ -906,6 +958,11 @@ class TestOptimizeIntBoundsZ3(BaseCheckZ3, TOptimizeIntBounds):
         finish(i2)
         """
         self.optimize_loop(ops, expected)
+
+    def test_division_by_zero_not_folded(self):
+        pytest.skip("the checker makes a nonzero divisor a precondition of "
+                    "the call: a constant zero divisor is unreachable code "
+                    "with nothing to check")
 
     def check_random_function_z3(self, cpu, r, num=None, max=None):
         t1 = time.time()

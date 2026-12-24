@@ -27,7 +27,7 @@ from rpython.annotator.specialize import memo
 from rpython.rlib.objectmodel import r_dict, r_ordereddict, Symbolic
 from rpython.tool.algo.unionfind import UnionFind
 from rpython.rtyper import extregistry
-from rpython.tool.twothree import (ClassType, get_class, get_function,
+from rpython.tool.twothree import (get_class, get_function,
     is_builtin_type, long, range_bounds, unicode, xrange)
 
 
@@ -217,8 +217,9 @@ class Bookkeeper(object):
         """The most precise SomeValue instance that contains the
         immutable value x."""
         # convert unbound methods to the underlying function
-        if isinstance(x, types.MethodType) and x.__self__ is None:
-            x = get_function(x)       # Python 2 only
+        if hasattr(x, 'im_self') and x.im_self is None:
+            x = get_function(x)
+            assert not hasattr(x, 'im_self')
         tp = type(x)
         if issubclass(tp, Symbolic): # symbolic constants support
             result = x.annotation()
@@ -383,7 +384,7 @@ class Bookkeeper(object):
         except KeyError:
             if isinstance(pyobj, types.FunctionType):
                 result = self.newfuncdesc(pyobj)
-            elif isinstance(pyobj, (type, ClassType)):
+            elif inspect.isclass(pyobj):
                 if pyobj is object:
                     raise AnnotatorError("ClassDesc for object not supported")
                 if is_builtin_type(pyobj): # avoid making classdefs for builtin types

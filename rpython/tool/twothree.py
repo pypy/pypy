@@ -12,7 +12,6 @@ translation toolchain has to keep working during bootstrapping.
 
 import inspect
 import sys
-import types
 
 PY2 = sys.version_info[0] == 2
 
@@ -50,19 +49,18 @@ try:
 except AttributeError:
     intern = builtins.intern
 
+def _chr_as_unichr(i):
+    """chr() on Python 3, but not the same object: RPython's chr()
+    makes a Char and its unichr() a UniChar, and the annotator and the
+    rtyper key their built-ins by object."""
+    return chr(i)
+
 # The Python 2 built-ins that Python 3 removed.  On Python 2 each name is the
 # built-in itself; on Python 3 it is the nearest equivalent there.  Import the
 # ones a module uses from here, instead of relying on them being built-ins.
 long = getattr(builtins, 'long', int)
 unicode = getattr(builtins, 'unicode', str)
-if hasattr(builtins, 'unichr'):
-    unichr = builtins.unichr
-else:
-    def unichr(i):
-        """chr() on Python 3, but not the same object: RPython's chr()
-        makes a Char and its unichr() a UniChar, and the annotator and the
-        rtyper key their built-ins by object."""
-        return chr(i)
+unichr = getattr(builtins, 'unichr', _chr_as_unichr)
 xrange = getattr(builtins, 'xrange', range)
 basestring = getattr(builtins, 'basestring', (str, bytes))
 buffer = getattr(builtins, 'buffer', memoryview)
@@ -86,10 +84,6 @@ except AttributeError:
         with open(filename) as f:
             code = compile(f.read(), filename, 'exec')
         exec(code, globals, locals)
-
-# The type of classic classes.  Python 3 has none: every class is an
-# instance of type, so a check for "type or ClassType" is a check for type.
-ClassType = getattr(types, 'ClassType', type)
 
 StandardError = getattr(builtins, 'StandardError', Exception)
 
@@ -153,8 +147,8 @@ def is_long(x):
     """Whether x is a long of Python 2.  Python 3 has no separate long;
     there an int outside the range of a machine word, which Python 2 would
     have made a long, counts as one."""
-    if long is not int:
-        return isinstance(x, long)
+    if PY2:
+        return isinstance(x, builtins.long)
     return type(x) is int and not -sys.maxsize - 1 <= x <= sys.maxsize
 
 

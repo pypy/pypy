@@ -8995,3 +8995,59 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         self.optimize_loop(ops, expected, expected_short=short)
 
+
+    def test_implied_comparison_folds_in_peeled_loop(self):
+        # the preamble settles i0 < i1 and folds the int_le. In the peeled
+        # loop the int_lt comes from the short preamble with a known-true
+        # result, so its guard is dropped and can't settle anything;
+        # importing the short-preamble comparison must prime the ordering
+        # instead, or the int_le survives in the loop body.
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, i1)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_implied_comparison_eq_in_peeled_loop(self):
+        # like test_implied_comparison_folds_in_peeled_loop, but the
+        # imported comparison is an equality: forcing it runs make_eq,
+        # which must only intersect bounds and the ordering, never alias
+        # the boxes
+        ops = """
+        [i0, i1]
+        i2 = int_eq(i0, i1)
+        guard_true(i2) []
+        i3 = int_le(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)
+
+    def test_implied_comparison_known_false_in_peeled_loop(self):
+        # the imported comparison has a known-false result: the settle
+        # must store the negation (i0 >= i1)
+        ops = """
+        [i0, i1]
+        i2 = int_lt(i0, i1)
+        guard_false(i2) []
+        i3 = int_ge(i0, i1)
+        guard_true(i3) []
+        jump(i0, i1)
+        """
+        expected = """
+        [i0, i1]
+        jump(i0, i1)
+        """
+        self.optimize_loop(ops, expected)

@@ -35,6 +35,11 @@ class UnrollOptimizer(Optimizer):
                 if preamble_op.invented_name:
                     op = get_box_replacement(op)
                 self.optunroll.potential_extra_ops[op] = preamble_op
+            if self.optintbounds is not None:
+                # a comparison forced from the short preamble with an
+                # already known result is a settled ordering fact of the
+                # new trace segment
+                self.optintbounds.import_settled_comparison(preamble_op.op)
             return preamble_op.op
         return preamble_op
 

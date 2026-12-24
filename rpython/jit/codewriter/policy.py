@@ -3,6 +3,7 @@ from __future__ import print_function
 from rpython.jit.metainterp import history
 from rpython.tool.udir import udir
 from rpython.tool.ansi_print import AnsiLogger
+from rpython.tool.twothree import get_function
 
 log = AnsiLogger('jitcodewriter')
 
@@ -113,7 +114,7 @@ def contains_unsupported_variable_type(graph, supports_floats,
 class StopAtXPolicy(JitPolicy):
     def __init__(self, *funcs):
         JitPolicy.__init__(self)
-        self.funcs = funcs
+        self.funcs = [get_function(func) for func in funcs]
 
     def look_inside_function(self, func):
         return func not in self.funcs

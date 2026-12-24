@@ -1084,7 +1084,7 @@ class LLFrame(object):
         for box, arg in zip(argboxes, args):
             self.setenv(box, arg)
 
-    __hash__ = object.__hash__
+    __hash__ = None
     def __eq__(self, other):
         # this is here to avoid crashes in 'token == TOKEN_TRACING_RESCALL'
         from rpython.jit.metainterp.virtualizable import TOKEN_NONE

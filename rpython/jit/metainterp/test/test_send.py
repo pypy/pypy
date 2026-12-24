@@ -2,7 +2,6 @@ import py
 from rpython.rlib.jit import JitDriver, promote, elidable, set_param
 from rpython.jit.codewriter.policy import StopAtXPolicy
 from rpython.jit.metainterp.test.support import LLJitMixin
-from rpython.tool.twothree import get_function
 
 class SendTests(object):
 
@@ -341,7 +340,7 @@ class SendTests(object):
                 y -= 1
             return x
         res = self.meta_interp(f, [198],
-                               policy=StopAtXPolicy(get_function(State.externfn)))
+                               policy=StopAtXPolicy(State.externfn))
         assert res == f(198)
         # we get two TargetTokens, one for the loop and one for the preamble
         self.check_jitcell_token_count(1)
@@ -378,7 +377,7 @@ class SendTests(object):
                 y -= 1
             return x
         res = self.meta_interp(f, [198],
-                               policy=StopAtXPolicy(get_function(State.externfn)))
+                               policy=StopAtXPolicy(State.externfn))
         assert res == f(198)
         # we get four TargetTokens: one for each of the 3 getvalue functions,
         # and one entering from the interpreter (the preamble)
@@ -555,7 +554,7 @@ class SendTests(object):
                 i-=1
             return res
 
-        policy = StopAtXPolicy(new, get_function(A.foo), get_function(B.foo))
+        policy = StopAtXPolicy(new, A.foo, B.foo)
         res = self.meta_interp(fn, [0, 20], policy=policy)
         assert res == 42
         self.check_resops(call_i=2)
@@ -583,7 +582,7 @@ class SendTests(object):
                 res = obj.foo(pbc)
                 i-=1
             return res
-        policy = StopAtXPolicy(new, get_function(A.foo))
+        policy = StopAtXPolicy(new, A.foo)
         res = self.meta_interp(fn, [1, 20], policy=policy)
         assert res == 41
         self.check_resops(call_i=2)
@@ -604,7 +603,7 @@ class SendTests(object):
                 res = obj.foo()
                 i-=1
             return res
-        policy = StopAtXPolicy(get_function(A.foo))
+        policy = StopAtXPolicy(A.foo)
         res = self.meta_interp(fn, [1, 20], policy=policy)
         assert res == 42
         self.check_resops(call=0)

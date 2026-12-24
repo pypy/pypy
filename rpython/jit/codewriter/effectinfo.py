@@ -340,9 +340,11 @@ def effectinfo_from_writeanalyze(effects, cpu,
                     if val not in effects:
                         extraef.append(val)
         # preserve order in the added effects issue #2984
-        effects = tuple(effects) + tuple(extraef)
+        all_effects = tuple(effects) + tuple(extraef)
+        # use a set for the "in" checks, there can be thousands of effects
+        effects = set(all_effects)
 
-        for tup in effects:
+        for tup in all_effects:
             if tup[0] == "struct":
                 add_struct(write_descrs_fields, tup)
             elif tup[0] == "readstruct":

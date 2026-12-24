@@ -21,7 +21,7 @@ MAXINT = sys.maxsize
 MININT = -sys.maxsize - 1
 
 # Invalidate cached proofs when changing the assumptions used for methods.
-PROOF_CACHE_VERSION = 'bound-contracts-v1'
+PROOF_CACHE_VERSION = 'comparison-oracles-v1'
 
 class ProofProblem(Exception):
     pass
@@ -218,14 +218,20 @@ def z3_min(a, b):
     return z3.If(a <= b, a, b)
 
 
-def known_ne_contract(result, left, right):
-    # Trusted soundness property, not a translation of IntBound.known_ne.
-    # False does not imply that the bounds overlap: the method may be
-    # conservative. Instantiate soundness only for the concrete operands
-    # of this proof; the glue conditions establish their bound membership.
-    assert left.concrete_variable is not None
-    assert right.concrete_variable is not None
-    return z3.Implies(result, left.concrete_variable != right.concrete_variable)
+def comparison_contract(comparison):
+    # Trusted soundness property, not a translation of the IntBound method:
+    # a true result implies the comparison of the operand values; a false
+    # result implies nothing, the implementation may be conservative.
+    # Instantiate soundness only for the concrete operands of this proof;
+    # the glue conditions establish their bound membership. At runtime
+    # these checks are oracles on the optimizer (see ORACLE_METHODS in
+    # codegen.py) and may consult more than the operands' bounds.
+    def contract(result, left, right):
+        assert left.concrete_variable is not None
+        assert right.concrete_variable is not None
+        return z3.Implies(
+            result, comparison(left.concrete_variable, right.concrete_variable))
+    return contract
 
 
 def bound_contract(operation):
@@ -238,7 +244,15 @@ def bound_contract(operation):
 
 
 METHOD_CONTRACTS = {
-    'known_ne': known_ne_contract,
+    'known_ne': comparison_contract(operator.ne),
+    'known_lt': comparison_contract(operator.lt),
+    'known_le': comparison_contract(operator.le),
+    'known_gt': comparison_contract(operator.gt),
+    'known_ge': comparison_contract(operator.ge),
+    'known_unsigned_lt': comparison_contract(z3.ULT),
+    'known_unsigned_le': comparison_contract(z3.ULE),
+    'known_unsigned_gt': comparison_contract(z3.UGT),
+    'known_unsigned_ge': comparison_contract(z3.UGE),
     'and_bound': bound_contract(operator.and_),
     'or_bound': bound_contract(operator.or_),
     'sub_bound': bound_contract(operator.sub),

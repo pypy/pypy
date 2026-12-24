@@ -635,6 +635,7 @@ class FlowSignal(Exception):
     def nomoreblocks(self, ctx):
         raise BytecodeCorruption("misplaced bytecode - should not return")
 
+    __hash__ = None
     def __eq__(self, other):
         return type(other) is type(self) and other.args == self.args
 

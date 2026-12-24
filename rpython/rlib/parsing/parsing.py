@@ -4,7 +4,6 @@ import py
 from rpython.rlib.parsing.lexer import SourcePos
 from rpython.rlib.parsing.tree import Node, Symbol, Nonterminal
 from rpython.rlib.objectmodel import not_rpython
-from rpython.tool.twothree import get_function
 
 class Rule(object):
     def __init__(self, nonterminal, expansions):
@@ -14,10 +13,7 @@ class Rule(object):
     def getkey(self):
         return (self.nonterminal, tuple(self.expansions))
 
-#    def __hash__(self):
-#        return hash(self.getkey())
-
-    __hash__ = object.__hash__
+    __hash__ = None
     def __eq__(self, other):
         return self.getkey() == other.getkey()
 
@@ -237,7 +233,7 @@ class ParserCompiler(object):
         # XXX
         parsetable = self.parser.parsetablefactory([], self.parser)
         kls.terminal_equality = func_with_new_name(
-            get_function(parsetable.terminal_equality),
+            parsetable.terminal_equality,
             "terminal_equality_compileable")
         return kls
 

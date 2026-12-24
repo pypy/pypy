@@ -7,10 +7,7 @@ from rpython.tool.twothree import get_function
 
 class TestFrameState:
     def get_context(self, func):
-        try:
-            func = get_function(func)
-        except AttributeError:
-            pass
+        func = get_function(func)
         code = decode_code(func.__code__)
         graph = PyGraph(func, code)
         ctx = FlowContext(graph, code)

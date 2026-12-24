@@ -1,0 +1,3 @@
+Write the RPython source of every function into the generated C code, as comments.
+This is on by default. For huge programs, turning it off with
+``--no-source-comments`` saves time and memory during translation.

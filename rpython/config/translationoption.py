@@ -152,6 +152,10 @@ translation_optiondescription = OptionDescription(
                "Make the C backend write everyting to /dev/null. " +
                "Useful for benchmarking, so you don't actually involve the disk",
                default=False, cmdline="--dont-write-c-files"),
+    BoolOption("source_comments",
+               "Write the RPython source into the generated C code, as comments. " +
+               "Needs time and memory for huge programs",
+               default=True, cmdline="--source-comments"),
     ArbitraryOption("instrumentctl", "internal",
                default=None),
     StrOption("output", "Output file name", cmdline="--output"),
