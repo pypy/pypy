@@ -1,6 +1,6 @@
 
 from rpython.translator.platform.posix import GnuMakefile as Makefile
-from rpython.translator.platform import host
+from rpython.translator.platform import host, cc_is_clang
 from rpython.tool.udir import udir
 from rpython.translator.tool.cbuild import ExternalCompilationInfo
 from rpython.tool.twothree import StringIO
@@ -142,3 +142,37 @@ class TestMakefile(object):
         #print "precompiled haeder 'make' time %.2f, non-precompiled header time %.2f" %(t_precompiled, t_normal)
         assert t_precompiled < t_normal
 
+
+    @py.test.mark.skipif(not cc_is_clang(host.cc), reason="clang-only")
+    def test_clang_precompiled_header(self):
+        tmpdir = udir.join('clang_precompiled_header').ensure(dir=1)
+        header = tmpdir.join('header.h')
+        header.write('typedef int value_t;\n')
+        main_c = tmpdir.join('main.c')
+        main_c.write('''
+            #include <stdio.h>
+            long other(void);
+            int main(void)
+            {
+                value_t x = 40;
+                printf("%ld\\n", x + other());
+                return 0;
+            }
+            ''')
+        other_c = tmpdir.join('other.c')
+        other_c.write('''
+            typedef long value_t;
+            value_t other(void)
+            {
+                return 2;
+            }
+            ''')
+        mk = self.platform.gen_makefile([main_c, other_c],
+                                        ExternalCompilationInfo(),
+                                        path=tmpdir,
+                                        headers_to_precompile=[header],
+                                        no_precompile_cfiles=[other_c])
+        mk.write()
+        self.platform.execute_makefile(mk)
+        res = self.platform.execute(mk.exe_name)
+        self.check_res(res)
