@@ -7,7 +7,6 @@ view on things
 from __future__ import print_function
 
 import sys
-import types
 import inspect
 
 from opcode import *
@@ -82,7 +81,7 @@ def _setup():
 _setup()
 
 def dis(x=None):
-    """Disassemble classes, methods, functions, or code.
+    """Disassemble methods, functions, or code.
 
     With no argument, disassemble the last traceback.
 
@@ -90,27 +89,11 @@ def dis(x=None):
     if x is None:
         distb()
         return
-    if type(x) is types.InstanceType:
-        x = x.__class__
     if hasattr(x, 'im_func'):
         x = x.im_func
     if hasattr(x, 'func_code'):
         x = x.__code__
-    if hasattr(x, '__dict__'):
-        xxx
-        items = sorted(x.__dict__.items())
-        for name, x1 in items:
-            if type(x1) in (types.MethodType,
-                            types.FunctionType,
-                            types.CodeType,
-                            types.ClassType):
-                print("Disassembly of %s:" % name)
-                try:
-                    dis(x1)
-                except TypeError as msg:
-                    print("Sorry:", msg)
-                print()
-    elif hasattr(x, 'co_code'):
+    if hasattr(x, 'co_code'):
         return disassemble(x)
     elif isinstance(x, str):
         return disassemble_string(x)

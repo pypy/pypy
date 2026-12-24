@@ -660,8 +660,7 @@ class CallOp(HLOperation):
             c = w_callable.value
             if (isinstance(c, (types.BuiltinFunctionType,
                                types.BuiltinMethodType,
-                               types.ClassType,
-                               types.TypeType)) and
+                               type)) and
                     c.__module__ in [builtins.__name__, 'exceptions']):
                 return builtins_exceptions.get(c, [])
         # *any* exception for non-builtins

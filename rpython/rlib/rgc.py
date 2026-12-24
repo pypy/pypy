@@ -1,7 +1,7 @@
 from __future__ import absolute_import
 
 import gc
-import types
+import inspect
 
 from rpython.rlib import jit
 from rpython.rlib.objectmodel import we_are_translated, enforceargs, specialize
@@ -808,7 +808,7 @@ def get_rpy_referents(gcref):
     return [_GcRef(x) for x in d if _keep_object(x)]
 
 def _keep_object(x):
-    if isinstance(x, type) or type(x) is types.ClassType:
+    if inspect.isclass(x):
         return False      # don't keep any type
     if isinstance(x, (list, dict, str)):
         return True       # keep lists and dicts and strings

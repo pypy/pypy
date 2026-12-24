@@ -28,6 +28,7 @@ class Instr(object):
         return [(k, v) for k, v in sorted(self.__dict__.items())
                 if k != 'offset']
 
+    __hash__ = None
     def __eq__(self, other):
         return (type(self) is type(other) and
                 self._operands() == other._operands())
