@@ -1,6 +1,7 @@
 import py
 from rpython.rlib.objectmodel import newlist_hint
 from rpython.rlib.jit import JitDriver, promote, dont_look_inside
+from rpython.rlib.longlong2float import float2longlong
 from rpython.jit.metainterp.test.support import LLJitMixin
 
 
@@ -465,6 +466,16 @@ class TestLLtype(ListTests, LLJitMixin):
             return len(l[n] * 100)
         res = self.interp_operations(f, [0], listops=True, inline=True)
         self.check_operations_history(setarrayitem_gc=106)
+
+    def test_mul_negative_zero(self):
+        def f(x, n):
+            l1 = [x] * 3
+            l2 = [x] * n
+            return int(float2longlong(l1[n - 1]) == float2longlong(x) and
+                       float2longlong(l2[n - 1]) == float2longlong(x))
+        for x in [0.0, -0.0, 1.5]:
+            res = self.interp_operations(f, [x, 3], listops=True, inline=True)
+            assert res == 1
 
     def test_reverse_invalidation_bug(self):
         @dont_look_inside

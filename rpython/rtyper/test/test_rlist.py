@@ -1871,6 +1871,16 @@ class TestRlist(BaseRtypingTest):
             seen += 1
         assert seen == 1
 
+    def test_alloc_and_set_negative_zero(self):
+        # -0.0 is falsy, but it is not represented by zero bytes
+        from rpython.rlib.longlong2float import float2longlong
+        def fn(x, n):
+            lst = [x] * n
+            return float2longlong(lst[n - 1])
+        for x in [0.0, -0.0, 1.5, float("nan")]:
+            res = self.interpret(fn, [x, 3])
+            assert res == fn(x, 3)
+
     def test_mul_check_amount_of_arraycopy(self, monkeypatch):
         from rpython.rlib import rgc
         from rpython.rtyper.lltypesystem import lltype
