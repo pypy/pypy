@@ -3,13 +3,14 @@
 #
 # the below object/attribute model evolved from
 # a discussion in Berlin, 4th of october 2003
+import inspect
 import types
 import py
 
 from rpython.tool import twothree
 from rpython.tool.uid import uid, Hashable
 from rpython.tool.sourcetools import PY_IDENTIFIER, nice_repr_for_func
-from rpython.tool.twothree import ClassType, unicode
+from rpython.tool.twothree import unicode
 
 
 class FunctionGraph(object):
@@ -378,7 +379,7 @@ class Constant(Hashable):
         to_check = self.value
         if hasattr(to_check, 'im_self'):
             to_check = to_check.im_self
-        if isinstance(to_check, (type, ClassType, types.ModuleType)):
+        if inspect.isclass(to_check) or isinstance(to_check, types.ModuleType):
             # classes/types/modules are assumed immutable
             return True
         if (hasattr(to_check, '__class__') and

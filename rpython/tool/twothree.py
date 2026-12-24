@@ -12,7 +12,6 @@ translation toolchain has to keep working during bootstrapping.
 
 import inspect
 import sys
-import types
 
 if sys.version_info[0] == 2:
     import __builtin__ as builtins
@@ -78,9 +77,6 @@ except AttributeError:
             code = compile(f.read(), filename, 'exec')
         exec(code, globals, locals)
 
-# The type of classic classes.  Python 3 has none: every class is an
-# instance of type, so a check for "type or ClassType" is a check for type.
-ClassType = getattr(types, 'ClassType', type)
 
 def get_function(method):
     """The function behind a method: 'method.im_func' on Python 2.
