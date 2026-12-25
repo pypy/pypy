@@ -19,6 +19,8 @@ class Module(MixedModule):
         'enable': 'interp_vmprof.enable',
         'disable': 'interp_vmprof.disable',
         'is_enabled': 'interp_vmprof.is_enabled',
+        'start_span': 'interp_vmprof.start_span',
+        'stop_span': 'interp_vmprof.stop_span',
         'get_profile_path': 'interp_vmprof.get_profile_path',
         'stop_sampling': 'interp_vmprof.stop_sampling',
         'start_sampling': 'interp_vmprof.start_sampling',

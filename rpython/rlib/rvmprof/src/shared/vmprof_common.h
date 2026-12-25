@@ -28,6 +28,9 @@
 #endif
 
 #define MAX_FUNC_NAME 1024
+/* the whole span record has to fit into one buffer of SINGLE_BUF_SIZE */
+#define MAX_SPAN_NAME (8192 - 2 * sizeof(unsigned int) - 2 - \
+                       sizeof(int64_t) - 3 * sizeof(long))
 
 #ifdef VMPROF_UNIX
 
@@ -41,6 +44,9 @@ ssize_t remove_threads(void);
 long vmp_native_thread_id(void);
 
 #endif
+
+/* thread.get_ident() of the calling thread */
+long vmp_thread_id(void);
 
 #define MAX_STACK_DEPTH   \
     ((SINGLE_BUF_SIZE - sizeof(struct prof_stacktrace_s)) / sizeof(void *))
@@ -93,6 +99,15 @@ typedef struct prof_stacktrace_s {
 RPY_EXTERN
 char *vmprof_init(int fd, double interval, int memory,
                   int proflines, const char *interp_name, int native, int real_time);
+
+/* Start: MARKER_SPAN, SPAN_START, int64 timestamp, long id, long thread, long len, name
+   Stop:  MARKER_SPAN, SPAN_STOP,  int64 timestamp, long id, long thread
+   thread is the ident of the calling thread (threading.get_ident()),
+   names longer than MAX_SPAN_NAME bytes are cut, name is ignored for SPAN_STOP */
+RPY_EXTERN int vmp_write_span(int event, long span_id, const char *name,
+                              long namelen);
+RPY_EXTERN long vmprof_start_span(const char *name, long namelen);
+RPY_EXTERN int vmprof_stop_span(long span_id);
 
 int opened_profile(const char *interp_name, int memory, int proflines, int native, int real_time);
 
