@@ -20,6 +20,16 @@ class CodeBuilder(codebuilder.InstrBuilder):
         return ''.join(self.buffer)
 
 
+def test_scaled_imm12_rejects_unencodable_offsets():
+    cb = CodeBuilder()
+    py.test.raises(AssertionError, cb.LDR_ri, 1, 1, 32768)
+    py.test.raises(AssertionError, cb.LDR_uint32_ri, 1, 1, 16384)
+    py.test.raises(AssertionError, cb.LDRSH_ri, 1, 1, 8192)
+    cb.LDR_ri(1, 1, 32760)
+    cb.LDR_uint32_ri(1, 1, 16380)
+    cb.LDRSH_ri(1, 1, 8190)
+
+
 class TestInstrBuilder(object):
 
     def setup_class(cls):
