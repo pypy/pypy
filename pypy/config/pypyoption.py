@@ -180,9 +180,6 @@ pypy_optiondescription = OptionDescription("objspace", "Object Space Options", [
                  cmdline="--hash"),
 
     OptionDescription("std", "Standard Object Space Options", [
-        BoolOption("withtproxy", "support transparent proxies",
-                   default=True),
-
         BoolOption("withprebuiltint", "prebuild commonly used int objects",
                    default=False),
 

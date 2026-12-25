@@ -190,19 +190,6 @@ conversion to external libraries.
 .. _`Time Stamp Counter`: https://en.wikipedia.org/wiki/Time_Stamp_Counter    
     
    
-Transparent Proxy Functionality
--------------------------------
-
-If :ref:`transparent proxies <tproxy>` are enabled (with :config:`objspace.std.withtproxy`)
-the following functions are put into ``__pypy__``:
-
- - ``tproxy(typ, controller)``: Return something that looks like it is of type
-   typ. Its behaviour is completely controlled by the controller. See the docs
-   about :ref:`transparent proxies <tproxy>` for detail.
- - ``get_tproxy_controller(obj)``: If obj is really a transparent proxy, return
-   its controller. Otherwise return None.
-
-
 Additional Clocks for Timing
 ----------------------------
 The ``time`` submodule exposes the platform-dependent clock types such as

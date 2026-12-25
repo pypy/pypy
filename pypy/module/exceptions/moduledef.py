@@ -57,11 +57,3 @@ class Module(MixedModule):
 
     if sys.platform.startswith("win"):
         interpleveldefs['WindowsError'] = 'interp_exceptions.W_WindowsError'
-
-    def setup_after_space_initialization(self):
-        from pypy.objspace.std.transparent import register_proxyable
-        from pypy.module.exceptions import interp_exceptions
-
-        for name, exc in interp_exceptions.__dict__.items():
-            if isinstance(exc, type) and issubclass(exc, interp_exceptions.W_BaseException):
-                register_proxyable(self.space, exc)

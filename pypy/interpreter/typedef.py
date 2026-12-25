@@ -1,7 +1,6 @@
 import py
 
-from pypy.interpreter.argument import Arguments
-from pypy.interpreter.baseobjspace import W_Root, DescrMismatch
+from pypy.interpreter.baseobjspace import W_Root
 from pypy.interpreter.error import OperationError, oefmt
 from pypy.interpreter.gateway import (interp2app, BuiltinCode, unwrap_spec,
      WrappedDefault)
@@ -282,7 +281,7 @@ def _make_descr_typecheck_wrapper(tag, func, extraargs, cls, use_closure):
         assert issubclass(cls, W_Root)
         source = """
         def descr_typecheck_%(name)s(closure, space, w_obj, %(extra)s):
-            obj = space.descr_self_interp_w(%(cls_name)s, w_obj)
+            obj = space.interp_w(%(cls_name)s, w_obj)
             return %(name)s(%(args)s, %(extra)s)
         """
         miniglobals[cls_name] = cls
@@ -356,13 +355,7 @@ class GetSetProperty(W_Root):
                 raise oefmt(space.w_TypeError, "__get__(None, None) is invalid")
             return self
         else:
-            try:
-                return self.fget(self, space, w_obj)
-            except DescrMismatch:
-                return w_obj.descr_call_mismatch(
-                    space, '__getattribute__',
-                    self.reqcls, Arguments(space, [w_obj,
-                                                   space.newtext(self.name)]))
+            return self.fget(self, space, w_obj)
 
     def readonly_attribute(self, space):   # overwritten in cpyext
         if self.name == '<generic property>':
@@ -376,14 +369,7 @@ class GetSetProperty(W_Root):
         fset = self.fset
         if fset is None:
             raise self.readonly_attribute(space)
-        try:
-            fset(self, space, w_obj, w_value)
-        except DescrMismatch:
-            w_obj.descr_call_mismatch(
-                space, '__setattr__',
-                self.reqcls, Arguments(space, [w_obj,
-                                               space.newtext(self.name),
-                                               w_value]))
+        fset(self, space, w_obj, w_value)
 
     def descr_property_del(self, space, w_obj):
         """property.__delete__(obj)
@@ -391,13 +377,7 @@ class GetSetProperty(W_Root):
         fdel = self.fdel
         if fdel is None:
             raise oefmt(space.w_AttributeError, "cannot delete attribute")
-        try:
-            fdel(self, space, w_obj)
-        except DescrMismatch:
-            w_obj.descr_call_mismatch(
-                space, '__delattr__',
-                self.reqcls, Arguments(space, [w_obj,
-                                               space.newtext(self.name)]))
+        fdel(self, space, w_obj)
 
     def descr_get_objclass(self, space):
         if self.w_objclass is not None:
@@ -716,10 +696,9 @@ getset_func_dict = GetSetProperty(descr_get_dict, descr_set_dict, cls=Function)
 
 Function.typedef = TypeDef("function",
     __new__ = interp2app(Function.descr_function__new__.im_func),
-    __call__ = interp2app(Function.descr_function_call,
-                          descrmismatch='__call__'),
+    __call__ = interp2app(Function.descr_function_call),
     __get__ = interp2app(descr_function_get),
-    __repr__ = interp2app(Function.descr_function_repr, descrmismatch='__repr__'),
+    __repr__ = interp2app(Function.descr_function_repr),
     __reduce__ = interp2app(Function.descr_function__reduce__),
     __setstate__ = interp2app(Function.descr_function__setstate__),
     func_code = getset_func_code,

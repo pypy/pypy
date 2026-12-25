@@ -4,7 +4,7 @@ from rpython.rlib import jit, rawrefcount
 from rpython.rlib.objectmodel import specialize, we_are_translated
 from rpython.rtyper.lltypesystem import rffi, lltype
 
-from pypy.interpreter.baseobjspace import W_Root, DescrMismatch
+from pypy.interpreter.baseobjspace import W_Root
 from pypy.interpreter.error import oefmt
 from pypy.interpreter.typedef import (
     GetSetProperty, TypeDef, interp_attrproperty, interp2app)
@@ -505,7 +505,8 @@ def inherit_special(space, pto, w_obj, base_pto):
 
 def check_descr(space, w_self, w_type):
     if not space.isinstance_w(w_self, w_type):
-        raise DescrMismatch()
+        raise oefmt(space.w_TypeError,
+                    "'%N' object expected, got '%T' instead", w_type, w_self)
 
 class GettersAndSetters:
     def getter(self, space, w_self):
