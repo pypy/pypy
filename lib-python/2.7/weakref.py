@@ -355,7 +355,10 @@ class WeakKeyDictionary(UserDict.UserDict):
                 if self._iterating:
                     self._pending_removals.append(k)
                 else:
-                    del self.data[k]
+                    try:
+                        del self.data[k]
+                    except KeyError:
+                        pass
         self._remove = remove
         # A list of dead weakrefs (keys to be removed)
         self._pending_removals = []
@@ -386,7 +389,11 @@ class WeakKeyDictionary(UserDict.UserDict):
         return "<WeakKeyDictionary at %s>" % id(self)
 
     def __setitem__(self, key, value):
-        self.data[ref(key, self._remove)] = value
+        # PyPy change: replace any existing equal key so GC of an older
+        # equal key cannot remove the entry while the new key is alive.
+        wr = ref(key, self._remove)
+        self.data.pop(wr, None)
+        self.data[wr] = value
 
     def copy(self):
         new = WeakKeyDictionary()
@@ -506,6 +513,8 @@ class WeakKeyDictionary(UserDict.UserDict):
             if not hasattr(dict, "items"):
                 dict = type({})(dict)
             for key, value in dict.items():
-                d[ref(key, self._remove)] = value
+                wr = ref(key, self._remove)
+                d.pop(wr, None)
+                d[wr] = value
         if len(kwargs):
             self.update(kwargs)
