@@ -1226,6 +1226,9 @@ class ResOpAssembler(BaseAssembler):
         if target_token in self.target_tokens_currently_compiling:
             self.mc.B_ofs(target - self.mc.currpos())
         else:
+            # the target loop expects these constants in their registers
+            for loc, immloc in target_token._arm_loop_consts:
+                self.load(loc, immloc)
             self.mc.B(target)
 
     def emit_op_finish(self, op, arglocs):
