@@ -633,6 +633,20 @@ def test_float_constructor_calls_index():
     assert float(A()) == float(reallybig)
 
 
+def test_float_subclass_from_index():
+    class I:
+        def __index__(self):
+            return 21
+
+    class Foo(float):
+        pass
+
+    for x in (Foo(I()), float.__new__(Foo, I())):
+        assert type(x) is Foo
+        assert x == 21.0
+    assert type(float(I())) is float
+
+
 def test_float_conversion_calls_index():
     # use __index__ when there is no __float__
     import math
