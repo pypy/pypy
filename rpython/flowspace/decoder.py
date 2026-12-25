@@ -53,12 +53,16 @@ class Decoder(object):
         """The LineTable of the code object."""
         raise NotImplementedError
 
+    def finish(self, instrs):
+        """Called with the complete list of instructions."""
+
     def signature(self):
         return cpython_code_signature(self.code)
 
     def decode(self):
         code = self.code
         instrs = self.decode_instructions()
+        self.finish(instrs)
         return FlowCode(self.signature(), code.co_nlocals,
                         list(code.co_varnames), list(code.co_freevars),
                         code.co_flags, code.co_filename, code.co_name,

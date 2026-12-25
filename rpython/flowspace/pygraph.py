@@ -14,7 +14,7 @@ class PyGraph(FunctionGraph):
         locals = [None] * code.nlocals
         for i in range(code.formalargcount):
             locals[i] = Variable(code.varnames[i])
-        state = FrameState(locals, [], None, [], 0)
+        state = FrameState(locals, [], None, 0)
         initialblock = SpamBlock(state)
         super(PyGraph, self).__init__(self._sanitize_funcname(func), initialblock)
         self.func = func
