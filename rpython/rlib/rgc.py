@@ -8,7 +8,7 @@ from rpython.rlib.objectmodel import we_are_translated, enforceargs, specialize
 from rpython.rlib.objectmodel import CDefinedIntSymbolic, not_rpython
 from rpython.rtyper.extregistry import ExtRegistryEntry
 from rpython.rtyper.lltypesystem import lltype, llmemory
-from rpython.tool.twothree import get_function
+from rpython.tool.twothree import get_function, is_builtin_type
 
 # ____________________________________________________________
 # General GC features
@@ -794,11 +794,11 @@ def get_rpy_referents(gcref):
     if isinstance(x, list):
         d = x
     elif isinstance(x, dict):
-        d = x.keys() + x.values()
+        d = list(x.keys()) + list(x.values())
     else:
         d = []
         if hasattr(x, '__dict__'):
-            d = x.__dict__.values()
+            d = list(x.__dict__.values())
         if hasattr(type(x), '__slots__'):
             for slot in type(x).__slots__:
                 try:
@@ -815,7 +815,7 @@ def _keep_object(x):
         return True       # keep lists and dicts and strings
     if hasattr(x, '_freeze_'):
         return False
-    return type(x).__module__ != '__builtin__'   # keep non-builtins
+    return not is_builtin_type(type(x))   # keep non-builtins
 
 def add_memory_pressure(estimate, object=None):
     """Add memory pressure for OpaquePtrs."""

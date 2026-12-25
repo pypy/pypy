@@ -115,6 +115,7 @@ class TypeIDSymbolic(Symbolic):
     def __init__(self, STRUCT_OR_ARRAY):
         self.STRUCT_OR_ARRAY = STRUCT_OR_ARRAY
 
+    __hash__ = Symbolic.__hash__
     def __eq__(self, other):
         return self.STRUCT_OR_ARRAY is other.STRUCT_OR_ARRAY
 
@@ -1636,7 +1637,7 @@ def _setup():
         execute.__name__ = 'execute_' + opname
         return execute
 
-    for k, v in rop.__dict__.iteritems():
+    for k, v in rop.__dict__.items():
         if not k.startswith("_"):
             fname = 'execute_' + k.lower()
             if not hasattr(LLFrame, fname):
