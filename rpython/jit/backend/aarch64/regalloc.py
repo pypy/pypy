@@ -1,6 +1,7 @@
 
 from rpython.jit.backend.aarch64 import registers as r
 from rpython.jit.backend.aarch64 import locations
+from rpython.jit.backend.aarch64.reghint import AArch64RegisterHints
 from rpython.jit.backend.arm import conditions as c
 from rpython.jit.backend.aarch64.arch import WORD, JITFRAME_FIXED_SIZE
 
@@ -181,6 +182,7 @@ class Regalloc(BaseRegalloc):
         self.frame_manager = None
         self.jump_target_descr = None
         self.final_jump_op = None
+        self.final_jump_op_position = -1
 
     def _prepare(self, inputargs, operations, allgcrefs):
         cpu = self.cpu
@@ -190,6 +192,7 @@ class Regalloc(BaseRegalloc):
                                                        allgcrefs)
         # compute longevity of variables
         longevity = compute_vars_longevity(inputargs, operations)
+        AArch64RegisterHints().add_hints(longevity, inputargs, operations)
         self.longevity = longevity
         fm = self.frame_manager
         asm = self.assembler
@@ -272,6 +275,7 @@ class Regalloc(BaseRegalloc):
         if op.getopnum() != rop.JUMP:
             return
         self.final_jump_op = op
+        self.final_jump_op_position = len(operations) - 1
         descr = op.getdescr()
         assert isinstance(descr, TargetToken)
         if descr._ll_loop_code != 0:
@@ -288,12 +292,21 @@ class Regalloc(BaseRegalloc):
         arglocs = descr._arm_arglocs
         jump_op = self.final_jump_op
         assert len(arglocs) == jump_op.numargs()
+        hinted = []
+        hinted_locs = []
         for i in range(jump_op.numargs()):
             box = jump_op.getarg(i)
             if not isinstance(box, Const):
                 loc = arglocs[i]
-                if loc is not None and loc.is_stack():
-                    self.frame_manager.add_frame_pos_hint(box, loc)
+                if loc is not None:
+                    if loc.is_stack():
+                        self.frame_manager.add_frame_pos_hint(box, loc)
+                    elif ((loc.is_core_reg() or loc.is_vfp_reg()) and
+                          box not in hinted and loc not in hinted_locs):
+                        hinted.append(box)
+                        hinted_locs.append(loc)
+                        self.longevity.fixed_register(
+                            self.final_jump_op_position, loc, box)
 
     def position(self):
         return self.rm.position
@@ -881,15 +894,11 @@ class Regalloc(BaseRegalloc):
 
     def _prepare_op_same_as(self, op):
         arg = op.getarg(0)
-        imm_arg = check_imm_box(arg)
-        if imm_arg:
-            argloc = self.convert_to_imm(arg)
+        if op.type == FLOAT:
+            self.vfprm.force_result_in_reg(op, arg)
         else:
-            argloc = self.make_sure_var_in_reg(arg)
-        self.possibly_free_vars_for_op(op)
-        self.free_temp_vars()
-        resloc = self.force_allocate_reg(op)
-        return [argloc, resloc]
+            self.rm.force_result_in_reg(op, arg)
+        return None
 
     prepare_op_cast_ptr_to_int = _prepare_op_same_as
     prepare_op_cast_int_to_ptr = _prepare_op_same_as
