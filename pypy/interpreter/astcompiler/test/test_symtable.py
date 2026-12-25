@@ -98,7 +98,13 @@ class TestSymbolTable:
         self.check_unknown(scp, "y", "x")
         self.check_unknown(gscp, "z")
         assert gscp.lookup("y") == symtable.SCOPE_LOCAL
-        assert gscp.lookup(".0") == symtable.SCOPE_LOCAL
+        if template == "(%s)":
+            assert not gscp.comp_inlined
+            assert gscp.lookup(".0") == symtable.SCOPE_LOCAL
+        else:
+            # PEP 709: inlined, the iterator is not passed as an argument
+            assert gscp.comp_inlined
+            self.check_unknown(gscp, ".0")
         scp, gscp = self.gen_scope(brack("x for x in z if x"))
         self.check_unknown(scp, "x")
         assert gscp.lookup("x") == symtable.SCOPE_LOCAL
@@ -121,7 +127,8 @@ class TestSymbolTable:
         self.check_unknown(scp, "a", "b", "x")
         self.check_unknown(gscp, "y")
         assert gscp.lookup("x") == symtable.SCOPE_LOCAL
-        assert gscp.lookup(".0") == symtable.SCOPE_LOCAL
+        assert gscp.comp_inlined
+        self.check_unknown(gscp, ".0")
         scp, gscp = self.gen_scope("{x : x[1] for x in y if x[23]}")
         self.check_unknown(scp, "x")
         assert gscp.lookup("x") == symtable.SCOPE_LOCAL
@@ -543,8 +550,60 @@ def f(x):
         assert scp.lookup("x") == symtable.SCOPE_GLOBAL_IMPLICIT
 
     def test_named_expr_list_comprehension(self):
+        # with the comprehension inlined (PEP 709) there is no child scope
+        # closing over y, so it is a plain local (CPython 3.12 agrees)
         fscp = self.func_scope("def f(): [(y := x) for x in range(5)]")
-        assert fscp.lookup("y") == symtable.SCOPE_CELL
+        assert fscp.lookup("y") == symtable.SCOPE_LOCAL
+        comp = fscp.children[0]
+        assert comp.comp_inlined
+        assert comp.lookup("y") == symtable.SCOPE_FREE
+        assert comp.lookup("x") == symtable.SCOPE_LOCAL
+        assert not fscp.inlined_cells
+
+    def test_inlined_comprehension_subscope(self):
+        fscp = self.func_scope(
+            "def f(n): return [[x for _ in r] for x in range(n)]")
+        self.check_unknown(fscp, "x", "_")
+        outer = fscp.children[0]
+        inner = outer.children[0]
+        assert outer.comp_inlined and inner.comp_inlined
+        assert outer.lookup("x") == symtable.SCOPE_LOCAL
+        assert inner.lookup("x") == symtable.SCOPE_FREE
+        # the outermost iterable belongs to the enclosing scope
+        assert outer.lookup("r") == symtable.SCOPE_GLOBAL_IMPLICIT
+        self.check_unknown(inner, "r")
+        assert not inner.nested_free
+        assert not fscp.inlined_cells
+
+    def test_inlined_comprehension_cell(self):
+        fscp = self.func_scope(
+            "def f(n): return [[lambda: x for _ in r] for x in range(n)]")
+        self.check_unknown(fscp, "x")
+        outer = fscp.children[0]
+        inner = outer.children[0]
+        assert outer.lookup("x") == symtable.SCOPE_CELL
+        assert inner.lookup("x") == symtable.SCOPE_FREE
+        assert inner.nested_free.keys() == ["x"]
+        assert not outer.nested_free
+        assert fscp.inlined_cells.keys() == ["x"]
+        assert fscp.free_vars == []
+
+    def test_inlined_comprehension_passthrough_free(self):
+        scp = self.mod_scope(
+            "def g(a):\n"
+            "    def f(): return [a for _ in r]\n")
+        fscp = scp.children[0].children[0]
+        assert fscp.lookup("a") == symtable.SCOPE_FREE
+        assert fscp.children[0].lookup("a") == symtable.SCOPE_FREE
+        assert scp.children[0].lookup("a") == symtable.SCOPE_CELL
+
+    def test_inlined_comprehension_class_closure(self):
+        cscp = self.class_scope("class x: r = [__class__ for _ in y]")
+        assert cscp.children[0].comp_inlined
+        assert cscp.lookup("__class__") == symtable.SCOPE_LOCAL
+        cscp = self.class_scope(
+            "class x: r = [lambda: __class__ for _ in y]")
+        assert cscp.lookup("__class__") == symtable.SCOPE_CELL_CLASS
 
     # ==================== PEP 695 Type Parameter Tests ====================
 
