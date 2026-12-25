@@ -572,6 +572,17 @@ class AbstractAarch64Builder(object):
             shift += 16
             value >>= 16
 
+    def get_size_of_gen_load_int(self, value):
+        """number of instructions gen_load_int() emits for value"""
+        size = 1
+        for shift in range(16, 64, 16):
+            if value < 0:
+                if (value >> shift) & 0xFFFF != 0xFFFF:
+                    size += 1
+            elif value >> shift:
+                size += 1
+        return size
+
     def get_max_size_of_gen_load_int(self):
         return 4
 
