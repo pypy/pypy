@@ -434,6 +434,11 @@ class AbstractAarch64Builder(object):
         assert 0 <= imm <= 4095
         self.write32((base << 22) | (imm << 10) | (rn << 5) | 0b11111)
 
+    def CMN_ri(self, rn, imm):
+        base = 0b1011000100
+        assert 0 <= imm <= 4095
+        self.write32((base << 22) | (imm << 10) | (rn << 5) | 0b11111)
+
     def CMP_wi(self, rn, imm):
         base = 0b0111000100
         assert 0 <= imm <= 4095

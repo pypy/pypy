@@ -159,6 +159,14 @@ class TestInstrBuilder(object):
         cb.CMP_rr(rn.value, rm.value)
         assert cb.hexdump() == assemble("CMP %r, %r" % (rn, rm))
 
+    @settings(max_examples=20)
+    @given(rn=st.sampled_from(r.registers),
+           imm=st.integers(min_value=0, max_value=4095))
+    def test_CMN_ri(self, rn, imm):
+        cb = CodeBuilder()
+        cb.CMN_ri(rn.value, imm)
+        assert cb.hexdump() == assemble("CMN %r, %d" % (rn, imm))
+
     def test_BRK(self):
         cb = CodeBuilder()
         cb.BRK()
