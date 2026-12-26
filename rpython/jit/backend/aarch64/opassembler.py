@@ -47,6 +47,18 @@ class ResOpAssembler(BaseAssembler):
     def imm(self, v):
         return locations.imm(v)
 
+    def _add_imm(self, rd, rn, value, s):
+        if value >= 0:
+            self.mc.ADD_ri(rd, rn, value, s)
+        else:
+            self.mc.SUB_ri(rd, rn, -value, s)
+
+    def _cmp_imm(self, rn, value):
+        if value >= 0:
+            self.mc.CMP_ri(rn, value)
+        else:
+            self.mc.CMN_ri(rn, -value)
+
     def int_sub_impl(self, op, arglocs, flags=0):
         l0, l1, res = arglocs
         if flags:
@@ -54,9 +66,7 @@ class ResOpAssembler(BaseAssembler):
         else:
             s = 0
         if l1.is_imm():
-            value = l1.getint()
-            assert value >= 0
-            self.mc.SUB_ri(res.value, l0.value, value, s)
+            self._add_imm(res.value, l0.value, -l1.getint(), s)
         else:
             self.mc.SUB_rr(res.value, l0.value, l1.value, s)
 
@@ -71,7 +81,7 @@ class ResOpAssembler(BaseAssembler):
         else:
             s = 0
         if l1.is_imm():
-            self.mc.ADD_ri(res.value, l0.value, l1.value, s)
+            self._add_imm(res.value, l0.value, l1.getint(), s)
         else:
             self.mc.ADD_rr(res.value, l0.value, l1.value, s)
 
@@ -128,7 +138,7 @@ class ResOpAssembler(BaseAssembler):
 
     def emit_int_comp_op(self, op, l0, l1):
         if l1.is_imm():
-            self.mc.CMP_ri(l0.value, l1.getint())
+            self._cmp_imm(l0.value, l1.getint())
         else:
             self.mc.CMP_rr(l0.value, l1.value)
 
@@ -597,15 +607,13 @@ class ResOpAssembler(BaseAssembler):
         v1 = arglocs[1]
         if v0.is_core_reg():
             if v1.is_core_reg():
-                loc = v1
+                self.mc.CMP_rr(v0.value, v1.value)
             elif v1.is_imm():
-                self.mc.gen_load_int(r.ip0.value, v1.value)
-                loc = r.ip0
+                self._cmp_imm(v0.value, v1.getint())
             else:
                 assert v1.is_stack()
                 self.mc.LDR_ri(r.ip0.value, r.fp.value, v1.value)
-                loc = r.ip0
-            self.mc.CMP_rr(v0.value, loc.value)
+                self.mc.CMP_rr(v0.value, r.ip0.value)
         else:
             assert v0.is_vfp_reg()
             if v1.is_vfp_reg():
