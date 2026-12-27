@@ -85,9 +85,14 @@ jobs:
       run: pypy -m pip install hypothesis==4.39.3
     - name: Install macOS dependencies
       if: ${{ startsWith(matrix.runner, 'macos') }}
+      # no binutils: Homebrew's is keg-only, so its objdump is not on the
+      # PATH and the tests that need GNU objdump are skipped anyway, and on
+      # macos-15-intel, for which Homebrew has no bottles any more,
+      # installing it first built cmake from source as an outdated
+      # dependency, which took 15 to 51 minutes
       run: |
         brew untap aws/tap || true
-        brew install bdw-gc binutils gettext
+        brew install bdw-gc gettext
         pypy -m pip install vmprof
         echo "DYLD_LIBRARY_PATH=$(brew --prefix gettext)/lib" >> "$GITHUB_ENV"
 
