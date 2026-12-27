@@ -1,4 +1,5 @@
-import py, sys
+import py, os, sys
+import pytest
 from pypy.interpreter.astcompiler import codegen, astbuilder, symtable, optimize
 from pypy.interpreter.pyparser import pyparse
 from pypy.interpreter.pyparser.test import expressions
@@ -81,66 +82,69 @@ class TestCompiler(BaseTestCompiler):
         func = "def f(_=2): return (_ if _ else _) if False else _"
         self.st(func, "f()", 2)
 
-    def test_long_jump(self, subtests):
+    @pytest.mark.parametrize('evalexpr,expected', [
+        ("f(1)", 1),
+        ("f(0)", 0),
+    ])
+    def test_long_jump(self, evalexpr, expected):
         func = """def f(x):
     y = 0
     if x:
 %s        return 1
     else:
         return 0""" % ("        y += 1\n" * 6700,)
-        with subtests.test():
-            self.st(func, "f(1)", 1)
-        with subtests.test():
-            self.st(func, "f(0)", 0)
+        self.st(func, evalexpr, expected)
 
-    def test_argtuple(self, subtests):
-        with subtests.test():
-            self.simple_test("def f( x, (y,z) ): return x,y,z",
-                "f((1,2),(3,4))", ((1,2),3,4))
-        with subtests.test():
-            self.simple_test("def f( x, (y,(z,t)) ): return x,y,z,t",
-                "f(1,(2,(3,4)))", (1,2,3,4))
-        with subtests.test():
-            self.simple_test("def f(((((x,),y),z),t),u): return x,y,z,t,u",
-                "f(((((1,),2),3),4),5)", (1,2,3,4,5))
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("def f( x, (y,z) ): return x,y,z",
+         "f((1,2),(3,4))", ((1,2),3,4)),
+        ("def f( x, (y,(z,t)) ): return x,y,z,t",
+         "f(1,(2,(3,4)))", (1,2,3,4)),
+        ("def f(((((x,),y),z),t),u): return x,y,z,t,u",
+         "f(((((1,),2),3),4),5)", (1,2,3,4,5)),
+    ])
+    def test_argtuple(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
-    def test_constants(self, subtests):
-        for c in expressions.constants:
-            with subtests.test(c=c):
-                self.simple_test("x="+c, "x", eval(c))
+    @pytest.mark.parametrize('c', expressions.constants)
+    def test_constants(self, c):
+        self.simple_test("x="+c, "x", eval(c))
 
     def test_neg_sys_maxint(self):
         import sys
         stmt = "x = %s" % (-sys.maxint-1)
         self.simple_test(stmt, "type(x)", int)
 
-    def test_tuple_assign(self, subtests):
-        with subtests.test():
-            self.error_test("() = 1", SyntaxError)
-        with subtests.test():
-            self.simple_test("x,= 1,", "x", 1)
-        with subtests.test():
-            self.simple_test("x,y = 1,2", "x,y", (1, 2))
-        with subtests.test():
-            self.simple_test("x,y,z = 1,2,3", "x,y,z", (1, 2, 3))
-        with subtests.test():
-            self.simple_test("x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4))
-        with subtests.test():
-            self.simple_test("x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4))
-        with subtests.test():
-            self.simple_test("[] = []", "1", 1)
-        with subtests.test():
-            self.simple_test("[x]= 1,", "x", 1)
-        with subtests.test():
-            self.simple_test("[x,y] = [1,2]", "x,y", (1, 2))
-        with subtests.test():
-            self.simple_test("[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3))
-        with subtests.test():
-            self.simple_test("[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4))
-        with subtests.test():
-            self.simple_test("[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4))
+    def test_tuple_assign_error(self):
+        self.error_test("() = 1", SyntaxError)
 
-    def test_tuple_assign_order(self, subtests):
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x,= 1,", "x", 1),
+        ("x,y = 1,2", "x,y", (1, 2)),
+        ("x,y,z = 1,2,3", "x,y,z", (1, 2, 3)),
+        ("x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4)),
+        ("x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4)),
+        ("[] = []", "1", 1),
+        ("[x]= 1,", "x", 1),
+        ("[x,y] = [1,2]", "x,y", (1, 2)),
+        ("[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3)),
+        ("[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4)),
+        ("[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4)),
+    ])
+    def test_tuple_assign(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
+
+    @pytest.mark.parametrize('source,expected', [
+        ("a.x,= a.a,", 'ax=a'),
+        ("a.x,a.y = a.a,a.b", 'abx=ay=b'),
+        ("a.x,a.y,a.z = a.a,a.b,a.c", 'abcx=ay=bz=c'),
+        ("a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'abcdx=ay=bx=ct=d'),
+        ("[a.x] = [a.a]", 'ax=a'),
+        ("[a.x,a.y] = a.a,a.b", 'abx=ay=b'),
+        ("[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'abcx=ay=bz=c'),
+        ("[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'abcdx=ay=bx=ct=d'),
+    ])
+    def test_tuple_assign_order(self, source, expected):
         decl = py.code.Source("""
             class A:
                 def __getattr__(self, name):
@@ -154,56 +158,33 @@ class TestCompiler(BaseTestCompiler):
             a = A()
         """)
         decl = str(decl) + '\n'
-        with subtests.test():
-            self.st(decl+"a.x,= a.a,", 'seen', 'ax=a')
-        with subtests.test():
-            self.st(decl+"a.x,a.y = a.a,a.b", 'seen', 'abx=ay=b')
-        with subtests.test():
-            self.st(decl+"a.x,a.y,a.z = a.a,a.b,a.c", 'seen', 'abcx=ay=bz=c')
-        with subtests.test():
-            self.st(decl+"a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'seen',
-                'abcdx=ay=bx=ct=d')
-        with subtests.test():
-            self.st(decl+"[a.x] = [a.a]", 'seen', 'ax=a')
-        with subtests.test():
-            self.st(decl+"[a.x,a.y] = a.a,a.b", 'seen', 'abx=ay=b')
-        with subtests.test():
-            self.st(decl+"[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'seen',
-                'abcx=ay=bz=c')
-        with subtests.test():
-            self.st(decl+"[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'seen',
-                'abcdx=ay=bx=ct=d')
+        self.st(decl + source, 'seen', expected)
 
-    def test_binary_operator(self, subtests):
-        for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
-                         '<<', '>>', 'and', 'or', '<', '>', '<=', '>=',
-                         'is', 'is not']:
-            expected = eval("17 %s 5" % operator)
-            with subtests.test(operator=operator):
-                self.simple_test("x = 17 %s 5" % operator, "x", expected)
-            expected = eval("0 %s 11" % operator)
-            with subtests.test(operator=operator):
-                self.simple_test("x = 0 %s 11" % operator, "x", expected)
+    @pytest.mark.parametrize('expr', ["17 %s 5", "0 %s 11"])
+    @pytest.mark.parametrize('operator', [
+        '+', '-', '*', '**', '/', '&', '|', '^', '//', '<<', '>>', 'and', 'or',
+        '<', '>', '<=', '>=', 'is', 'is not'])
+    def test_binary_operator(self, operator, expr):
+        expr = expr % operator
+        self.simple_test("x = " + expr, "x", eval(expr))
 
     def test_compare(self):
         self.st("x = 2; y = 5; y; h = 1 < x >= 3 < x", "h", False)
 
-    def test_augmented_assignment(self, subtests):
-        for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
-                         '<<', '>>']:
-            expected = eval("17 %s 5" % operator)
-            with subtests.test(operator=operator):
-                self.simple_test("x = 17; x %s= 5" % operator, "x", expected)
+    @pytest.mark.parametrize('operator', [
+        '+', '-', '*', '**', '/', '&', '|', '^', '//', '<<', '>>'])
+    def test_augmented_assignment(self, operator):
+        expected = eval("17 %s 5" % operator)
+        self.simple_test("x = 17; x %s= 5" % operator, "x", expected)
 
-    def test_subscript(self, subtests):
-        with subtests.test():
-            self.simple_test("d={2:3}; x=d[2]", "x", 3)
-        with subtests.test():
-            self.simple_test("d={(2,):3}; x=d[2,]", "x", 3)
-        with subtests.test():
-            self.simple_test("d={}; d[1]=len(d); x=d[len(d)]", "x", 0)
-        with subtests.test():
-            self.simple_test("d={}; d[1]=3; del d[1]", "len(d)", 0)
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("d={2:3}; x=d[2]", "x", 3),
+        ("d={(2,):3}; x=d[2,]", "x", 3),
+        ("d={}; d[1]=len(d); x=d[len(d)]", "x", 0),
+        ("d={}; d[1]=3; del d[1]", "len(d)", 0),
+    ])
+    def test_subscript(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_attribute(self):
         self.simple_test("""
@@ -218,7 +199,26 @@ class TestCompiler(BaseTestCompiler):
             x = a1.bc.de.see
         """, 'x', 7)
 
-    def test_slice(self, subtests):
+    @pytest.mark.parametrize('source,evalexpr', [
+        ("a%s", "got"),
+        ("a%s = 5", "set"),
+        ("del a%s", "deleted"),
+    ])
+    @pytest.mark.parametrize('testcase', [
+        '[:]',    '[:,9]',    '[8,:]',
+        '[2:]',   '[2:,9]',   '[8,2:]',
+        '[:2]',   '[:2,9]',   '[8,:2]',
+        '[4:7]',  '[4:7,9]',  '[8,4:7]',
+        '[::]',   '[::,9]',   '[8,::]',
+        '[2::]',  '[2::,9]',  '[8,2::]',
+        '[:2:]',  '[:2:,9]',  '[8,:2:]',
+        '[4:7:]', '[4:7:,9]', '[8,4:7:]',
+        '[::3]',  '[::3,9]',  '[8,::3]',
+        '[2::3]', '[2::3,9]', '[8,2::3]',
+        '[:2:3]', '[:2:3,9]', '[8,:2:3]',
+        '[4:7:3]','[4:7:3,9]','[8,4:7:3]',
+    ])
+    def test_slice(self, testcase, source, evalexpr):
         decl = py.code.Source("""
             class A(object):
                 def __getitem__(self, x):
@@ -233,33 +233,22 @@ class TestCompiler(BaseTestCompiler):
             a = A()
         """)
         decl = str(decl) + '\n'
-        testcases = ['[:]',    '[:,9]',    '[8,:]',
-                     '[2:]',   '[2:,9]',   '[8,2:]',
-                     '[:2]',   '[:2,9]',   '[8,:2]',
-                     '[4:7]',  '[4:7,9]',  '[8,4:7]',
-                     '[::]',   '[::,9]',   '[8,::]',
-                     '[2::]',  '[2::,9]',  '[8,2::]',
-                     '[:2:]',  '[:2:,9]',  '[8,:2:]',
-                     '[4:7:]', '[4:7:,9]', '[8,4:7:]',
-                     '[::3]',  '[::3,9]',  '[8,::3]',
-                     '[2::3]', '[2::3,9]', '[8,2::3]',
-                     '[:2:3]', '[:2:3,9]', '[8,:2:3]',
-                     '[4:7:3]','[4:7:3,9]','[8,4:7:3]',
-                     ]
         class Checker(object):
             def __getitem__(self, x):
                 self.got = x
         checker = Checker()
-        for testcase in testcases:
-            exec "checker" + testcase
-            with subtests.test(testcase=testcase):
-                self.st(decl + "a" + testcase, "got", checker.got)
-            with subtests.test(testcase=testcase):
-                self.st(decl + "a" + testcase + ' = 5', "set", checker.got)
-            with subtests.test(testcase=testcase):
-                self.st(decl + "del a" + testcase, "deleted", checker.got)
+        exec "checker" + testcase
+        self.st(decl + source % testcase, evalexpr, checker.got)
 
-    def test_funccalls(self, subtests):
+    @pytest.mark.parametrize('source,expected', [
+        ("x=f()", []),
+        ("x=f(5)", [5]),
+        ("x=f(5, 6, 7, 8)", [5, 6, 7, 8]),
+        ("x=f(a=2, b=5)", [('a',2), ('b',5)]),
+        ("x=f(5, b=2, *[6,7])", [5, 6, 7, ('b', 2)]),
+        ("x=f(5, b=2, **{'a': 8})", [5, ('a', 8), ('b', 2)]),
+    ])
+    def test_funccalls(self, source, expected):
         decl = py.code.Source("""
             def f(*args, **kwds):
                 kwds = kwds.items()
@@ -267,19 +256,7 @@ class TestCompiler(BaseTestCompiler):
                 return list(args) + kwds
         """)
         decl = str(decl) + '\n'
-        with subtests.test():
-            self.st(decl + "x=f()", "x", [])
-        with subtests.test():
-            self.st(decl + "x=f(5)", "x", [5])
-        with subtests.test():
-            self.st(decl + "x=f(5, 6, 7, 8)", "x", [5, 6, 7, 8])
-        with subtests.test():
-            self.st(decl + "x=f(a=2, b=5)", "x", [('a',2), ('b',5)])
-        with subtests.test():
-            self.st(decl + "x=f(5, b=2, *[6,7])", "x", [5, 6, 7, ('b', 2)])
-        with subtests.test():
-            self.st(decl + "x=f(5, b=2, **{'a': 8})", "x", [5, ('a', 8),
-                                                               ('b', 2)])
+        self.st(decl + source, "x", expected)
 
     def test_listmakers(self):
         self.st("l = [(j, i) for j in range(10) for i in range(j)"
@@ -295,105 +272,65 @@ class TestCompiler(BaseTestCompiler):
                 [(2, 0), (4, 0), (5, 3), (6, 0),
                  (7, 3), (8, 0), (8, 6), (9, 3)])
 
-    def test_comparisons(self, subtests):
-        with subtests.test():
-            self.st("x = 3 in {3: 5}", "x", True)
-        with subtests.test():
-            self.st("x = 3 not in {3: 5}", "x", False)
-        with subtests.test():
-            self.st("t = True; x = t is True", "x", True)
-        with subtests.test():
-            self.st("t = True; x = t is False", "x", False)
-        with subtests.test():
-            self.st("t = True; x = t is None", "x", False)
-        with subtests.test():
-            self.st("n = None; x = n is True", "x", False)
-        with subtests.test():
-            self.st("n = None; x = n is False", "x", False)
-        with subtests.test():
-            self.st("n = None; x = n is None", "x", True)
-        with subtests.test():
-            self.st("t = True; x = t is not True", "x", False)
-        with subtests.test():
-            self.st("t = True; x = t is not False", "x", True)
-        with subtests.test():
-            self.st("t = True; x = t is not None", "x", True)
-        with subtests.test():
-            self.st("n = None; x = n is not True", "x", True)
-        with subtests.test():
-            self.st("n = None; x = n is not False", "x", True)
-        with subtests.test():
-            self.st("n = None; x = n is not None", "x", False)
-
-        with subtests.test():
-            self.st("x = not (3 in {3: 5})", "x", False)
-        with subtests.test():
-            self.st("x = not (3 not in {3: 5})", "x", True)
-        with subtests.test():
-            self.st("t = True; x = not (t is True)", "x", False)
-        with subtests.test():
-            self.st("t = True; x = not (t is False)", "x", True)
-        with subtests.test():
-            self.st("t = True; x = not (t is None)", "x", True)
-        with subtests.test():
-            self.st("n = None; x = not (n is True)", "x", True)
-        with subtests.test():
-            self.st("n = None; x = not (n is False)", "x", True)
-        with subtests.test():
-            self.st("n = None; x = not (n is None)", "x", False)
-        with subtests.test():
-            self.st("t = True; x = not (t is not True)", "x", True)
-        with subtests.test():
-            self.st("t = True; x = not (t is not False)", "x", False)
-        with subtests.test():
-            self.st("t = True; x = not (t is not None)", "x", False)
-        with subtests.test():
-            self.st("n = None; x = not (n is not True)", "x", False)
-        with subtests.test():
-            self.st("n = None; x = not (n is not False)", "x", False)
-        with subtests.test():
-            self.st("n = None; x = not (n is not None)", "x", True)
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x = 3 in {3: 5}", "x", True),
+        ("x = 3 not in {3: 5}", "x", False),
+        ("t = True; x = t is True", "x", True),
+        ("t = True; x = t is False", "x", False),
+        ("t = True; x = t is None", "x", False),
+        ("n = None; x = n is True", "x", False),
+        ("n = None; x = n is False", "x", False),
+        ("n = None; x = n is None", "x", True),
+        ("t = True; x = t is not True", "x", False),
+        ("t = True; x = t is not False", "x", True),
+        ("t = True; x = t is not None", "x", True),
+        ("n = None; x = n is not True", "x", True),
+        ("n = None; x = n is not False", "x", True),
+        ("n = None; x = n is not None", "x", False),
+        ("x = not (3 in {3: 5})", "x", False),
+        ("x = not (3 not in {3: 5})", "x", True),
+        ("t = True; x = not (t is True)", "x", False),
+        ("t = True; x = not (t is False)", "x", True),
+        ("t = True; x = not (t is None)", "x", True),
+        ("n = None; x = not (n is True)", "x", True),
+        ("n = None; x = not (n is False)", "x", True),
+        ("n = None; x = not (n is None)", "x", False),
+        ("t = True; x = not (t is not True)", "x", True),
+        ("t = True; x = not (t is not False)", "x", False),
+        ("t = True; x = not (t is not None)", "x", False),
+        ("n = None; x = not (n is not True)", "x", False),
+        ("n = None; x = not (n is not False)", "x", False),
+        ("n = None; x = not (n is not None)", "x", True),
+    ])
+    def test_comparisons(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_multiexpr(self):
         self.st("z = 2+3; x = y = z", "x,y,z", (5,5,5))
 
-    def test_imports(self, subtests):
-        import os
-        with subtests.test():
-            self.st("import sys", "sys.__name__", "sys")
-        with subtests.test():
-            self.st("import sys as y", "y.__name__", "sys")
-        with subtests.test():
-            self.st("import sys, os",
-                "sys.__name__, os.__name__", ("sys", "os"))
-        with subtests.test():
-            self.st("import sys as x, os.path as y",
-                "x.__name__, y.__name__", ("sys", os.path.__name__))
-        with subtests.test():
-            self.st('import os.path', "os.path.__name__", os.path.__name__)
-        with subtests.test():
-            self.st('import os.path, sys',
-                "os.path.__name__, sys.__name__", (os.path.__name__, "sys"))
-        with subtests.test():
-            self.st('import sys, os.path as osp',
-                "osp.__name__, sys.__name__", (os.path.__name__, "sys"))
-        with subtests.test():
-            self.st('import os.path as osp',
-                "osp.__name__", os.path.__name__)
-        with subtests.test():
-            self.st('from os import path',
-                "path.__name__", os.path.__name__)
-        with subtests.test():
-            self.st('from os import path, sep',
-                "path.__name__, sep", (os.path.__name__, os.sep))
-        with subtests.test():
-            self.st('from os import path as p',
-                "p.__name__", os.path.__name__)
-        with subtests.test():
-            self.st('from os import *',
-                "path.__name__, sep", (os.path.__name__, os.sep))
-        with subtests.test():
-            self.st('''
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("import sys", "sys.__name__", "sys"),
+        ("import sys as y", "y.__name__", "sys"),
+        ("import sys, os",
+         "sys.__name__, os.__name__", ("sys", "os")),
+        ("import sys as x, os.path as y",
+         "x.__name__, y.__name__", ("sys", os.path.__name__)),
+        ('import os.path', "os.path.__name__", os.path.__name__),
+        ('import os.path, sys',
+         "os.path.__name__, sys.__name__", (os.path.__name__, "sys")),
+        ('import sys, os.path as osp',
+         "osp.__name__, sys.__name__", (os.path.__name__, "sys")),
+        ('import os.path as osp',
+         "osp.__name__", os.path.__name__),
+        ('from os import path',
+         "path.__name__", os.path.__name__),
+        ('from os import path, sep',
+         "path.__name__, sep", (os.path.__name__, os.sep)),
+        ('from os import path as p',
+         "p.__name__", os.path.__name__),
+        ('from os import *',
+         "path.__name__, sep", (os.path.__name__, os.sep)),
+        ('''
             class A(object):
                 def m(self):
                     from __foo__.bar import x
@@ -401,19 +338,17 @@ class TestCompiler(BaseTestCompiler):
                 A().m()
             except ImportError, e:
                 msg = str(e)
-            ''', "msg", "No module named __foo__")
+            ''', "msg", "No module named __foo__"),
+    ])
+    def test_imports(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_if_stmts(self, subtests):
-        with subtests.test():
-            self.st("a = 42\nif a > 10: a += 2", "a", 44)
-        with subtests.test():
-            self.st("a=5\nif 0: a=7", "a", 5)
-        with subtests.test():
-            self.st("a=5\nif 1: a=7", "a", 7)
-        with subtests.test():
-            self.st("a=5\nif a and not not (a<10): a=7", "a", 7)
-        with subtests.test():
-            self.st("""
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("a = 42\nif a > 10: a += 2", "a", 44),
+        ("a=5\nif 0: a=7", "a", 5),
+        ("a=5\nif 1: a=7", "a", 7),
+        ("a=5\nif a and not not (a<10): a=7", "a", 7),
+        ("""
             lst = []
             for a in range(10):
                 if a < 3:
@@ -423,9 +358,8 @@ class TestCompiler(BaseTestCompiler):
                 else:
                     a += 40
                 lst.append(a)
-            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49])
-        with subtests.test():
-            self.st("""
+            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49]),
+        ("""
             lst = []
             for a in range(10):
                 b = (a & 7) ^ 1
@@ -442,109 +376,95 @@ class TestCompiler(BaseTestCompiler):
                 if (not a) and (not 1) and (not b): lst.append('C')
                 if (not a) and (not 0) and (not b): lst.append('D')
             """, "lst", ['A', 'B', '-C', '-D', 'A', 'B', 'A', 'B', '-C',
-                      '-D', 'A', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                      'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                      '-C', '-D', 'A', 'B'])
+                         '-D', 'A', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                         'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
+                         '-C', '-D', 'A', 'B']),
+    ])
+    def test_if_stmts(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_docstrings(self, subtests):
-        for source, expected in [
-            ('''def foo(): return 1''',      None),
-            ('''class foo: pass''',          None),
-            ('''foo = lambda: 4''',          None),
-            ('''foo = lambda: "foo"''',      None),
-            ('''def foo(): 4''',             None),
-            ('''class foo: "foo"''',         "foo"),
-            ('''def foo():
+    @pytest.mark.parametrize('source,expected', [
+        ('''def foo(): return 1''',      None),
+        ('''class foo: pass''',          None),
+        ('''foo = lambda: 4''',          None),
+        ('''foo = lambda: "foo"''',      None),
+        ('''def foo(): 4''',             None),
+        ('''class foo: "foo"''',         "foo"),
+        ('''def foo():
                     """foo docstring"""
                     return 1
              ''',                            "foo docstring"),
-            ('''def foo():
+        ('''def foo():
                     """foo docstring"""
                     a = 1
                     """bar"""
                     return a
              ''',                            "foo docstring"),
-            ('''def foo():
+        ('''def foo():
                     """doc"""; print 1
                     a=1
              ''',                            "doc"),
-            ('''
+        ('''
                 class Foo(object): pass
                 foo = Foo()
                 exec "'moduledoc'" in foo.__dict__
              ''',                            "moduledoc"),
-            ]:
-            with subtests.test(source=source):
-                self.simple_test(source, "foo.__doc__", expected)
+    ])
+    def test_docstrings(self, source, expected):
+        self.simple_test(source, "foo.__doc__", expected)
 
-    def test_in(self, subtests):
-        with subtests.test():
-            self.st("n = 5; x = n in [3,4,5]", 'x', True)
-        with subtests.test():
-            self.st("n = 5; x = n in [3,4,6]", 'x', False)
-        with subtests.test():
-            self.st("n = 5; x = n in [3,4,n]", 'x', True)
-        with subtests.test():
-            self.st("n = 5; x = n in [3,4,n+1]", 'x', False)
-        with subtests.test():
-            self.st("n = 5; x = n in (3,4,5)", 'x', True)
-        with subtests.test():
-            self.st("n = 5; x = n in (3,4,6)", 'x', False)
-        with subtests.test():
-            self.st("n = 5; x = n in (3,4,n)", 'x', True)
-        with subtests.test():
-            self.st("n = 5; x = n in (3,4,n+1)", 'x', False)
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("n = 5; x = n in [3,4,5]", 'x', True),
+        ("n = 5; x = n in [3,4,6]", 'x', False),
+        ("n = 5; x = n in [3,4,n]", 'x', True),
+        ("n = 5; x = n in [3,4,n+1]", 'x', False),
+        ("n = 5; x = n in (3,4,5)", 'x', True),
+        ("n = 5; x = n in (3,4,6)", 'x', False),
+        ("n = 5; x = n in (3,4,n)", 'x', True),
+        ("n = 5; x = n in (3,4,n+1)", 'x', False),
+    ])
+    def test_in(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_for_loops(self, subtests):
-        with subtests.test():
-            self.st("""
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             total = 0
             for i in [2, 7, 5]:
                 total += i
-        """, 'total', 2 + 7 + 5)
-        with subtests.test():
-            self.st("""
+        """, 'total', 2 + 7 + 5),
+        ("""
             total = 0
             for i in (2, 7, 5):
                 total += i
-        """, 'total', 2 + 7 + 5)
-        with subtests.test():
-            self.st("""
+        """, 'total', 2 + 7 + 5),
+        ("""
             total = 0
             for i in [2, 7, total+5]:
                 total += i
-        """, 'total', 2 + 7 + 5)
-        with subtests.test():
-            self.st("x = sum([n+2 for n in [6, 1, 2]])", 'x', 15)
-        with subtests.test():
-            self.st("x = sum([n+2 for n in (6, 1, 2)])", 'x', 15)
-        with subtests.test():
-            self.st("k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15)
-        with subtests.test():
-            self.st("k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15)
-        with subtests.test():
-            self.st("x = sum(n+2 for n in [6, 1, 2])", 'x', 15)
-        with subtests.test():
-            self.st("x = sum(n+2 for n in (6, 1, 2))", 'x', 15)
-        with subtests.test():
-            self.st("k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15)
-        with subtests.test():
-            self.st("k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15)
+        """, 'total', 2 + 7 + 5),
+        ("x = sum([n+2 for n in [6, 1, 2]])", 'x', 15),
+        ("x = sum([n+2 for n in (6, 1, 2)])", 'x', 15),
+        ("k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15),
+        ("k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15),
+        ("x = sum(n+2 for n in [6, 1, 2])", 'x', 15),
+        ("x = sum(n+2 for n in (6, 1, 2))", 'x', 15),
+        ("k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15),
+        ("k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15),
+    ])
+    def test_for_loops(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_closure(self, subtests):
-        decl = py.code.Source("""
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             def make_adder(n):
                 def add(m):
                     return n + m
                 return add
-        """)
-        decl = str(decl) + "\n"
-        with subtests.test():
-            self.st(decl + "x = make_adder(40)(2)", 'x', 42)
-
-        decl = py.code.Source("""
+            x = make_adder(40)(2)
+        """, 'x', 42),
+        ("""
             def f(a, g, e, c):
                 def b(n, d):
                     return (a, c, d, g, n)
@@ -554,22 +474,18 @@ class TestCompiler(BaseTestCompiler):
             A, G, E, C, B, F = f(6, 2, 8, 5)
             A1, C1, D1, G1, N1 = B(7, 3)
             A2, B2, C2, G2 = F(1, 4)
-        """)
-        decl = str(decl) + "\n"
-        with subtests.test():
-            self.st(decl, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1',
-                          (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 ))
-
-        decl = py.code.Source("""
+        """, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1',
+         (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 )),
+        ("""
             def f((a, b)):
                 def g((c, d)):
                     return (a, b, c, d)
                 return g
             x = f((1, 2))((3, 4))
-        """)
-        decl = str(decl) + "\n"
-        with subtests.test():
-            self.st(decl, 'x', (1, 2, 3, 4))
+        """, 'x', (1, 2, 3, 4)),
+    ])
+    def test_closure(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_closure_error(self):
         source = """if 1:
@@ -596,22 +512,23 @@ class TestCompiler(BaseTestCompiler):
                 x *= 7
         """, 'x', 42)
 
-    def test_while_loop(self, subtests):
-        with subtests.test():
-            self.simple_test("""
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             comments = [42]
             comment = '# foo'
             while comment[:1] == '#':
                 comments[:0] = [comment]
                 comment = ''
-        """, 'comments', ['# foo', 42])
-        with subtests.test():
-            self.simple_test("""
+        """, 'comments', ['# foo', 42]),
+        ("""
              while 0:
                  pass
              else:
                  x = 1
-        """, "x", 1)
+        """, "x", 1),
+    ])
+    def test_while_loop(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_return_lineno(self):
         # the point of this test is to check that there is no code associated
@@ -633,13 +550,13 @@ class TestCompiler(BaseTestCompiler):
             x.extend([lineno for addr, lineno in linestarts])
         """, 'x', [True, 3, 4, 6])
 
-    def test_type_of_constants(self, subtests):
-        with subtests.test():
-            self.simple_test("x=[0, 0L]", 'type(x[1])', long)
-        with subtests.test():
-            self.simple_test("x=[(1,0), (1,0L)]", 'type(x[1][1])', long)
-        with subtests.test():
-            self.simple_test("x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True)
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x=[0, 0L]", 'type(x[1])', long),
+        ("x=[(1,0), (1,0L)]", 'type(x[1][1])', long),
+        ("x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True),
+    ])
+    def test_type_of_constants(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_pprint(self):
         # a larger example that showed a bug with jumps
@@ -1078,12 +995,13 @@ class TestCompiler(BaseTestCompiler):
         finally:
             space.call_function(w_set_debug, space.w_True)
 
-    def test_dont_fold_equal_code_objects(self, subtests):
-        with subtests.test():
-            self.st("f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float)
-        with subtests.test():
-            self.st("x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
-                    'repr(x)', '(0.0, -0.0)')
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float),
+        ("x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
+         'repr(x)', '(0.0, -0.0)'),
+    ])
+    def test_dont_fold_equal_code_objects(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
 class TestCompilerRevDB(BaseTestCompiler):
     spaceconfig = {"translation.reverse_debugger": True}
