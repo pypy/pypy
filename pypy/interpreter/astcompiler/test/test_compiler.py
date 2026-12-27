@@ -105,9 +105,9 @@ class TestCompiler(BaseTestCompiler):
         func = "def f(_=2): return (_ if _ else _) if False else _"
         self.st(func, "f()", 2)
 
-    def test_return(self):
-        for input in ("class x: return", "return"):
-            yield self.error_test, input, SyntaxError, "'return' outside function"
+    @pytest.mark.parametrize('source', ["class x: return", "return"])
+    def test_return(self, source):
+        self.error_test(source, SyntaxError, "'return' outside function")
 
     @pytest.mark.parametrize('evalexpr,expected', [
         ("f(1)", 1),
@@ -134,52 +134,59 @@ class TestCompiler(BaseTestCompiler):
     def test_constants(self, c):
         self.simple_test("x="+c, "x", eval(c))
 
-    def test_literals_with_leading_zeros(self):
-        # adapted from similar test in lib-python/3/test/test_compiler.py
-        for arg in ["077787", "0xj", "0x.", "0e",  "090000000000000",
-                    "080000000000000", "000000000000009", "000000000000008",
-                    "0b42", "0BADCAFE", "0o123456789", "0b1.1", "0o4.2",
-                    "0b101j2", "0o153j2", "0b100e1", "0o777e1", "0777",
-                    "000777", "000000000000007"]:
-            yield(self.error_test, "x=%s" % arg, SyntaxError)
-        yield(self.simple_test, "x=0xff", "x", 255)
-        yield(self.simple_test, "x=0777.", "x", 777.0)
-        yield(self.simple_test, "x=0777.0", "x", 777.0)
-        yield(self.simple_test, "x=000000000000000000000000000000000000000000000000000777e0", "x", 777.0)
-        yield(self.simple_test, "x=0777e1", "x", 7770.0)
-        yield(self.simple_test, "x=0e0", "x", 0.0)
-        yield(self.simple_test, "x=0000e-012", "x", 0.0)
-        yield(self.simple_test, "x=09.5", "x", 9.5)
-        yield(self.simple_test, "x=0777j", "x", 777j)
-        yield(self.simple_test, "x=000", "x", 0)
-        yield(self.simple_test, "x=00j", "x", 0j)
-        yield(self.simple_test, "x=00.0", "x", 0.0)
-        yield(self.simple_test, "x=0e3", "x", 0.0)
-        yield(self.simple_test, "x=090000000000000.", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000.0000000000000000000000", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000e0", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000e-0", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000j", "x", 90000000000000j)
-        yield(self.simple_test, "x=000000000000008.", "x", 8.)
-        yield(self.simple_test, "x=000000000000009.", "x", 9.)
-        yield(self.simple_test, "x=0b101010", "x", 42)
-        yield(self.simple_test, "x=-0b000000000010", "x", -2)
-        yield(self.simple_test, "x=0o777", "x", 511)
-        yield(self.simple_test, "x=-0o0000010", "x", -8)
-        yield (self.simple_test, "x=0_0_0", "x", 0)
-        yield (self.simple_test, "x=0b_1_1", "x", 3)
-        yield (self.simple_test, "x=0o_1_1", "x", 9)
-        yield (self.simple_test, "x=0X_1_1", "x", 17)
+    # adapted from similar test in lib-python/3/test/test_compiler.py
+    @pytest.mark.parametrize('arg', [
+        "077787", "0xj", "0x.", "0e",  "090000000000000",
+        "080000000000000", "000000000000009", "000000000000008",
+        "0b42", "0BADCAFE", "0o123456789", "0b1.1", "0o4.2",
+        "0b101j2", "0o153j2", "0b100e1", "0o777e1", "0777",
+        "000777", "000000000000007"])
+    def test_literals_with_leading_zeros_error(self, arg):
+        self.error_test("x=%s" % arg, SyntaxError)
 
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x=0xff", "x", 255),
+        ("x=0777.", "x", 777.0),
+        ("x=0777.0", "x", 777.0),
+        ("x=000000000000000000000000000000000000000000000000000777e0", "x", 777.0),
+        ("x=0777e1", "x", 7770.0),
+        ("x=0e0", "x", 0.0),
+        ("x=0000e-012", "x", 0.0),
+        ("x=09.5", "x", 9.5),
+        ("x=0777j", "x", 777j),
+        ("x=000", "x", 0),
+        ("x=00j", "x", 0j),
+        ("x=00.0", "x", 0.0),
+        ("x=0e3", "x", 0.0),
+        ("x=090000000000000.", "x", 90000000000000.),
+        ("x=090000000000000.0000000000000000000000", "x", 90000000000000.),
+        ("x=090000000000000e0", "x", 90000000000000.),
+        ("x=090000000000000e-0", "x", 90000000000000.),
+        ("x=090000000000000j", "x", 90000000000000j),
+        ("x=000000000000008.", "x", 8.),
+        ("x=000000000000009.", "x", 9.),
+        ("x=0b101010", "x", 42),
+        ("x=-0b000000000010", "x", -2),
+        ("x=0o777", "x", 511),
+        ("x=-0o0000010", "x", -8),
+        ("x=0_0_0", "x", 0),
+        ("x=0b_1_1", "x", 3),
+        ("x=0o_1_1", "x", 9),
+        ("x=0X_1_1", "x", 17),
+    ])
+    def test_literals_with_leading_zeros(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_int_limit(self):
-        yield (self.simple_test, "x=0E0", "x", 0.0)
+        self.simple_test("x=0E0", "x", 0.0)
+
+    def test_int_limit_error(self):
         from pypy.module.sys.system import DEFAULT_MAX_STR_DIGITS
         max_str_digits = DEFAULT_MAX_STR_DIGITS
-        yield(self.error_test, "x=%s" % ('1' * (max_str_digits + 1)), SyntaxError)
+        self.error_test("x=%s" % ('1' * (max_str_digits + 1)), SyntaxError)
 
     def test_const_underscore(self):
-        yield (self.simple_test, "x=0xffff_ffff_ff20_0000", "x", 0xffffffffff200000)
+        self.simple_test("x=0xffff_ffff_ff20_0000", "x", 0xffffffffff200000)
 
     def test_neg_sys_maxint(self):
         import sys
@@ -611,16 +618,16 @@ a = A()
         self.st(source, evalexpr, expected)
 
     def test_try_except(self):
-        yield self.simple_test, """
+        self.simple_test("""
         x = 42
         try:
             pass
         except:
             x = 0
-        """, 'x', 42
+        """, 'x', 42)
 
     def test_try_finally_bug(self):
-        yield self.simple_test, """
+        self.simple_test("""
         x = 0
         try:
             pass
@@ -628,13 +635,13 @@ a = A()
             x = 6
         print(None, None, None, None)
         x *= 7
-        """, 'x', 42
+        """, 'x', 42)
 
     def test_with_stacksize_bug(self):
         compile_with_astcompiler("with a:\n  pass", 'exec', self.space)
 
     def test_with_bug(self):
-        yield self.simple_test, """
+        self.simple_test("""
         class ContextManager:
             def __enter__(self, *args):
                 return self
@@ -646,7 +653,7 @@ a = A()
             x = 6
         print(None, None, None, None)
         x *= 7
-        """, 'x', 42
+        """, 'x', 42)
 
     @pytest.mark.parametrize('source,evalexpr,expected', [
         ("""
@@ -857,7 +864,7 @@ a = A()
         except AssertionError as e:
             msg = str(e)
         """)
-        yield self.simple_test, decl, 'msg', 'hi'
+        self.simple_test(decl, 'msg', 'hi')
 
     def test_indentation_error(self):
         source = py.code.Source("""
@@ -1064,7 +1071,7 @@ a = A()
                 y = x + 1
             g(3)
             return y"""
-        yield self.st, test, "f()", 4
+        self.st(test, "f()", 4)
 
     def test_nonlocal_from_arg(self):
         test = """if 1:
@@ -1075,7 +1082,7 @@ a = A()
                     return x
                 return test3()
             return test2()"""
-        yield self.st, test, "test1(2)", 2
+        self.st(test, "test1(2)", 2)
 
     def test_class_nonlocal_from_arg(self):
         test = """if 1:
@@ -1086,7 +1093,7 @@ a = A()
                 def get(self):
                     return x
             return c().get(), x"""
-        yield self.st, test, "f(3)", (4, 4)
+        self.st(test, "f(3)", (4, 4))
 
     def test_nonlocal_class_nesting_bug(self):
         test = """\
@@ -1184,70 +1191,68 @@ def foo():
     def test_dont_fold_equal_code_objects(self, source, evalexpr, expected):
         self.st(source, evalexpr, expected)
 
-    def test_raise_from(self):
-        test = """if 1:
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""if 1:
         def f():
             try:
                 raise TypeError() from ValueError()
             except TypeError as e:
                 assert isinstance(e.__cause__, ValueError)
                 return 42
-        """
-        yield self.st, test, "f()", 42
-        test = """if 1:
+        """, "f()", 42),
+        ("""if 1:
         def f():
             try:
                 raise TypeError from ValueError
             except TypeError as e:
                 assert isinstance(e.__cause__, ValueError)
                 return 42
-        """
-        yield self.st, test, "f()", 42
+        """, "f()", 42),
+    ])
+    def test_raise_from(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
     # This line is needed for py.code to find the source.
 
-    def test_extended_unpacking(self):
-        func = """def f():
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""def f():
             (a, *b, c) = 1, 2, 3, 4, 5
             return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3, 4], 5)
-        func = """def f():
+        """, "f()", (1, [2, 3, 4], 5)),
+        ("""def f():
             [a, *b, c] = 1, 2, 3, 4, 5
             return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3, 4], 5)
-        func = """def f():
+        """, "f()", (1, [2, 3, 4], 5)),
+        ("""def f():
             *a, = [1, 2, 3]
             return a
-        """
-        yield self.st, func, "f()", [1, 2, 3]
-        func = """def f():
+        """, "f()", [1, 2, 3]),
+        ("""def f():
             for a, *b, c in [(1, 2, 3, 4)]:
                 return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3], 4)
+        """, "f()", (1, [2, 3], 4)),
+    ])
+    def test_extended_unpacking(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_unpacking_while_building(self):
-        func = """def f():
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""def f():
             b = [4,5,6]
             a = (*b, 7)
             return a
-        """
-        yield self.st, func, "f()", (4, 5, 6, 7)
-
-        func = """def f():
+        """, "f()", (4, 5, 6, 7)),
+        ("""def f():
             b = [4,5,6]
             a = [*b, 7]
             return a
-        """
-        yield self.st, func, "f()", [4, 5, 6, 7]
-
-        func = """def f():
+        """, "f()", [4, 5, 6, 7]),
+        ("""def f():
             b = [4,]
             x, y = (*b, 7)
             return x
-        """
-        yield self.st, func, "f()", 4
+        """, "f()", 4),
+    ])
+    def test_unpacking_while_building(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
 
     def test_extended_unpacking_fail(self):
@@ -1272,9 +1277,12 @@ def foo():
                              None).value
         assert exc.msg == "too many expressions in star-unpacking assignment"
 
-    def test_list_compr_or(self):
-        yield self.st, 'x = list(d for d in [1] or [])', 'x', [1]
-        yield self.st, 'y = [d for d in [1] or []]', 'y', [1]
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ('x = list(d for d in [1] or [])', 'x', [1]),
+        ('y = [d for d in [1] or []]', 'y', [1]),
+    ])
+    def test_list_compr_or(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_yield_from(self):
         test = """if 1:
@@ -1283,7 +1291,7 @@ def foo():
         def g():
             return list(f())
         """
-        yield self.st, test, "g()", range(3)
+        self.st(test, "g()", range(3))
 
     def test__class__global(self):
         source = """if 1:
@@ -1386,34 +1394,32 @@ def f():
                 y = x
             return X.y
         """
-        yield self.st, source, "f()", 43
+        self.st(source, "f()", 43)
 
-    def test_fstring(self):
-        yield self.st, """x = 42; z = f'ab{x}cd'""", 'z', 'ab42cd'
-        yield self.st, """z = f'{{'""", 'z', '{'
-        yield self.st, """z = f'}}'""", 'z', '}'
-        yield self.st, """z = f'x{{y'""", 'z', 'x{y'
-        yield self.st, """z = f'x}}y'""", 'z', 'x}y'
-        yield self.st, """z = f'{{{4*10}}}'""", 'z', '{40}'
-        yield self.st, r"""z = fr'x={4*10}\n'""", 'z', 'x=40\\n'
-
-        yield self.st, """x = 'hi'; z = f'{x}'""", 'z', 'hi'
-        yield self.st, """x = 'hi'; z = f'{x!s}'""", 'z', 'hi'
-        yield self.st, """x = 'hi'; z = f'{x!r}'""", 'z', "'hi'"
-        yield self.st, """x = 'hi'; z = f'{x!a}'""", 'z', "'hi'"
-
-        yield self.st, """x = 'hi'; z = f'''{\nx}'''""", 'z', 'hi'
-
-        yield self.st, """x = 'hi'; z = f'{x:5}'""", 'z', 'hi   '
-        yield self.st, """x = 42;   z = f'{x:5}'""", 'z', '   42'
-        yield self.st, """x = 2; z = f'{5:{x:+1}0}'""", 'z', (' ' * 18 + '+5')
-
-        yield self.st, """z=f'{"}"}'""", 'z', '}'
-
-        yield self.st, """z=f'{f"{0}"*3}'""", 'z', '000'
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""x = 42; z = f'ab{x}cd'""", 'z', 'ab42cd'),
+        ("""z = f'{{'""", 'z', '{'),
+        ("""z = f'}}'""", 'z', '}'),
+        ("""z = f'x{{y'""", 'z', 'x{y'),
+        ("""z = f'x}}y'""", 'z', 'x}y'),
+        ("""z = f'{{{4*10}}}'""", 'z', '{40}'),
+        (r"""z = fr'x={4*10}\n'""", 'z', 'x=40\\n'),
+        ("""x = 'hi'; z = f'{x}'""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x!s}'""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x!r}'""", 'z', "'hi'"),
+        ("""x = 'hi'; z = f'{x!a}'""", 'z', "'hi'"),
+        ("""x = 'hi'; z = f'''{\nx}'''""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x:5}'""", 'z', 'hi   '),
+        ("""x = 42;   z = f'{x:5}'""", 'z', '   42'),
+        ("""x = 2; z = f'{5:{x:+1}0}'""", 'z', (' ' * 18 + '+5')),
+        ("""z=f'{"}"}'""", 'z', '}'),
+        ("""z=f'{f"{0}"*3}'""", 'z', '000'),
+    ])
+    def test_fstring(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_fstring_debugging(self):
-        yield self.st, """x = 1;z = f'T: {x = }'""", 'z', 'T: x = 1'
+        self.st("""x = 1;z = f'T: {x = }'""", 'z', 'T: x = 1')
 
     def test_fstring_error(self):
         py.test.raises(SyntaxError, self.run, "f'{}'")
@@ -1423,40 +1429,30 @@ def f():
         py.test.raises(SyntaxError, self.run, "f'''{5)\n#}'''")
         py.test.raises(SyntaxError, self.run, "f'\\x'")
 
-    def test_fstring_encoding(self):
-        src = """# -*- coding: latin-1 -*-\nz=ord(f'{"\xd8"}')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(f'{"\xc3\x98"}')\n"""
-        yield self.st, src, 'z', 0xd8
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""# -*- coding: latin-1 -*-\nz=ord(f'{"\xd8"}')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(f'{"\xc3\x98"}')\n""", 'z', 0xd8),
+        ("""z=ord(f'\\xd8')""", 'z', 0xd8),
+        ("""z=ord(f'\\u00d8')""", 'z', 0xd8),
+        ("""# -*- coding: latin-1 -*-\nz=ord(f'\xd8')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(f'\xc3\x98')\n""", 'z', 0xd8),
+    ])
+    def test_fstring_encoding(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-        src = """z=ord(f'\\xd8')"""
-        yield self.st, src, 'z', 0xd8
-        src = """z=ord(f'\\u00d8')"""
-        yield self.st, src, 'z', 0xd8
-
-        src = """# -*- coding: latin-1 -*-\nz=ord(f'\xd8')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(f'\xc3\x98')\n"""
-        yield self.st, src, 'z', 0xd8
-
-    def test_fstring_encoding_r(self):
-        src = """# -*- coding: latin-1 -*-\nz=ord(fr'{"\xd8"}')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(rf'{"\xc3\x98"}')\n"""
-        yield self.st, src, 'z', 0xd8
-
-        src = """z=fr'\\xd8'"""
-        yield self.st, src, 'z', "\\xd8"
-        src = """z=rf'\\u00d8'"""
-        yield self.st, src, 'z', "\\u00d8"
-
-        src = """# -*- coding: latin-1 -*-\nz=ord(rf'\xd8')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(fr'\xc3\x98')\n"""
-        yield self.st, src, 'z', 0xd8
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""# -*- coding: latin-1 -*-\nz=ord(fr'{"\xd8"}')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(rf'{"\xc3\x98"}')\n""", 'z', 0xd8),
+        ("""z=fr'\\xd8'""", 'z', "\\xd8"),
+        ("""z=rf'\\u00d8'""", 'z', "\\u00d8"),
+        ("""# -*- coding: latin-1 -*-\nz=ord(rf'\xd8')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(fr'\xc3\x98')\n""", 'z', 0xd8),
+    ])
+    def test_fstring_encoding_r(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_fstring_bug(self):
-        yield self.st, "count=5; x = f'time{\"s\" if count > 1 else \"\"}'", "x", "times"
+        self.st("count=5; x = f'time{\"s\" if count > 1 else \"\"}'", "x", "times")
 
     def test_func_defaults_lineno(self):
         # like CPython 3.6.9 (at least), check that '''def f(
@@ -1467,7 +1463,7 @@ def f():
         # but with the lineno for the last item (here the 6).  There
         # is no lineno for the other items, of course, because the
         # complete tuple is loaded with just one LOAD_CONST.
-        yield self.simple_test, """\
+        self.simple_test("""\
             def fdl():      # line 1
                 def f(      # line 2
                     x = 5,  # line 3
@@ -1477,10 +1473,10 @@ def f():
             import dis
             co = fdl.__code__
             x = [y for (x, y) in dis.findlinestarts(co)]
-        """, 'x', [4]
+        """, 'x', [4])
 
     def test_instruction_positions(self):
-        yield self.simple_test, """\
+        self.simple_test("""\
             def function():
                 return (
                     a +
@@ -1503,12 +1499,12 @@ def f():
             (5, 7, 11, 12),
             (3, 7, 8, 12),
             (2, 8, 4, 5)
-        ]
+        ])
 
     def test_attribute_position_multiline(self):
         # LOAD_ATTR should get the position of the attribute name,
         # not the position of the object it's accessed on
-        yield self.simple_test, """\
+        self.simple_test("""\
             def function():
                 return (
                     o.
@@ -1516,69 +1512,65 @@ def f():
                 )
             co = function.__code__
             result = list(co.co_positions())[1]
-        """, 'result', (4, 4, 8, 9)
+        """, 'result', (4, 4, 8, 9))
 
-    def test_many_args(self):
+    @pytest.mark.parametrize('call', ["f(%s)", "f(*(%s))"])
+    def test_many_args(self, call):
         args = ["a%i" % i for i in range(300)]
         argdef = ", ".join(args)
         res = "+".join(args)
         callargs = ", ".join(str(i) for i in range(300))
 
-        source1 = """def f(%s):
+        source = """def f(%s):
             return %s
-x = f(%s)
-        """ % (argdef, res, callargs)
-        source2 = """def f(%s):
-            return %s
-x = f(*(%s))
-        """ % (argdef, res, callargs)
+x = %s
+        """ % (argdef, res, call % callargs)
 
-        yield self.simple_test, source1, 'x', sum(range(300))
-        yield self.simple_test, source2, 'x', sum(range(300))
+        self.simple_test(source, 'x', sum(range(300)))
 
     def test_bug_crash_annotations(self):
-        yield self.simple_test, """\
+        self.simple_test("""\
             def func():
                 bar = None
                 class Foo:
                     bar: int = 0  # removing type annotation make the error disappear
                     def get_bar(self):
                         return bar
-        """, '1', 1
+        """, '1', 1)
 
-    def test_walrus_operator(self):
-        yield (self.simple_test, "(x := 1)", "x", 1)
-        yield (self.simple_test, "y = (x := 1) + 5", "x+y", 7)
-        yield (self.simple_test, "len(foobar := [])", "foobar", [])
-
-        yield (self.error_test, "(l[1] := 5)", SyntaxError)
-
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("(x := 1)", "x", 1),
+        ("y = (x := 1) + 5", "x+y", 7),
+        ("len(foobar := [])", "foobar", []),
+        ("""\
 def foo():
     [(y := x) for x in range(5)]
     return y
-""", "foo()", 4)
-
-        yield (self.simple_test, """\
+""", "foo()", 4),
+        ("""\
 def foo():
     global y
     [(y := x) for x in range(5)]
     return y
-""", "foo() + y", 8)
-
-        yield (self.simple_test, """\
+""", "foo() + y", 8),
+        ("""\
 [(y := x) for x in range(5)]
-""", "y", 4)
+""", "y", 4),
+    ])
+    def test_walrus_operator(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
-        yield (self.error_test, """\
+    @pytest.mark.parametrize('source', [
+        "(l[1] := 5)",
+        """\
 class A:
-    [(y := x) for y in range(5)]""", SyntaxError)
-
-        yield (self.error_test, "[(x := 5) for x in range(5)]", SyntaxError)
-
-        yield (self.error_test, "[i for i in range(5) if (j := 0) for j in range(5)]", SyntaxError)
-
-        yield (self.error_test, "[i for i in (i := range(5))]", SyntaxError)
+    [(y := x) for y in range(5)]""",
+        "[(x := 5) for x in range(5)]",
+        "[i for i in range(5) if (j := 0) for j in range(5)]",
+        "[i for i in (i := range(5))]",
+    ])
+    def test_walrus_operator_error(self, source):
+        self.error_test(source, SyntaxError)
 
     def test_walrus_operator_error_msg(self):
         with raises(SyntaxError) as info:
@@ -1588,15 +1580,18 @@ class A:
             self.simple_test("((lambda : 1) := 1)", None, None)
         assert info.value.msg == "cannot use assignment expressions with lambda"
 
-    def test_extended_unpacking_on_flow_statements(self):
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""\
 def foo(*args):
     return 1, *args
-""", "foo(2, 3)", (1, 2, 3))
-        yield (self.simple_test, """\
+""", "foo(2, 3)", (1, 2, 3)),
+        ("""\
 def foo(*args):
     yield 1, *args
-""", "next(foo(2, 3))", (1, 2, 3))
+""", "next(foo(2, 3))", (1, 2, 3)),
+    ])
+    def test_extended_unpacking_on_flow_statements(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_extended_unpacking_on_flow_statements_invalid(self):
         with raises(SyntaxError) as info:
@@ -1606,25 +1601,28 @@ def foo(*args):
 """, None, None)
 
     def test_dict_comprehension_evaluation_order(self):
-        yield (self.simple_test, """\
+        self.simple_test("""\
 def f():
     l = [1, 2, 3, 4, 5, 6]
     return {l.pop() : l.pop() for i in range(3)}
         """, "f()", {6: 5, 4: 3, 2: 1})
 
-    def test_var_annot_rhs(self):
-        yield (self.simple_test, "x: tuple = 1, 2", "x", (1, 2))
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x: tuple = 1, 2", "x", (1, 2)),
+        ("""\
 def f():
     x: int = yield 'hel'
     yield x
 
 gen = f()
-""", "next(gen) + gen.send('lo')", "hello")
-        yield (self.simple_test, """\
+""", "next(gen) + gen.send('lo')", "hello"),
+        ("""\
 rest = 2, 3
 x: tuple = 1, *rest, 4
-""", "x", (1, 2, 3, 4))
+""", "x", (1, 2, 3, 4)),
+    ])
+    def test_var_annot_rhs(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_newbytecode_for_loop(self):
         func = """def f():
@@ -1633,7 +1631,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_break(self):
         func = """def f():
@@ -1644,7 +1642,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_continue(self):
         func = """def f():
@@ -1655,7 +1653,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_while_loop_break(self):
         func = """def f():
@@ -1668,7 +1666,7 @@ x: tuple = 1, *rest, 4
         i += 1
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_return(self):
         func = """def f():
@@ -1678,7 +1676,7 @@ x: tuple = 1, *rest, 4
             return res
         res += i
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_finally(self):
         func = """def f():
@@ -1692,7 +1690,7 @@ def g():
     f()
     return a
 """
-        yield self.st, func, "g()", 5
+        self.st(func, "g()", 5)
 
     def test_newbytecode_finally_exception(self):
         func = """def f():
@@ -1709,7 +1707,7 @@ def g():
         pass
     return a
 """
-        yield self.st, func, "g()", 5
+        self.st(func, "g()", 5)
 
     def test_newbytecode_break_in_except(self):
         func = """def g():
@@ -1726,7 +1724,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_break_in_except_named(self):
         func = """def g():
@@ -1743,7 +1741,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except(self):
         func = """def g():
@@ -1759,7 +1757,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except_named(self):
         func = """def g():
@@ -1776,7 +1774,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except_body(self):
         func = """def g():
@@ -1788,7 +1786,7 @@ def h(i):
             pass
     return res
 """
-        yield self.st, func, "g()", 0
+        self.st(func, "g()", 0)
 
     def test_newbytecode_continue_in_try_finally(self):
         func = """def g():
@@ -1800,7 +1798,7 @@ def h(i):
             res += i
     return res
 """
-        yield self.st, func, "g()", 190
+        self.st(func, "g()", 190)
 
     def test_newbytecode_continue_in_finally(self):
         func = """def g():
@@ -1817,7 +1815,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 190
+        self.st(func, "g()", 190)
 
     def test_newbytecode_blocktype_try2(self):
         func = """def g():
@@ -1831,7 +1829,7 @@ def h(i):
                 continue
     return res
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_named_try_bug(self):
         func = """def g():
@@ -2137,9 +2135,12 @@ x = brokenargs(c=3)
 """
         self.st(func, "x", [1, 2, 3])
 
-    def test_keyword_repeated(self):
-        yield self.error_test, "f(a=c, a=d)", SyntaxError, "keyword argument repeated: a"
-        yield self.error_test, "class A(metaclass=c, metaclass=d): pass", SyntaxError, "keyword argument repeated: metaclass"
+    @pytest.mark.parametrize('source,msg', [
+        ("f(a=c, a=d)", "keyword argument repeated: a"),
+        ("class A(metaclass=c, metaclass=d): pass", "keyword argument repeated: metaclass"),
+    ])
+    def test_keyword_repeated(self, source, msg):
+        self.error_test(source, SyntaxError, msg)
 
     def test_while_false_break(self):
         self.st("x=1\nwhile False: break", "x", 1)
@@ -3473,23 +3474,29 @@ class TestHugeStackDepths:
 
 
 class TestPep695TypeSyntax(BaseTestCompiler):
-    def test_defaults_scope(self):
-        yield self.st, "T=1\ndef f[T](x=T): return x", "f()", 1
-        yield self.st, "T=1\ndef f[T](*, x=T): return x", "f()", 1
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("T=1\ndef f[T](x=T): return x", "f()", 1),
+        ("T=1\ndef f[T](*, x=T): return x", "f()", 1),
+    ])
+    def test_defaults_scope(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_nonlocal_in_class(self):
-        yield (self.st, """
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             def f(x):
                 class C:
                     nonlocal x
                     type A = x
                 return C.A.__value__
-            """, "f(42)", 42)
-        yield (self.st, """
+            """, "f(42)", 42),
+        ("""
             def f(x):
                 class C:
                     nonlocal x
                     x = 41
                     type A = x
                 return C.A.__value__
-            """, "f(42)", 41)
+            """, "f(42)", 41),
+    ])
+    def test_nonlocal_in_class(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
