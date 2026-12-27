@@ -252,7 +252,9 @@ def create_pcre_pickle(file, dumper):
 
     dumper.dump(suite)
 
-def run_individual_test(regex, tests):
+@py.test.mark.parametrize('regex,flags,tests',
+    PythonDumper(this_dir.join('pcre_test_7.py').open()).load())
+def test_output7(regex, flags, tests):
     """Run a test from the PCRE suite."""
     
     # Process the regex and make it ready for make_runner
@@ -297,14 +299,3 @@ def run_individual_test(regex, tests):
                 break
         else:
             assert match is None
-
-def load_pcre_suite():
-    return PythonDumper(this_dir.join('pcre_test_7.py').open()).load()
-
-@py.test.mark.parametrize('regex,flags,tests', load_pcre_suite())
-def test_output7(regex, flags, tests):
-    run_individual_test(regex, tests)
-
-if __name__=="__main__":
-    for regex, flags, tests in load_pcre_suite():
-        run_individual_test(regex, tests)
