@@ -85,11 +85,6 @@ jobs:
       run: pypy -m pip install hypothesis==4.39.3
     - name: Install macOS dependencies
       if: ${{ startsWith(matrix.runner, 'macos') }}
-      # no binutils: Homebrew's is keg-only, so its objdump is not on the
-      # PATH and the tests that need GNU objdump are skipped anyway, and on
-      # macos-15-intel, for which Homebrew has no bottles any more,
-      # installing it first built cmake from source as an outdated
-      # dependency, which took 15 to 51 minutes
       run: |
         brew untap aws/tap || true
         brew install bdw-gc gettext
@@ -236,8 +231,6 @@ jobs:
         true
     - name: Upload test logs
       if: ${{ always() }}
-      # the artifact service fails now and then (ENOTFOUND, ETIMEDOUT), as in
-      # translate.yml; that should not fail a job whose tests passed
       continue-on-error: true
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
