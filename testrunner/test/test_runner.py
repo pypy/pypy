@@ -265,8 +265,8 @@ class RunnerTests(object):
                 if line[0] != '.':
                     nfailures += 1
 
-        assert noutcomes == 107
-        assert nfailures == 6
+        assert noutcomes == 106
+        assert nfailures == 5
 
     def test_one_dir_dry_run(self):
         test_driver = [pytest_script]
@@ -329,8 +329,8 @@ class RunnerTests(object):
                 if line[0] != '.':
                     nfailures += 1
 
-        assert noutcomes == 3*107
-        assert nfailures == 3*6
+        assert noutcomes == 3*106
+        assert nfailures == 3*5
 
         assert set(cleanedup) == set(alltestdirs)
 
