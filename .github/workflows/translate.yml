@@ -59,13 +59,14 @@ jobs:
             arch: win64
 
     steps:
-    - uses: actions/checkout@v7.0.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 1
+        persist-credentials: false
 
     - name: Set up PyPy 2.7
       if: ${{ !matrix.container }}
-      uses: actions/setup-python@v7
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "pypy-2.7-v8.0.0"
         cache: 'pip' # caching pip dependencies
@@ -84,7 +85,7 @@ jobs:
     # checked before use, so a stale entry is just re-downloaded)
     - name: cache embedded dependency archives
       if: ${{ runner.os != 'Windows' }}
-      uses: actions/cache@v6.1.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/.deps-archives
         key: deps-archives-${{ hashFiles('lib_pypy/pypy_tools/build_cffi_imports.py') }}
@@ -165,7 +166,7 @@ jobs:
       # the artifact service is flaky (transient ENOTFOUND) and nobody
       # consumes these artifacts yet, so don't let the upload fail the job
       continue-on-error: true
-      uses: actions/upload-artifact@v7.0.0
+      uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
       with:
         name: pypy-ci-build-${{ matrix.platform }}
         path: |
