@@ -90,6 +90,7 @@ To sum up, there are various possible patterns of interaction:
 Signed rpy_fastgil = 0;
 static Signed rpy_waiting_threads = -42;    /* GIL not initialized */
 static volatile int rpy_early_poll_n = 0;
+static volatile int rpy_stealer_polls = 0;   /* timeouts of the stealer */
 static mutex2_t mutex_gil;
 
 /* The queue of point (7).  A mutex would not keep the arrival order.
@@ -110,6 +111,7 @@ static void rpy_init_mutexes(void)
         cond1_init(&gil_queue_cond[i]);
     gil_queue_next = 0;
     gil_queue_serving = 0;
+    rpy_stealer_polls = 0;
     mutex2_init_locked(&mutex_gil);
     rpy_waiting_threads = 0;
 }
@@ -157,6 +159,7 @@ void RPyGilAllocate(void)
 
 #define RPY_GIL_POKE_MIN   40
 #define RPY_GIL_POKE_MAX  400
+#define RPY_GIL_DONATE_AFTER_POLLS  4
 
 static void rpy_gil_wait_and_steal(Unsigned ticket)
 {
@@ -198,8 +201,10 @@ static void rpy_gil_wait_and_steal(Unsigned ticket)
             rpy_fastgil = _rpygil_get_my_ident();
             break;
         }
+        rpy_stealer_polls++;
         /* Loop back. */
     }
+    rpy_stealer_polls = 0;
     atomic_decrement(&rpy_waiting_threads);
     mutex2_loop_stop(&mutex_gil);
     gil_queue_leave();
@@ -274,13 +279,17 @@ void RPyGilAcquireSlowPath(void)
             if (!RPY_FASTGIL_LOCKED(rpy_fastgil)) {
                 if (_rpygil_acquire_fast_path()) {
                     /* We got the gil before entering the waiting
-                       queue.  In case there are other threads waiting
-                       for the GIL, wake up the stealer thread now and
-                       go to the waiting queue anyway, for fairness.
-                       This will fall through if there are no other
-                       threads waiting.
+                       queue.  If the stealer thread has already waited
+                       for a while, give the GIL to it and go to the
+                       waiting queue anyway, for fairness.  If not, keep
+                       it: the stealer may be sleeping, and nobody could
+                       use the GIL until it wakes up.
                     */
                     assert(RPY_FASTGIL_LOCKED(rpy_fastgil));
+                    if (rpy_stealer_polls < RPY_GIL_DONATE_AFTER_POLLS) {
+                        atomic_decrement(&rpy_waiting_threads);
+                        return;
+                    }
                     mutex2_unlock(&mutex_gil);
                     break;
                 }
