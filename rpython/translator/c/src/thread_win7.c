@@ -577,6 +577,20 @@ static INLINE void mutex1_unlock(mutex1_t *mutex) {
     ASSERT_STATUS(PyMUTEX_UNLOCK(mutex));
 }
 
+typedef PyCOND_T cond1_t;
+
+static INLINE void cond1_init(cond1_t *cond) {
+    ASSERT_STATUS(PyCOND_INIT(cond));
+}
+
+static INLINE void cond1_wait(cond1_t *cond, mutex1_t *mutex) {
+    ASSERT_STATUS(PyCOND_WAIT(cond, mutex));
+}
+
+static INLINE void cond1_broadcast(cond1_t *cond) {
+    ASSERT_STATUS(PyCOND_BROADCAST(cond));
+}
+
 /* Condition variables cannot wait less than 1ms, so the GIL mutex uses an
    auto-reset event plus a high-resolution timer to poll at the same 0.1ms
    rate as pthread_cond_timedwait.  Only the stealer waits on it. */
