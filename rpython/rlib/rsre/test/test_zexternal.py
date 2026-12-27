@@ -1,22 +1,17 @@
 from __future__ import print_function
 
 import re
+
+import pytest
+
+from rpython.rlib.rsre.test.re_tests import tests, SUCCEED, FAIL, SYNTAX_ERROR
 from rpython.rlib.rsre.test.test_match import get_code
 from rpython.rlib.rsre.test import support
 
 
-def test_external_match():
-    from rpython.rlib.rsre.test.re_tests import tests
-    for t in tests:
-        yield run_external, t, False
-
-def test_external_search():
-    from rpython.rlib.rsre.test.re_tests import tests
-    for t in tests:
-        yield run_external, t, True
-
-def run_external(t, use_search):
-    from rpython.rlib.rsre.test.re_tests import SUCCEED, FAIL, SYNTAX_ERROR
+@pytest.mark.parametrize('use_search', [False, True])
+@pytest.mark.parametrize('t', tests)
+def test_external(t, use_search):
     pattern, s, outcome = t[:3]
     if len(t) == 5:
         repl, expected = t[3:5]

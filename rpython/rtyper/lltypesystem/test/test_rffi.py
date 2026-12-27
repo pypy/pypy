@@ -386,7 +386,8 @@ class BaseTestRffi:
         f1 = self.compile(f, [])
         assert f1() == 0
 
-    def return_char(self, signed):
+    @py.test.mark.parametrize('signed', [False, True])
+    def test_generate_return_char_tests(self, signed):
         ctype_pref = ["un", ""][signed]
         rffi_type = [UCHAR, SIGNEDCHAR][signed]
         h_source = py.code.Source("""
@@ -411,10 +412,6 @@ class BaseTestRffi:
 
         f1 = self.compile(f, [])
         assert f1() == chr(42)
-
-    def test_generate_return_char_tests(self):
-        yield self.return_char, False
-        yield self.return_char, True
 
     def test_prebuilt_constant(self):
         py.test.skip("Think how to do it sane")
