@@ -85,6 +85,7 @@ def fold_op_list(block, constants, exit_early=False, exc_catch=False):
             return folded_count
         else:
             if vargsmodif:
+                oldop = spaceop
                 if (spaceop.opname == 'indirect_call'
                     and isinstance(vargs[0], Constant)):
                     spaceop = SpaceOperation('direct_call', vargs[:-1],
@@ -92,6 +93,7 @@ def fold_op_list(block, constants, exit_early=False, exc_catch=False):
                 else:
                     spaceop = SpaceOperation(spaceop.opname, vargs,
                                              spaceop.result)
+                spaceop.copy_source_location(oldop)
             newops.append(spaceop)
     # end
     if exit_early:
@@ -191,6 +193,8 @@ def rewire_link_for_known_exitswitch(link1, llexitvalue):
         newargs.append(v)
     link1.target = nextlink.target
     link1.args = newargs
+    if nextlink.source_location is not None:
+        link1.source_location = nextlink.source_location
 
 def prepare_constant_fold_link(link, constants, splitblocks):
     block = link.target
@@ -221,6 +225,7 @@ def prepare_constant_fold_link(link, constants, splitblocks):
             v_result.concretetype = nextop.result.concretetype
             constants[nextop.result] = v_result
             callop = SpaceOperation('direct_call', callargs, v_result)
+            callop.copy_source_location(nextop)
             newblock = insert_empty_block(link, [callop])
             [link] = newblock.exits
             assert link.target is block
@@ -255,6 +260,8 @@ def rewire_links(splitblocks, graph):
             args = [constants.get(v, v) for v in splitlink.args]
             link.args = args
             link.target = splitlink.target
+            if splitlink.source_location is not None:
+                link.source_location = splitlink.source_location
 
 
 def constant_diffuse(graph):
@@ -362,6 +369,8 @@ def constant_fold_graph(graph):
                     complete_constants(link, constants)
                     link.args = [constants.get(v, v) for v in targetlink.args]
                     link.target = targetlink.target
+                    if targetlink.source_location is not None:
+                        link.source_location = targetlink.source_location
         if splitblocks:
             rewire_links(splitblocks, graph)
         if not diffused and not splitblocks:

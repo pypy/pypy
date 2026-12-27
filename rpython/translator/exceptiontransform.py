@@ -336,53 +336,25 @@ class ExceptionTransformer(object):
 
     def transform_jump_to_except_block(self, graph, entrymap, link):
         reraise = self.comes_from_last_exception(entrymap, link)
-
         result = Variable()
         result.concretetype = lltype.Void
         block = Block([v.copy() for v in graph.exceptblock.inputargs])
-
         if reraise:
             block.operations = [
                 SpaceOperation("direct_call",
                                [self.rpyexc_reraise_ptr] + block.inputargs,
                                result),
-            ]
+                ]
         else:
-            prevblock = link.prevblock
-
-            # Retain the source location on the exception block.
-            if prevblock is not None:
-                if hasattr(prevblock, 'source_func'):
-                    block.source_func = prevblock.source_func
-
-                if hasattr(prevblock, 'source_line'):
-                    block.source_line = prevblock.source_line
-
-            source_offset = -1
-
-            if prevblock is not None:
-                source_line = getattr(prevblock, 'source_line', None)
-
-                if source_line is not None and source_line > 0:
-                    # Offsets below -1 encode source lines.
-                    source_offset = -source_line - 1
-                elif prevblock.operations:
-                    source_offset = prevblock.operations[-1].offset
-
-            debug_op = SpaceOperation(
-                'debug_record_traceback',
-                [],
-                varoftype(lltype.Void),
-                source_offset
-            )
-
+            debug_op = SpaceOperation('debug_record_traceback', [],
+                                      varoftype(lltype.Void))
+            debug_op.copy_source_location(link)
             block.operations = [
                 SpaceOperation("direct_call",
                                [self.rpyexc_raise_ptr] + block.inputargs,
                                result),
                 debug_op,
-            ]
-
+                ]
         link.target = block
         l = Link([error_constant(graph)], graph.returnblock)
         block.recloseblock(l)
@@ -401,9 +373,9 @@ class ExceptionTransformer(object):
         #block.exits[0].exitcase = block.exits[0].llexitcase = False
 
     def create_proxy_graph(self, op):
-        """Creates a graph which calls the original function, checks for
-        raised exceptions, fetches and then raises them again. If this graph
-        is inlined, the correct exception matching blocks are produced."""
+        """ creates a graph which calls the original function, checks for
+        raised exceptions, fetches and then raises them again. If this graph is
+        inlined, the correct exception matching blocks are produced."""
         # XXX slightly annoying: construct a graph by hand
         # but better than the alternative
         result = op.result.copy()
@@ -421,54 +393,36 @@ class ExceptionTransformer(object):
                 ARGTYPES.append(var.concretetype)
             else:
                 opargs.append(var)
-
-        newop = SpaceOperation(op.opname, opargs, result, op.offset)
-
+        newop = SpaceOperation(op.opname, opargs, result)
+        newop.copy_source_location(op)
         startblock = Block(inputargs)
         startblock.operations.append(newop)
         newgraph = FunctionGraph("dummy_exc1", startblock)
         startblock.closeblock(Link([result], newgraph.returnblock))
         newgraph.returnblock.inputargs[0].concretetype = op.result.concretetype
         self.gen_exc_check(newgraph, startblock, newgraph.returnblock)
-
         excblock = Block([])
 
         llops = rtyper.LowLevelOpList(None)
         var_value = self.gen_getfield('exc_value', llops)
-        var_type = self.gen_getfield('exc_type', llops)
-
+        var_type  = self.gen_getfield('exc_type' , llops)
+        #
         c_check1 = self.c_assertion_error_ll_exc_type
         c_check2 = self.c_n_i_error_ll_exc_type
-
-        llops.genop('debug_catch_exception',
-                    [var_type, c_check1, c_check2])
-        llops[-1].offset = op.offset
-
+        llops.genop('debug_catch_exception', [var_type, c_check1, c_check2])
+        llops[-1].copy_source_location(op)
+        #
         self.gen_setfield('exc_value', self.c_null_evalue, llops)
-        self.gen_setfield('exc_type', self.c_null_etype, llops)
-
+        self.gen_setfield('exc_type',  self.c_null_etype,  llops)
         excblock.operations[:] = llops
-        newgraph.exceptblock.inputargs[0].concretetype = (
-            self.lltype_of_exception_type
-        )
-        newgraph.exceptblock.inputargs[1].concretetype = (
-            self.lltype_of_exception_value
-        )
-
-        excblock.closeblock(
-            Link([var_type, var_value], newgraph.exceptblock)
-        )
+        newgraph.exceptblock.inputargs[0].concretetype = self.lltype_of_exception_type
+        newgraph.exceptblock.inputargs[1].concretetype = self.lltype_of_exception_value
+        excblock.closeblock(Link([var_type, var_value], newgraph.exceptblock))
         startblock.exits[True].target = excblock
         startblock.exits[True].args = []
-
-        fptr = self.constant_func(
-            "dummy_exc1", ARGTYPES, op.result.concretetype, newgraph
-        )
-
-        call_op = SpaceOperation(
-            "direct_call", [fptr] + callargs, op.result, op.offset
-        )
-
+        fptr = self.constant_func("dummy_exc1", ARGTYPES, op.result.concretetype, newgraph)
+        call_op = SpaceOperation("direct_call", [fptr] + callargs, op.result)
+        call_op.copy_source_location(op)
         return newgraph, call_op
 
     def gen_exc_check(self, graph, block, returnblock, normalafterblock=None):
@@ -476,6 +430,7 @@ class ExceptionTransformer(object):
 
         spaceop = block.operations[-1]
         alloc_shortcut = self.check_for_alloc_shortcut(spaceop)
+
         if alloc_shortcut:
             var_no_exc = self.gen_nonnull(spaceop.result, llops)
         else:
@@ -489,30 +444,11 @@ class ExceptionTransformer(object):
         block.operations.extend(llops)
 
         block.exitswitch = var_no_exc
-        # exception occurred case
+        #exception occurred case
         b = Block([])
-
-        # Retain the source location on the exception path.
-        if hasattr(block, 'source_func'):
-            b.source_func = block.source_func
-
-        if hasattr(block, 'source_line'):
-            b.source_line = block.source_line
-
-        traceback_offset = spaceop.offset
-
-        source_line = getattr(block, 'source_line', None)
-        if (traceback_offset == -1 and source_line is not None
-                and source_line > 0):
-            traceback_offset = -source_line - 1
-
-        debug_op = SpaceOperation(
-            'debug_record_traceback',
-            [],
-            varoftype(lltype.Void),
-            traceback_offset
-        )
-
+        debug_op = SpaceOperation('debug_record_traceback', [],
+                                  varoftype(lltype.Void))
+        debug_op.copy_source_location(spaceop)
         b.operations = [debug_op]
         l = Link([error_constant(graph)], returnblock)
         b.closeblock(l)

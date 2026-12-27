@@ -1,6 +1,6 @@
 from rpython.flowspace.model import *
 from rpython.rlib.unroll import SpecTag
-from rpython.flowspace.flowcontext import FlowContext
+from rpython.flowspace.flowcontext import FlowContext, Raise, RaiseImplicit
 from rpython.flowspace.hostdecoder import decode_code
 from rpython.flowspace.pygraph import PyGraph
 from rpython.tool.twothree import get_function
@@ -98,3 +98,48 @@ class TestFrameState:
         ctx.locals_w[-1] = Constant(SpecTag())
         fs2 = ctx.getstate(0)
         assert fs1.union(fs2) is None   # UnionError
+
+
+    def test_raise_source_location_survives_copy(self):
+        ctx = self.get_context(self.func_simple)
+        exc = FSException(Constant(ValueError), Constant(ValueError()))
+        ctx.stack = [Raise(exc, Constant(12))]
+
+        state = ctx.getstate(0)
+        copied = state.copy()
+
+        assert copied.matches(state)
+        assert copied.stack[0].w_source_line == Constant(12)
+        assert copied.stack[0].get_source_location(ctx) == (
+            ctx.graph.func, 12)
+
+    def test_raise_source_location_survives_normalization(self):
+        ctx = self.get_context(self.func_simple)
+        exc = FSException(Constant(ValueError), Constant(ValueError()))
+        ctx.stack = [RaiseImplicit(exc, Constant(12))]
+
+        state = ctx.getstate(0)
+        ctx.setstate(state.copy())
+
+        signal = ctx.stack[0]
+        assert type(signal) is Raise
+        assert signal.get_source_location(ctx) == (ctx.graph.func, 12)
+
+    def test_raise_source_location_merge(self):
+        ctx = self.get_context(self.func_simple)
+        exc = FSException(Constant(ValueError), Constant(ValueError()))
+
+        ctx.stack = [Raise(exc, Constant(12))]
+        state1 = ctx.getstate(0)
+
+        same = state1.union(state1.copy())
+        assert same.stack[0].get_source_location(ctx) == (
+            ctx.graph.func, 12)
+
+        ctx.stack = [Raise(exc, Constant(23))]
+        state2 = ctx.getstate(0)
+
+        merged = state1.union(state2)
+        assert merged is not None
+        assert isinstance(merged.stack[0].w_source_line, Variable)
+        assert merged.stack[0].get_source_location(ctx) is None

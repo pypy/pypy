@@ -1,3 +1,4 @@
+import os
 import sys
 from rpython.translator.c.support import cdecl
 from rpython.translator.c.support import llvalue_from_constant, gen_assignments
@@ -15,6 +16,20 @@ from rpython.tool.identity_dict import identity_dict
 from rpython.rlib.objectmodel import CDefinedIntSymbolic
 from rpython.tool.sourcetools import getsourcelines
 
+
+_TRACEBACK_SOURCE_ROOT = os.path.realpath(
+    os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+
+
+def _traceback_source_filename(filename):
+    if not os.path.isfile(filename):
+        return None
+    try:
+        relative = os.path.relpath(os.path.realpath(filename),
+                                   _TRACEBACK_SOURCE_ROOT)
+    except ValueError:
+        return None
+    return relative.replace(os.sep, '/')
 
 LOCALVAR = 'l_%s'
 
@@ -124,7 +139,6 @@ class FunctionCodeGenerator(object):
         translator = db.translator
         self.source_comments = (translator is None or
                                 translator.config.translation.source_comments)
-        self.debugtracebackindexes = {}
 
     def _iter_computed_goto_blocks(self):
         """Yield (block, non_default_links) for every block that uses computed goto."""
@@ -1248,53 +1262,36 @@ class FunctionCodeGenerator(object):
 
     def getdebugtracebackinfo(self, op):
         """Return the traceback name index and source line."""
-        current_block = getattr(self, '_current_block', None)
-
-        source_func = getattr(current_block, 'source_func', None)
-        source_line = getattr(current_block, 'source_line', None)
-
-        func = source_func
-        if func is None:
-            func = getattr(self.graph, 'func', None)
-
-        code = getattr(func, '__code__', None)
-        if code is None:
-            code = getattr(func, 'func_code', None)
-
-        if code is not None:
-            filename = code.co_filename
-
-            if op.offset < -1:
-                # Offsets below -1 encode source lines.
-                lineno = -op.offset - 1
-            elif source_line is not None and source_line > 0:
-                lineno = source_line
-            else:
-                lineno = code.co_firstlineno
-
-                linetable = getattr(self.graph, 'linetable', None)
-                if op.offset >= 0 and linetable is not None:
-                    lineno = linetable.offset2lineno(op.offset)
-        else:
-            filename = self.db.debug_traceback_cfilename
-            lineno = 0
-
-        if lineno is None or lineno <= 0:
-            filename = self.db.debug_traceback_cfilename
-            lineno = 0
-
+        filename = self.db.debug_traceback_cfilename
+        lineno = 0
         name = self.functionname
         if name.startswith('pypy_g_'):
             name = name[7:]
 
-        key = (filename, name)
+        location = getattr(op, 'source_location', None)
+        if location is not None:
+            func, source_line = location
+            source_filename = func.__code__.co_filename
+            source_files = self.db.debug_traceback_source_files
+            try:
+                relative = source_files[source_filename]
+            except KeyError:
+                relative = source_files[source_filename] = (
+                    _traceback_source_filename(source_filename))
 
+            if source_line > 0 and relative is not None:
+                filename = relative
+                lineno = source_line
+                name = func.__name__
+
+        key = (filename, name)
+        indexes = self.db.debug_traceback_indexes
         try:
-            index = self.debugtracebackindexes[key]
+            index = indexes[key]
         except KeyError:
             index = len(self.db.debug_traceback_names)
-            self.db.debug_traceback_names.append((filename, name))
-            self.debugtracebackindexes[key] = index
+            self.db.debug_traceback_names.append(key)
+            indexes[key] = index
 
         return index, lineno
 
@@ -1306,20 +1303,11 @@ class FunctionCodeGenerator(object):
     def OP_DEBUG_CATCH_EXCEPTION(self, op):
         gottype = self.expr(op.args[0])
         exprs = []
-
         for c_limited_type in op.args[1:]:
-            exprs.append('%s == %s' % (
-                gottype, self.expr(c_limited_type)
-            ))
-
+            exprs.append('%s == %s' % (gottype, self.expr(c_limited_type)))
         index, lineno = self.getdebugtracebackinfo(op)
-
         return 'PYPY_DEBUG_CATCH_EXCEPTION(%d, %d, %s, %s);' % (
-            index,
-            lineno,
-            gottype,
-            ' || '.join(exprs)
-        )
+            index, lineno, gottype, ' || '.join(exprs))
 
     def OP_INT_BETWEEN(self, op):
         if (isinstance(op.args[0], Constant) and
