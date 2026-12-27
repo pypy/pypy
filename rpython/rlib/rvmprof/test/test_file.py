@@ -2,6 +2,7 @@ from __future__ import print_function
 
 import os
 import json
+import socket
 import urllib2, py
 from os.path import join
 
@@ -16,6 +17,19 @@ def compare_version(package):
 def github_raw_file(repo, path, ref):
     url = "https://raw.githubusercontent.com/{repo}/{ref}/{path}"
     return url.format(repo=repo, path=path, ref=ref)
+
+def download(url):
+    # Skip the comparison when GitHub cannot be reached or turns the request
+    # away: a server error such as "HTTP Error 503: Backend.max_conn reached",
+    # or 429 Too Many Requests.  A file missing on GitHub (404) still fails
+    try:
+        return urllib2.urlopen(url, timeout=60).read()
+    except urllib2.HTTPError as e:
+        if e.code < 500 and e.code != 429:
+            raise
+        py.test.skip("%s: %s" % (url, e))
+    except (urllib2.URLError, socket.error) as e:
+        py.test.skip("%s: %s" % (url, e))
 
 def get_list_of_files(shared):
     files = list(shared.visit('*.[ch]'))
@@ -47,7 +61,7 @@ def test_same_file():
     for file in files:
         path = file.relto(shared)
         url = github_raw_file("vmprof/vmprof-python", "src/%s" % path, version)
-        source = urllib2.urlopen(url).read()
+        source = download(url)
         dest = file.read()
         shortname = file.relto(RVMPROF)
         if source == dest:
