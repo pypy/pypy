@@ -14,6 +14,8 @@ void pypysig_ignore(int signum);  /* signal will be ignored (SIG_IGN) */
 RPY_EXTERN
 void pypysig_default(int signum); /* signal will do default action (SIG_DFL) */
 RPY_EXTERN
+int pypysig_is_ignored(int signum); /* 1 if the action is SIG_IGN, else 0 */
+RPY_EXTERN
 void pypysig_setflag(int signum); /* signal will set a flag which can be
                                      queried with pypysig_poll() */
 RPY_EXTERN

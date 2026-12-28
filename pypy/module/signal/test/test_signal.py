@@ -34,6 +34,21 @@ class TestCheckSignals:
         space.getexecutioncontext().checksignals()
         assert space.is_true(w_received)
 
+    def test_ignored_at_startup(self):
+        from pypy.module.signal.interp_signal import Handlers
+        space = self.space
+        signum = cpy_signal.SIGUSR1
+        handlers = Handlers(space)
+        old = cpy_signal.signal(signum, cpy_signal.SIG_IGN)
+        try:
+            handlers.startup(space)
+            assert space.int_w(handlers.handlers_w[signum]) == cpy_signal.SIG_IGN
+            cpy_signal.signal(signum, cpy_signal.SIG_DFL)
+            handlers.startup(space)
+            assert space.int_w(handlers.handlers_w[signum]) == cpy_signal.SIG_DFL
+        finally:
+            cpy_signal.signal(signum, old)
+
     def test_async_exception_pending_while_running_finalizers(self):
         from pypy.interpreter.error import OperationError
         space = self.space

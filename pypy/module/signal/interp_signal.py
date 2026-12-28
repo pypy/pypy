@@ -152,6 +152,17 @@ class Handlers:
             else:
                 self.handlers_w[signum] = space.newint(SIG_DFL)
 
+    def startup(self, space):
+        # this is translated: a signal can be ignored from the start, e.g.
+        # SIGHUP under nohup or SIGINT in a background job of a shell script
+        for signum in range(1, NSIG):
+            if WIN32 and signum not in signal_values:
+                continue
+            if intmask(pypysig_is_ignored(signum)):
+                self.handlers_w[signum] = space.newint(SIG_IGN)
+            else:
+                self.handlers_w[signum] = space.newint(SIG_DFL)
+
 def _get_handlers(space):
     return space.fromcache(Handlers).handlers_w
 
