@@ -25,12 +25,15 @@ def test_simple():
         check(-1)
         check(-1)
 
+    assert not rsignal.pypysig_is_ignored(rsignal.SIGUSR1)
     rsignal.pypysig_ignore(rsignal.SIGUSR1)
+    assert rsignal.pypysig_is_ignored(rsignal.SIGUSR1)
     os.kill(os.getpid(), rsignal.SIGUSR1)
     check(-1)
     check(-1)
 
     rsignal.pypysig_default(rsignal.SIGUSR1)
+    assert not rsignal.pypysig_is_ignored(rsignal.SIGUSR1)
     check(-1)
 
 

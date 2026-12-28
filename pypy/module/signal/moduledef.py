@@ -54,4 +54,6 @@ class Module(MixedModule):
         # xxx yes I know the previous line is a hack
 
     def startup(self, space):
+        from pypy.module.signal import interp_signal
         space.check_signal_action.startup(space)
+        space.fromcache(interp_signal.Handlers).startup(space)

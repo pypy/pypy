@@ -674,7 +674,8 @@ def run_command_line(interactive,
     except ImportError:
         pass
     else:
-        signal.signal(signal.SIGINT, signal.default_int_handler)
+        if signal.getsignal(signal.SIGINT) == signal.SIG_DFL:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
         if hasattr(signal, "SIGPIPE"):
             signal.signal(signal.SIGPIPE, signal.SIG_IGN)
         if hasattr(signal, 'SIGXFZ'):
