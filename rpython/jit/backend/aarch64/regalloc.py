@@ -172,6 +172,12 @@ def check_imm_box(arg, size=DEFAULT_IMM_SIZE, allow_zero=True):
         return check_imm_arg(arg.getint(), size, allow_zero)
     return False
 
+def check_signed_imm_box(arg):
+    # for ADD, SUB and CMP: a negative constant uses the opposite instruction
+    if isinstance(arg, ConstInt):
+        return -DEFAULT_IMM_SIZE < arg.getint() < DEFAULT_IMM_SIZE
+    return False
+
 
 class Regalloc(BaseRegalloc):
 
@@ -322,8 +328,8 @@ class Regalloc(BaseRegalloc):
     def prepare_int_ri(self, op, res_in_cc):
         boxes = op.getarglist()
         a0, a1 = boxes
-        imm_a0 = check_imm_box(a0)
-        imm_a1 = check_imm_box(a1)
+        imm_a0 = check_signed_imm_box(a0)
+        imm_a1 = check_signed_imm_box(a1)
         if not imm_a0 and imm_a1:
             l0 = self.make_sure_var_in_reg(a0, boxes)
             l1 = self.convert_to_imm(a1)
@@ -345,7 +351,7 @@ class Regalloc(BaseRegalloc):
     def prepare_op_int_sub(self, op):
         boxes = op.getarglist()
         a0, a1 = boxes
-        imm_a1 = check_imm_box(a1)
+        imm_a1 = check_signed_imm_box(a1)
         if imm_a1:
             l0 = self.make_sure_var_in_reg(a0, boxes)
             l1 = self.convert_to_imm(a1)
@@ -400,7 +406,7 @@ class Regalloc(BaseRegalloc):
     def prepare_int_cmp(self, op, res_in_cc):
         boxes = op.getarglist()
         arg0, arg1 = boxes
-        imm_a1 = check_imm_box(arg1)
+        imm_a1 = check_signed_imm_box(arg1)
 
         l0 = self.make_sure_var_in_reg(arg0, forbidden_vars=boxes)
         if imm_a1:
@@ -820,7 +826,7 @@ class Regalloc(BaseRegalloc):
         op.getdescr().make_a_counter_per_value(op,
             self.cpu.all_reg_indexes[arg.value])
         l1 = self.loc(op.getarg(1))
-        imm_a1 = check_imm_box(op.getarg(1))
+        imm_a1 = check_signed_imm_box(op.getarg(1))
         if not imm_a1:
             l1 = self.make_sure_var_in_reg(op.getarg(1), [op.getarg(0)])
         arglocs = self._guard_impl(op)
