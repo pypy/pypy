@@ -441,15 +441,7 @@ def getaddrinfo_pydotorg(i, result):
 
 def test_getaddrinfo_pydotorg():
     result = [0]
-    try:
-        getaddrinfo_pydotorg(0, result)
-    except GAIError as e:
-        # this needs DNS: skip if the host's own resolver fails too
-        try:
-            cpy_socket.getaddrinfo('python.org', None)
-        except cpy_socket.gaierror:
-            pytest.skip("cannot resolve python.org: %s" % e.get_msg())
-        raise
+    getaddrinfo_pydotorg(0, result)
     assert result[0] == 1
 
 
