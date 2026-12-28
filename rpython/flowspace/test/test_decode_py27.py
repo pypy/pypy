@@ -15,6 +15,7 @@ IS_PYPY = "__pypy__" in sys.builtin_module_names
 def decode(code):
     decoder = Py2Decoder(code)
     instrs = decoder.decode_instructions()
+    decoder.finish(instrs)
     return instrs
 
 def decode_opcode(name, oparg, code=None):

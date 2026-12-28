@@ -16,11 +16,10 @@ def _union(seq1, seq2):
 
 
 class FrameState(object):
-    def __init__(self, locals_w, stack, last_exception, blocklist, next_pos):
+    def __init__(self, locals_w, stack, last_exception, next_pos):
         self.locals_w = locals_w
         self.stack = stack
         self.last_exception = last_exception
-        self.blocklist = blocklist
         self.next_pos = next_pos
         self._mergeable = None
 
@@ -45,7 +44,7 @@ class FrameState(object):
         if exc is not None:
             exc = FSException(_copy(exc.w_type), _copy(exc.w_value))
         return FrameState(map(_copy, self.locals_w), map(_copy, self.stack),
-                exc, self.blocklist, self.next_pos)
+                exc, self.next_pos)
 
     def getvariables(self):
         return [w for w in self.mergeable if isinstance(w, Variable)]
@@ -53,9 +52,6 @@ class FrameState(object):
     def matches(self, other):
         """Two states match if they only differ by using different Variables
         at the same place"""
-        # safety check, don't try to compare states with different
-        # nonmergeable states
-        assert self.blocklist == other.blocklist
         assert self.next_pos == other.next_pos
         for w1, w2 in zip(self.mergeable, other.mergeable):
             if not (w1 == w2 or (isinstance(w1, Variable) and
@@ -87,7 +83,7 @@ class FrameState(object):
                         union(args1[1], args2[1]))
         except UnionError:
             return None
-        return FrameState(locals, stack, exc, self.blocklist, self.next_pos)
+        return FrameState(locals, stack, exc, self.next_pos)
 
     def getoutputargs(self, targetstate):
         "Return the output arguments needed to link self to targetstate."
