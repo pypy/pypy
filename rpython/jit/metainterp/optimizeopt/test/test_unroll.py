@@ -607,3 +607,51 @@ class TestMultiTrace(BaseTestMultiTrace):
         # with an invented name. the same_as that defines it was missing,
         # check_consistency failed
         self._retrace_swapping_args('otherdescr', 'nextdescr')
+
+    # specialized to i0 == 7
+    loop_const_7 = """
+        [p0, p1, i0]
+        guard_value(i0, 7) []
+        escape_n(p0, p1)
+        jump(p0, p1, 7)
+        """
+
+    def test_retrace_pending_setfield_of_preamble_value(self):
+        # The retraced loop ends with a jump to the older loop. Emitting the
+        # pending setfield while generating that jump needs p2 from the
+        # preamble for the first time. This used to raise InvalidLoop after
+        # the setfield was removed from the heap cache, so it was lost.
+        token = self.compile_loop(self.loop_const_7, [None, None, 7])
+        ops = self.compile_retrace(token, """
+        [p0, p1, i0]
+        p2 = getfield_gc_r(p0, descr=nextdescr)
+        jump(p0, p1, i0)
+        """, [None, None, 8], """
+        [p0, p1, i0]
+        p2 = getfield_gc_r(p0, descr=nextdescr)
+        setfield_gc(p1, p2, descr=otherdescr)
+        jump(p0, p1, 7)
+        """)
+        assert rop.SETFIELD_GC in opnums(ops)
+        assert ops[-1].getdescr() is token.target_tokens[1]
+
+    def test_retrace_older_short_preamble_uses_preamble_value(self):
+        # like the previous test, but it is the short preamble of the older
+        # loop that needs a value from the preamble. this used to crash
+        token = self.compile_loop("""
+        [p0, i0]
+        guard_value(i0, 7) []
+        p1 = getfield_gc_r(p0, descr=nextdescr)
+        call_n(p1, descr=nonwritedescr)
+        jump(p0, 7)
+        """, [None, 7])
+        ops = self.compile_retrace(token, """
+        [p0, i0]
+        p1 = getfield_gc_r(p0, descr=nextdescr)
+        jump(p0, i0)
+        """, [None, 8], """
+        [p0, i0]
+        call_n(i0, descr=nonwritedescr)
+        jump(p0, 7)
+        """)
+        assert ops[-1].getdescr() is token.target_tokens[1]

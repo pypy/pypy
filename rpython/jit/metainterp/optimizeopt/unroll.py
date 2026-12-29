@@ -157,7 +157,7 @@ class UnrollOptimizer(Optimizer):
 
         try:
             new_virtual_state = self.optunroll.jump_to_existing_trace(
-                end_jump, label_op, state.runtime_boxes, force_boxes=False)
+                end_jump, state.runtime_boxes, force_boxes=False)
         except InvalidLoop:
             # inlining short preamble failed, jump to preamble
             self.jump_to_preamble(celltoken, end_jump)
@@ -170,7 +170,7 @@ class UnrollOptimizer(Optimizer):
             # to the preamble.
             try:
                 new_virtual_state = self.optunroll.jump_to_existing_trace(
-                    end_jump, label_op, state.runtime_boxes, force_boxes=True)
+                    end_jump, state.runtime_boxes, force_boxes=True)
             except InvalidLoop:
                 pass
 
@@ -211,7 +211,7 @@ class UnrollOptimizer(Optimizer):
         for a in jump_op.getarglist():
             self.force_box_for_end_of_preamble(a)
         try:
-            vs = self.optunroll.jump_to_existing_trace(jump_op, None, runtime_boxes,
+            vs = self.optunroll.jump_to_existing_trace(jump_op, runtime_boxes,
                                              force_boxes=False)
         except InvalidLoop:
             self.jump_to_preamble(cell_token, jump_op)
@@ -226,7 +226,7 @@ class UnrollOptimizer(Optimizer):
         else:
             # Try forcing boxes to avoid jumping to the preamble
             try:
-                vs = self.optunroll.jump_to_existing_trace(jump_op, None, runtime_boxes,
+                vs = self.optunroll.jump_to_existing_trace(jump_op, runtime_boxes,
                                                  force_boxes=True)
             except InvalidLoop:
                 pass
@@ -302,13 +302,16 @@ class OptUnroll(Optimization):
         target_token.virtual_state = virtual_state
         target_token.short_preamble = short_preamble
         jitcelltoken.target_tokens.append(target_token)
-        self.short_preamble_producer = ExtendedShortPreambleBuilder(
-            target_token, sb)
         label_op.initarglist(label_op.getarglist() + sb.used_boxes)
+        # generating the jump at the end can need more values from the
+        # preamble, no matter which label it goes to. They are added in-place
+        # to the label and to the short preamble
+        self.short_preamble_producer = ExtendedShortPreambleBuilder(
+            short_preamble, label_op.getarglist(), sb.extra_same_as)
         return target_token
 
 
-    def jump_to_existing_trace(self, jump_op, label_op, runtime_boxes, force_boxes=False):
+    def jump_to_existing_trace(self, jump_op, runtime_boxes, force_boxes=False):
         # there is a big conceptual problem here: it's not safe at all to catch
         # InvalidLoop in the callers of _jump_to_existing_trace and then
         # continue trying to jump to some other label, because inlining the
@@ -323,14 +326,14 @@ class OptUnroll(Optimization):
         # then fail
         with self.optimizer.cant_replace_guards():
             try:
-                return self._jump_to_existing_trace(jump_op, label_op, runtime_boxes, force_boxes)
+                return self._jump_to_existing_trace(jump_op, runtime_boxes, force_boxes)
             except SpeculativeError:
                 # the short preamble can contain reads that are done before
                 # the guards that protect them
                 raise InvalidLoop("Speculative heap access in the short "
                                   "preamble would be ill-typed")
 
-    def _jump_to_existing_trace(self, jump_op, label_op, runtime_boxes, force_boxes=False):
+    def _jump_to_existing_trace(self, jump_op, runtime_boxes, force_boxes=False):
         jitcelltoken = jump_op.getdescr()
         assert isinstance(jitcelltoken, JitCellToken)
         virtual_state = self.get_virtual_state(jump_op.getarglist())
@@ -365,8 +368,7 @@ class OptUnroll(Optimization):
 
             short_preamble = target_token.short_preamble
             extra = self.inline_short_preamble(args + virtuals, args,
-                                short_preamble, self.optimizer.patchguardop,
-                                target_token, label_op)
+                                short_preamble, self.optimizer.patchguardop)
             self.optimizer.send_extra_operation(jump_op.copy_and_change(rop.JUMP,
                                       args=args + extra,
                                       descr=target_token))
@@ -383,19 +385,12 @@ class OptUnroll(Optimization):
         return result
 
     def inline_short_preamble(self, jump_args, args_no_virtuals, short,
-                              patchguardop, target_token, label_op):
+                              patchguardop):
         short_inputargs = short[0].getarglist()
         short_jump_args = short[-1].getarglist()
-        sb = self.short_preamble_producer
-        if sb is not None:
-            assert isinstance(sb, ExtendedShortPreambleBuilder)
-            if sb.target_token is target_token:
-                # this means we're inlining the short preamble that's being
-                # built. Make sure we modify the correct things in-place
-                self.short_preamble_producer.setup(short_jump_args,
-                                                   short, label_op.getarglist())
-                # after this call, THE REST OF THIS FUNCTION WILL MODIFY ALL
-                # THE LISTS PROVIDED, POTENTIALLY
+        # if we're inlining the short preamble that's being built (because the
+        # loop jumps to itself), THE REST OF THIS FUNCTION WILL POTENTIALLY
+        # MODIFY short AND short_jump_args, via self.short_preamble_producer
 
         # We need to make a list of fresh new operations corresponding
         # to the short preamble operations.  We could temporarily forward

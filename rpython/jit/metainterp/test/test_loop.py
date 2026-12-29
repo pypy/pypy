@@ -1320,6 +1320,34 @@ class LoopTest(object):
         assert self.meta_interp(f, [200, 0]) == f(200, 0)
         assert self.meta_interp(f, [200, 5]) == f(200, 5)
 
+    def test_retrace_pending_setfield(self):
+        driver = JitDriver(greens=[], reds=['n', 'state', 'a', 'b'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        class B(object):
+            def __init__(self, y):
+                self.y = y
+        def f(n):
+            set_param(None, 'retrace_limit', 5)
+            a = A(n + 1000)
+            b = B(n)
+            state = 7
+            while True:
+                driver.jit_merge_point(n=n, state=state, a=a, b=b)
+                if state == 7:
+                    n -= 1
+                    if n < 0:
+                        break
+                    if n % 10 == 0:
+                        b.y = 0
+                        state = 8 + (a.x & 3)
+                else:
+                    b.y = a.x
+                    state = 7
+            return b.y
+        assert self.meta_interp(f, [200]) == f(200)
+
 
 class TestLLtype(LoopTest, LLJitMixin):
     pass

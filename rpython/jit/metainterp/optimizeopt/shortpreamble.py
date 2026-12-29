@@ -1,7 +1,6 @@
 
 from collections import OrderedDict
 from rpython.rlib.objectmodel import we_are_translated
-from rpython.jit.metainterp.optimize import InvalidLoop
 from rpython.jit.metainterp.resoperation import ResOperation, OpHelpers,\
      rop, AbstractResOp, AbstractInputArg
 from rpython.jit.metainterp.history import Const, make_hashable_int,\
@@ -448,19 +447,15 @@ class ShortPreambleBuilder(AbstractShortPreambleBuilder):
         return [label_op] + self.short + [jump_op]
 
 class ExtendedShortPreambleBuilder(AbstractShortPreambleBuilder):
-    """ A special preamble builder that is called while we're building
-    short preamble
+    """ A special preamble builder that is used after the label and the short
+    preamble of the loop have been built, while generating the jump at the end.
+    It extends the lists that it is given in-place.
     """
-    def __init__(self, target_token, sb):
-        self.sb = sb
-        self.extra_same_as = self.sb.extra_same_as
-        self.target_token = target_token
-        self.label_args = None
-
-    def setup(self, jump_args, short, label_args):
-        self.jump_args = jump_args
+    def __init__(self, short, label_args, extra_same_as):
         self.short = short
+        self.jump_args = short[-1].getarglist()
         self.label_args = label_args
+        self.extra_same_as = extra_same_as
 
     def add_preamble_op(self, preamble_op):
         """ Notice that we're actually using the preamble_op, add it to
@@ -469,9 +464,6 @@ class ExtendedShortPreambleBuilder(AbstractShortPreambleBuilder):
         op = preamble_op.op.get_box_replacement()
         if preamble_op.invented_name:
             self.extra_same_as.append(op)
-        if self.label_args is None:
-            # setup not called, rather abandon the trace than crash
-            raise InvalidLoop("ExtendedShortPreambleBuilder not properly initialized")
         self.label_args.append(op)
         self.jump_args.append(preamble_op.preamble_op)
 
