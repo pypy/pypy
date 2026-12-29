@@ -411,6 +411,7 @@ class DoneTesting(Exception):
 
 @given(random=strategies.randoms())
 def randomize(random, incremental):
+    DoneTesting.counter = 0     # reset it for every example
     pagesize = hdrsize + 24*WORD
     num_pages = 3
     ac = arena_collection_for_test(pagesize, " " * num_pages)
