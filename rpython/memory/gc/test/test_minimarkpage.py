@@ -255,6 +255,41 @@ def test_malloc_new_arena():
                                           - 1    # the just-allocated page
                                           )
 
+def test_no_useless_rehash():
+    pagesize = hdrsize + 7*WORD
+    ac = ArenaCollection(SHIFT + pagesize * 4, pagesize, 9*WORD)
+    rehashed = []
+    def my_rehash_arenas_lists():
+        rehashed.append(ac.arenas_count)
+        ac.__class__._rehash_arenas_lists(ac)
+    ac._rehash_arenas_lists = my_rehash_arenas_lists
+    #
+    # growing the heap must not walk over all existing arenas every time
+    for i in range(3 * 4 * 5):     # 3 objects per page, 4 pages per arena
+        ac.malloc(2*WORD)
+    assert ac.arenas_count == 5
+    assert rehashed == []
+    #
+    # free one page in a full arena, during an incremental collection.  This
+    # page must be found, instead of allocating a new arena
+    ac.mass_free_prepare()
+    assert not ac.mass_free_incremental(lambda obj: True, 1)
+    assert rehashed == []
+    for i in range(3):
+        ac.malloc(2*WORD)
+    assert ac.arenas_count == 5
+    assert rehashed == [5]
+    #
+    # nothing was freed since then
+    ac.malloc(2*WORD)
+    assert ac.arenas_count == 6
+    assert rehashed == [5]
+    #
+    # the end of the major collection always rehashes, to free empty arenas
+    assert ac.mass_free_incremental(lambda obj: True, 1000)
+    assert rehashed == [5, 6]
+    assert ac.arenas_count == 2
+
 class OkToFree(object):
     def __init__(self, ac, answer, multiarenas=False):
         assert callable(answer) or 0.0 <= answer <= 1.0

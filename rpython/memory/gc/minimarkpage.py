@@ -134,6 +134,10 @@ class ArenaCollection(object):
         # guarantee that 'arenas_lists[1:min_empty_nfreepages]' are all empty
         self.min_empty_nfreepages = self.max_pages_per_arena
         #
+        # True if free_page() was called since the last rehashing.  If False,
+        # all arenas are in the 'arenas_lists[i]' with the correct 'i'.
+        self.arenas_lists_outdated = False
+        #
         # part of current_arena might still contain uninitialized pages
         self.num_uninitialized_pages = 0
         #
@@ -283,10 +287,12 @@ class ArenaCollection(object):
         #
         # Maybe we are incrementally collecting, in which case an arena
         # could have more free pages thrown into it than arenas_lists[]
-        # accounts for.  Rehash and retry.
-        self._rehash_arenas_lists()
-        if self._pick_next_arena():
-            return
+        # accounts for.  Rehash and retry.  Don't do it if no page was freed:
+        # it walks over all arenas, which would make growing the heap quadratic.
+        if self.arenas_lists_outdated:
+            self._rehash_arenas_lists()
+            if self._pick_next_arena():
+                return
         #
         # No more arena with any free page.  We must allocate a new arena.
         if not we_are_translated():
@@ -422,6 +428,7 @@ class ArenaCollection(object):
             i += 1
         #
         self.min_empty_nfreepages = 1
+        self.arenas_lists_outdated = False
 
 
     def mass_free_in_pages(self, size_class, ok_to_free_func, max_pages):
@@ -495,6 +502,7 @@ class ArenaCollection(object):
         # end of mass_free().
         arena = page.arena
         arena.nfreepages += 1
+        self.arenas_lists_outdated = True
         pageaddr = llmemory.cast_ptr_to_adr(page)
         pageaddr = llarena.getfakearenaaddress(pageaddr)
         llarena.arena_reset(pageaddr, self.page_size, 0)
