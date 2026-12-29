@@ -12,7 +12,7 @@ from rpython.conftest import option
 
 import os
 import operator
-from rpython.tool.twothree import unichr, unicode
+from rpython.tool.twothree import get_function, unichr, unicode
 
 DISABLED = False
 IS_PYPY = "__pypy__" in sys.builtin_module_names
@@ -20,10 +20,7 @@ IS_PYPY = "__pypy__" in sys.builtin_module_names
 class Base:
     def codetest(self, func, **kwds):
         import inspect
-        try:
-            func = func.im_func
-        except AttributeError:
-            pass
+        func = get_function(func)
         #name = func.func_name
         graph = build_flow(func, **kwds)
         graph.source = inspect.getsource(func)

@@ -91,6 +91,24 @@ void pypysig_default(int signum)
 #endif
 }
 
+int pypysig_is_ignored(int signum)
+{
+#ifdef SA_RESTART
+    /* assume sigaction exists */
+    struct sigaction context;
+    if (sigaction(signum, NULL, &context) < 0)
+        return 0;
+    return context.sa_handler == SIG_IGN;
+#else
+    /* signal() is the only way to read the action, so put it back */
+    void (*handler)(int) = signal(signum, SIG_IGN);
+    if (handler == SIG_ERR)
+        return 0;
+    signal(signum, handler);
+    return handler == SIG_IGN;
+#endif
+}
+
 #ifdef _WIN32
 #include <Windows.h>
 #define atomic_cas(ptr, oldv, newv)   (InterlockedCompareExchange(ptr, \

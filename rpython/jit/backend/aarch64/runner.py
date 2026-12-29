@@ -16,6 +16,7 @@ class CPU_ARM64(AbstractLLCPU):
     float_regs = VFPRegisterManager.all_regs
     supports_floats = True
     HAS_CODEMAP = True
+    load_supported_factors = (1, 2, 4, 8)
 
     from rpython.jit.backend.aarch64.arch import JITFRAME_FIXED_SIZE
 

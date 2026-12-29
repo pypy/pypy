@@ -42,7 +42,12 @@ def build_executable_cache(c_files, eci, ignore_errors=False):
 def try_atomic_write(path, data):
     path = str(path)
     tmppath = '%s~%d' % (path, os.getpid())
-    f = open(tmppath, 'wb')
+    try:
+        f = open(tmppath, 'wb')
+    except IOError:
+        # the directory is gone: importing translate.py removes the whole
+        # cache, maybe in another process right now.  Don't cache, then
+        return
     f.write(data)
     f.close()
     try:

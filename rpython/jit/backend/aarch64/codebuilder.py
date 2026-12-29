@@ -55,9 +55,10 @@ class AbstractAarch64Builder(object):
         assert 0 <= offset < 32768
         self.write32((base << 22) | ((offset >> 3) << 10) | (rn << 5) | rt)
 
-    def STR_dd(self, rt, rn, rm):
+    def STR_dd(self, rt, rn, rm, scaled=0):
         base = 0b11111100001
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
     def STP_rr_preindex(self, reg1, reg2, rn, offset):
         base = 0b1010100110
@@ -73,11 +74,11 @@ class AbstractAarch64Builder(object):
         self.write32((base << 22) | ((0x7F & (offset >> 3)) << 15) |
                      (reg2 << 10) | (rn << 5) | reg1)
 
-    def STR_size_rr(self, scale, rt, rn, rm):
+    def STR_size_rr(self, scale, rt, rn, rm, scaled=0):
         base = 0b111000001
         assert 0 <= scale <= 3
         self.write32((scale << 30) | (base << 21) | (rm << 16) | (0b11 << 13) |
-                     (0b010 << 10) | (rn << 5) | rt)
+                     (0b010 << 10) | (scaled << 12) | (rn << 5) | rt)
 
     def STR_size_ri(self, scale, rt, rn, imm):
         assert 0 <= imm < 4096
@@ -174,9 +175,10 @@ class AbstractAarch64Builder(object):
         base = 0b1111110101
         self.write32((base << 22) | (offset >> 3 << 10) | (rn << 5) | rt)
 
-    def LDR_dr(self, rt, rn, rm):
+    def LDR_dr(self, rt, rn, rm, scaled=0):
         base = 0b11111100011
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
     def LDRB_ri(self, rt, rn, immed):
         base = 0b0011100101
@@ -189,17 +191,20 @@ class AbstractAarch64Builder(object):
         assert immed & 0b1 == 0
         self.write32((base << 22) | (immed >> 1 << 10) | (rn << 5) | rt)
 
-    def LDR_rr(self, rt, rn, rm):
+    def LDR_rr(self, rt, rn, rm, scaled=0):
         base = 0b11111000011
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
-    def LDR_uint32_rr(self, rt, rn, rm):
+    def LDR_uint32_rr(self, rt, rn, rm, scaled=0):
         base = 0b10111000011
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)        
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
-    def LDRH_rr(self, rt, rn, rm):
+    def LDRH_rr(self, rt, rn, rm, scaled=0):
         base = 0b01111000011
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
     def LDRH_ri(self, rt, rn, immed):
         assert immed & 0b1 == 0
@@ -211,9 +216,10 @@ class AbstractAarch64Builder(object):
         base = 0b00111000011
         self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
 
-    def LDRSW_rr(self, rt, rn, rm):
+    def LDRSW_rr(self, rt, rn, rm, scaled=0):
         base = 0b10111000101
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
     def LDRSW_ri(self, rt, rn, immed):
         assert immed & 0x3 == 0
@@ -221,9 +227,10 @@ class AbstractAarch64Builder(object):
         base = 0b1011100110
         self.write32((base << 22) | (immed >> 2 << 10) | (rn << 5) | rt)
 
-    def LDRSH_rr(self, rt, rn, rm):
+    def LDRSH_rr(self, rt, rn, rm, scaled=0):
         base = 0b01111000101
-        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) | (rn << 5) | rt)
+        self.write32((base << 21) | (rm << 16) | (0b011010 << 10) |
+                     (scaled << 12) | (rn << 5) | rt)
 
     def LDRSB_rr(self, rt, rn, rm):
         base = 0b00111000101

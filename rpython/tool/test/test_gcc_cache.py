@@ -118,3 +118,32 @@ def test_execute_code_show_runtime_error():
             sys.stderr = oldstderr
         assert 'hello' in capture.getvalue()
         assert output == ''
+
+def remove_cache_while_compiling(tmpdir, monkeypatch):
+    # what happens when another process imports translate.py, which removes
+    # the cache, while this one compiles
+    from rpython.config import translationoption
+    from rpython.translator.platform import platform
+    cache = tmpdir.join('cache')
+    monkeypatch.setattr(translationoption, 'CACHE_DIR', str(cache))
+    platform_class = platform.__class__
+    compile = platform_class.compile
+    def compile_then_remove_cache(self, *args, **kwds):
+        try:
+            return compile(self, *args, **kwds)
+        finally:
+            cache.remove()
+    monkeypatch.setattr(platform_class, 'compile', compile_then_remove_cache)
+
+def test_gcc_ask_cache_removed_while_compiling(tmpdir, monkeypatch):
+    remove_cache_while_compiling(tmpdir, monkeypatch)
+    f = localudir.join('removed_cache_ok.c')
+    f.write("int main(void) { return 0; }\n")
+    assert try_compile_cache([f], ExternalCompilationInfo())
+
+def test_gcc_ask_cache_removed_while_failing_to_compile(tmpdir, monkeypatch):
+    remove_cache_while_compiling(tmpdir, monkeypatch)
+    f = localudir.join('removed_cache_error.c')
+    f.write("#error boom\n")
+    py.test.raises(CompilationError, try_compile_cache,
+                   [f], ExternalCompilationInfo())

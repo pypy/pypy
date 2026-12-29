@@ -23,6 +23,7 @@ from rpython.jit.codewriter import longlong
 
 from rpython.rlib.rarithmetic import r_uint
 from rpython.rtyper.lltypesystem.lloperation import llop
+from rpython.tool.twothree import get_function
 
 
 class TempInt(TempVar):
@@ -554,22 +555,24 @@ class Regalloc(BaseRegalloc):
         base_loc = self.make_sure_var_in_reg(boxes[0], boxes)
         value_loc = self.make_sure_var_in_reg(boxes[2], boxes)
         index_loc = self.make_sure_var_in_reg(boxes[1], boxes)
-        assert boxes[3].getint() == 1    # scale
+        scale = boxes[3].getint()
+        assert scale in (1, 2, 4, 8)
         ofs = boxes[4].getint()
         size = boxes[5].getint()
-        return [value_loc, base_loc, index_loc, imm(size), imm(ofs)]
+        return [value_loc, base_loc, index_loc, imm(size), imm(ofs), imm(scale)]
 
     def _prepare_op_gc_load_indexed(self, op):
         boxes = op.getarglist()
         base_loc = self.make_sure_var_in_reg(boxes[0], boxes)
         index_loc = self.make_sure_var_in_reg(boxes[1], boxes)
-        assert boxes[2].getint() == 1    # scale
+        scale = boxes[2].getint()
+        assert scale in (1, 2, 4, 8)
         ofs = boxes[3].getint()
         nsize = boxes[4].getint()
         self.possibly_free_vars_for_op(op)
         self.free_temp_vars()
         res_loc = self.force_allocate_reg(op)
-        return [res_loc, base_loc, index_loc, imm(nsize), imm(ofs)]
+        return [res_loc, base_loc, index_loc, imm(nsize), imm(ofs), imm(scale)]
 
     prepare_op_gc_load_indexed_i = _prepare_op_gc_load_indexed
     prepare_op_gc_load_indexed_r = _prepare_op_gc_load_indexed
@@ -1132,14 +1135,14 @@ for key, value in rop.__dict__.items():
         continue
     methname = 'prepare_op_%s' % key
     if hasattr(Regalloc, methname):
-        func = getattr(Regalloc, methname).im_func
+        func = get_function(getattr(Regalloc, methname))
         operations[value] = func
     methname = 'prepare_guard_op_%s' % key
     if hasattr(Regalloc, methname):
-        func = getattr(Regalloc, methname).im_func
+        func = get_function(getattr(Regalloc, methname))
         guard_operations[value] = func
     methname = 'prepare_comp_op_%s' % key
     if hasattr(Regalloc, methname):
-        func = getattr(Regalloc, methname).im_func
+        func = get_function(getattr(Regalloc, methname))
         comp_operations[value] = func
     
