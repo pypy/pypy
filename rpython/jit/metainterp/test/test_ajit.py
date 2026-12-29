@@ -1654,7 +1654,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_class=0, guard_value=7)
+        self.check_resops(guard_class=0, guard_value=6)
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
     def test_merge_guardnonnull_guardclass(self):
@@ -1682,8 +1682,8 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_class=0, guard_nonnull=0,
-                          guard_nonnull_class=5, guard_isnull=2)
+        self.check_resops(guard_class=0, guard_nonnull=4,
+                          guard_nonnull_class=4, guard_isnull=2)
 
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
@@ -1711,8 +1711,8 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=0,
-                          guard_nonnull_class=0, guard_isnull=3)
+        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=4,
+                          guard_nonnull_class=0, guard_isnull=2)
 
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
@@ -1740,7 +1740,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_value=5, guard_class=0, guard_nonnull=0,
+        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=4,
                           guard_nonnull_class=0, guard_isnull=2)
 
 
@@ -1772,7 +1772,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [399], listops=True)
         assert res == f(399)
-        self.check_resops(guard_class=0, guard_nonnull=0, guard_value=7,
+        self.check_resops(guard_class=0, guard_nonnull=6, guard_value=6,
                           guard_nonnull_class=0, guard_isnull=2)
 
 

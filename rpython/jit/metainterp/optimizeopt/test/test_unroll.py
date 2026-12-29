@@ -655,3 +655,48 @@ class TestMultiTrace(BaseTestMultiTrace):
         jump(p0, 7)
         """)
         assert ops[-1].getdescr() is token.target_tokens[1]
+
+    def test_max_array_length_does_not_prevent_jump(self):
+        # the length of the array has the bound [0, max_length], which is true
+        # for every array. So a bridge that knows nothing about the array must
+        # match
+        token = self.compile_loop("""
+        [p0]
+        i1 = arraylen_gc(p0, descr=arraydescr)
+        escape_n(i1)
+        jump(p0)
+        """, [self.arrayref])
+        info, ops = self.compile_bridge(token, """
+        [p0]
+        jump(p0)
+        """, [self.arrayref])
+        assert self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_max_array_length_without_arraylen(self):
+        # the virtual state asks every array for its length bound
+        token = self.compile_loop("""
+        [p0]
+        i0 = escape_i()
+        i1 = getarrayitem_gc_i(p0, i0, descr=arraydescr)
+        escape_n(i1)
+        jump(p0)
+        """, [self.arrayref])
+        info, ops = self.compile_bridge(token, """
+        [p0]
+        jump(p0)
+        """, [self.arrayref])
+        assert self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_real_array_length_bound_is_checked(self):
+        # reading index 1 means that the length is at least 2
+        token = self.compile_loop("""
+        [p0]
+        i1 = getarrayitem_gc_i(p0, 1, descr=arraydescr)
+        escape_n(i1)
+        jump(p0)
+        """, [self.arrayref])
+        info, ops = self.compile_bridge(token, """
+        [p0]
+        jump(p0)
+        """, [self.arrayref])
+        assert not self.jumps_to(info, ops, token.target_tokens[1])

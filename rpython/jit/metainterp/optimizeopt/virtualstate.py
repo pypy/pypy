@@ -544,6 +544,10 @@ class NotVirtualStateInfoPtr(NotVirtualStateInfo):
             self.lenbound = info.getlenbound(None)
             if self.lenbound is not None:
                 self.lenbound = self.lenbound.widen()
+                if (isinstance(info, ArrayPtrInfo) and
+                        self.lenbound.upper >= info.descr.get_max_length()):
+                    # true for every array, so it doesn't need to be checked
+                    self.lenbound = IntBound(lower=self.lenbound.lower)
         # might set it to LEVEL_CONSTANT
         NotVirtualStateInfo.__init__(self, cpu, type, info)
 
