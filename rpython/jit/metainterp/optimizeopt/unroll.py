@@ -149,7 +149,8 @@ class UnrollOptimizer(Optimizer):
             raise InvalidLoop("Virtual states did not match "
                               "after picking the virtual state, when forcing"
                               " boxes")
-        extra_same_as = self.optunroll.short_preamble_producer.extra_same_as[:]
+        # don't copy, generating the jump below can add more
+        extra_same_as = self.optunroll.short_preamble_producer.extra_same_as
         target_token = self.optunroll.finalize_short_preamble(label_op,
                                                     state.virtual_state)
         label_op.setdescr(target_token)

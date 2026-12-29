@@ -374,6 +374,30 @@ class BaseTestMultiTrace(BaseTest):
         trace, _ = self._prepare(loop_ops, token, None)
         return self.compile_peeled(trace, token, state, newops)
 
+    def _retrace_swapping_args(self, descr1, descr2):
+        # The retraced loop reads p0.descr1 and swaps p0 and p1. Inlining its
+        # own short preamble at the end thus needs p1.descr1, which is known
+        # from the bridge, but wasn't used in the loop so far.
+        token = self.compile_loop("""
+        [p0, p1, p2, i0]
+        guard_value(i0, 7) []
+        escape_n(p0, p1, p2)
+        jump(p0, p1, p2, 7)
+        """, [None, None, None, 7])
+        self.compile_retrace(token, """
+        [p0, p1, p2, i0]
+        p3 = getfield_gc_r(p0, descr=%s)
+        p4 = getfield_gc_r(p1, descr=%s)
+        setfield_gc(p2, p4, descr=%s)
+        jump(p0, p1, p2, i0)
+        """ % (descr1, descr1, descr2), [None, None, None, 8], """
+        [p0, p1, p2, i0]
+        p3 = getfield_gc_r(p0, descr=%s)
+        call_n(p3, descr=nonwritedescr)
+        jump(p1, p0, p2, i0)
+        """ % descr1)
+        return token.target_tokens[2].short_preamble
+
     def jumps_to(self, info, ops, target_token):
         return info.final() and ops[-1].getdescr() is target_token
 
@@ -577,3 +601,9 @@ class TestMultiTrace(BaseTestMultiTrace):
         jump(p1, p1)
         """)
         assert self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_retrace_same_as_added_while_generating_jump(self):
+        # inlining the short preamble at the end of the loop adds a label arg
+        # with an invented name. the same_as that defines it was missing,
+        # check_consistency failed
+        self._retrace_swapping_args('otherdescr', 'nextdescr')
