@@ -408,8 +408,8 @@ class Fuzzer(BaseDirectGCTest):
     def check(self, weakrefs_cleared=False):
         seen = {}      # model object -> gcref
         weakrefs = []
-        todo = (zip(self.mroots, self.stackroots) +
-                zip(self.mprebuilts, self.prebuilts))
+        todo = (list(zip(self.mroots, self.stackroots)) +
+                list(zip(self.mprebuilts, self.prebuilts)))
         while todo:
             m, gcref = todo.pop()
             assert (m is None) == (not gcref)
@@ -451,7 +451,7 @@ class Fuzzer(BaseDirectGCTest):
         """Check that everything that the next minor collection, or the rest
         of the marking phase, needs to know about was recorded somewhere."""
         gc = self.gc
-        for m, gcref in seen.iteritems():
+        for m, gcref in seen.items():
             if m.kind not in ('node', 'array'):
                 continue
             adr = llmemory.cast_ptr_to_adr(gcref)
