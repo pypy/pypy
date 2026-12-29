@@ -106,13 +106,13 @@ class TestIncminimarkBugs(BaseDirectGCTest):
     def test_failed_huge_malloc_keeps_threshold(self, monkeypatch):
         orig = llarena.arena_malloc
         def arena_malloc(nbytes, zero):
-            if nbytes > 10**12:
+            if nbytes > 10**8:
                 return llmemory.NULL
             return orig(nbytes, zero)
         monkeypatch.setattr(llarena, 'arena_malloc', arena_malloc)
         before = self.gc.next_major_collection_threshold
         with pytest.raises(MemoryError):
-            self.malloc(VAR, 10**14)
+            self.malloc(VAR, 10**8)     # must fit in 32 bits
         assert self.gc.next_major_collection_threshold < 100 * before
 
     # ---- deal_with_objects_with_finalizers() walks into prebuilt objects

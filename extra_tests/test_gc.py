@@ -1,5 +1,6 @@
 import pytest
 import gc
+import sys
 import weakref
 
 def test_memory_doesnt_jump_during_sweeping():
@@ -66,6 +67,7 @@ def test_args_passed_are_eligible_for_gc():
     # also works with kwargs (which uses a different code path)
     other(a=A())
 
+@pytest.mark.skipif(sys.maxsize <= 2 ** 32, reason="needs 64-bit")
 def test_failed_huge_allocation_does_not_stop_major_collections():
     # the size of the object that could not be allocated used to stay in the
     # threshold for the next major collection, so there were none any more
