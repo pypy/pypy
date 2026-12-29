@@ -2,7 +2,7 @@ from __future__ import print_function
 
 import py
 from rpython.rlib.jit import JitDriver, hint, set_param, dont_look_inside,\
-     elidable, promote
+     elidable, promote, loop_invariant
 from rpython.rlib.rarithmetic import ovfcheck
 from rpython.rlib.objectmodel import compute_hash
 from rpython.jit.metainterp.warmspot import ll_meta_interp, get_stats
@@ -1347,6 +1347,30 @@ class LoopTest(object):
                     state = 7
             return b.y
         assert self.meta_interp(f, [200]) == f(200)
+
+    def test_loop_invariant_result_in_loop_variable(self):
+        # used to crash, both with and without optimizations
+        driver = JitDriver(greens=[], reds=['n', 'res', 'a'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        class Glob(object):
+            pass
+        glob = Glob()
+        glob.a = A(1)
+        @loop_invariant
+        def get():
+            return glob.a
+        def f(n):
+            a = A(7)
+            res = 0
+            while n > 0:
+                driver.jit_merge_point(n=n, a=a, res=res)
+                res += a.x
+                a = get()
+                n -= a.x
+            return res
+        assert self.meta_interp(f, [100]) == f(100)
 
 
 class TestLLtype(LoopTest, LLJitMixin):

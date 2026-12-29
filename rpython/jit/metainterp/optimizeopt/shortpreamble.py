@@ -153,7 +153,12 @@ class LoopInvariantOp(AbstractShortOp):
         if optrewrite is None:
             return
         op = self.res
-        key = make_hashable_int(op.getarg(0).getint())
+        if invented_name:
+            # self.res is a same_as, the call is in orig_op
+            call_op = self.orig_op
+        else:
+            call_op = op
+        key = make_hashable_int(call_op.getarg(0).getint())
         optrewrite.loop_invariant_results[key] = PreambleOp(op, preamble_op,
                                                             invented_name)
 

@@ -41,3 +41,21 @@ def test_gigantic_trace_limit():
         pypyjit.set_param(trace_limit=100000)
     finally:
         pypyjit.set_param("default")
+
+def test_thread_ident_in_local_variable():
+    # the JIT used to crash when compiling this loop
+    try:
+        from _thread import get_ident
+    except ImportError:
+        from thread import get_ident # Python 2
+    def f(n):
+        t = 0
+        c = 0
+        i = 0
+        while i < n:
+            if t == 5:
+                c += 1
+            t = get_ident()
+            i += 1
+        return t, c
+    assert f(100000) == (get_ident(), 0)

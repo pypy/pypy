@@ -700,3 +700,26 @@ class TestMultiTrace(BaseTestMultiTrace):
         jump(p0)
         """, [self.arrayref])
         assert not self.jumps_to(info, ops, token.target_tokens[1])
+
+    def test_loopinvariant_call(self):
+        self.compile_loop("""
+        [i1]
+        i2 = call_loopinvariant_i(1, 5, descr=nonwritedescr)
+        guard_no_exception() []
+        escape_n(i2)
+        jump(i1)
+        """)
+        assert rop.CALL_I not in opnums(self.last_peeled_ops)
+
+    def test_loopinvariant_result_is_also_label_arg(self):
+        # the result of the call is available as the label arg and as the
+        # loopinvariant call, so the latter gets an invented name. this used to
+        # crash
+        self.compile_loop("""
+        [i1]
+        i2 = call_loopinvariant_i(1, 5, descr=nonwritedescr)
+        guard_no_exception() []
+        escape_n(i2)
+        jump(i2)
+        """)
+        assert rop.CALL_I not in opnums(self.last_peeled_ops)
