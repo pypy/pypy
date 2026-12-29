@@ -329,6 +329,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
         self.debug_tiny_nursery = -1
         self.debug_rotating_nurseries = lltype.nullptr(NURSARRAY)
         self.extra_threshold = 0
+        self.kept_alive_by_finalizer = r_uint(0)
         #
         # The ArenaCollection() handles the nonmovable objects allocation.
         if ArenaCollectionClass is None:
@@ -596,15 +597,24 @@ class IncrementalMiniMarkGC(MovingGCBase):
         self.next_major_collection_threshold = threshold
         return bounded
 
+    def _major_threshold_from_memory_used(self):
+        # The next major collection should occur when we have allocated
+        # 'major_collection_threshold' times more than we currently have --
+        # but no more than 'max_delta' more than we currently have.
+        total_memory_used = float(self.get_total_memory_used())
+        total_memory_used -= float(self.kept_alive_by_finalizer)
+        if total_memory_used < 0.0:
+            total_memory_used = 0.0
+        return min(total_memory_used * self.major_collection_threshold,
+                   total_memory_used + self.max_delta)
+
     def _undo_reserved_threshold(self):
         # Called when a large malloc fails.  If a major collection finished
         # just before, then the threshold contains the 'reserving_size' of the
         # object that we could not allocate.  This only ever lowers the
         # threshold, to not delay the next major collection.
-        total_memory_used = float(self.get_total_memory_used())
-        threshold = min(total_memory_used * self.major_collection_threshold,
-                        total_memory_used + self.max_delta)
-        threshold = max(threshold, self.min_heap_size)
+        threshold = max(self._major_threshold_from_memory_used(),
+                        self.min_heap_size)
         if threshold < self.next_major_collection_threshold:
             self.set_major_threshold_from(threshold)
 
@@ -2582,17 +2592,9 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 # We also need to reset the GCFLAG_VISITED on prebuilt GC objects.
                 self.prebuilt_root_objects.foreach(self._reset_gcflag_visited, None)
                 #
-                # Set the threshold for the next major collection to be when we
-                # have allocated 'major_collection_threshold' times more than
-                # we currently have -- but no more than 'max_delta' more than
-                # we currently have.
-                total_memory_used = float(self.get_total_memory_used())
-                total_memory_used -= float(self.kept_alive_by_finalizer)
-                if total_memory_used < 0:
-                    total_memory_used = 0
+                # Set the threshold for the next major collection.
                 bounded = self.set_major_threshold_from(
-                    min(total_memory_used * self.major_collection_threshold,
-                        total_memory_used + self.max_delta),
+                    self._major_threshold_from_memory_used(),
                     reserving_size)
                 #
                 # Print statistics
