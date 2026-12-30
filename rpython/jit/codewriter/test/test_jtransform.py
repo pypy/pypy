@@ -1,7 +1,6 @@
 
 import py
 import random
-from itertools import product
 
 from rpython.flowspace.model import FunctionGraph, Block, Link, c_last_exception
 from rpython.flowspace.model import SpaceOperation, Variable, Constant
@@ -335,37 +334,6 @@ def test_int_op_residual(opname):
             assert (op0.args[-1] == 'calldescr-%d' %
                      getattr(effectinfo.EffectInfo, 'OS_' + expected))
 
-def test_calls():
-    for RESTYPE, with_void, with_i, with_r, with_f in product(
-        [lltype.Signed, rclass.OBJECTPTR, lltype.Float, lltype.Void],
-        [False, True],
-        [False, True],
-        [False, True],
-        [False, True],
-    ):
-        ARGS = []
-        if with_void:
-            ARGS += [lltype.Void, lltype.Void]
-        if with_i:
-            ARGS += [lltype.Signed, lltype.Char]
-        if with_r:
-            ARGS += [rclass.OBJECTPTR, lltype.Ptr(rstr.STR)]
-        if with_f:
-            ARGS += [lltype.Float, lltype.Float]
-        random.shuffle(ARGS)
-        if RESTYPE == lltype.Float:
-            with_f = True
-        if with_f:
-            expectedkind = 'irf'   # all kinds
-        elif with_i:
-            expectedkind = 'ir'  # integers and references
-        else:
-            expectedkind = 'r'          # only references
-        yield residual_call_test, ARGS, RESTYPE, expectedkind
-        yield direct_call_test, ARGS, RESTYPE, expectedkind
-        yield indirect_residual_call_test, ARGS, RESTYPE, expectedkind
-        yield indirect_regular_call_test, ARGS, RESTYPE, expectedkind
-
 def get_direct_call_op(argtypes, restype):
     FUNC = lltype.FuncType(argtypes, restype)
     fnptr = lltype.functionptr(FUNC, "g")    # no graph
@@ -482,6 +450,36 @@ def indirect_regular_call_test(argtypes, restype, expectedkind):
     # which can do e.g. guard_class or other stuff requiring anyway a -live-.
     assert op1.opname == '-live-'
     assert op1.args == []
+
+@py.test.mark.parametrize('RESTYPE', [
+    lltype.Signed, rclass.OBJECTPTR, lltype.Float, lltype.Void])
+@py.test.mark.parametrize('with_void', [False, True])
+@py.test.mark.parametrize('with_i', [False, True])
+@py.test.mark.parametrize('with_r', [False, True])
+@py.test.mark.parametrize('with_f', [False, True])
+@py.test.mark.parametrize('check', [
+    residual_call_test, direct_call_test,
+    indirect_residual_call_test, indirect_regular_call_test])
+def test_calls(RESTYPE, with_void, with_i, with_r, with_f, check):
+    ARGS = []
+    if with_void:
+        ARGS += [lltype.Void, lltype.Void]
+    if with_i:
+        ARGS += [lltype.Signed, lltype.Char]
+    if with_r:
+        ARGS += [rclass.OBJECTPTR, lltype.Ptr(rstr.STR)]
+    if with_f:
+        ARGS += [lltype.Float, lltype.Float]
+    random.shuffle(ARGS)
+    if RESTYPE == lltype.Float:
+        with_f = True
+    if with_f:
+        expectedkind = 'irf'   # all kinds
+    elif with_i:
+        expectedkind = 'ir'  # integers and references
+    else:
+        expectedkind = 'r'          # only references
+    check(ARGS, RESTYPE, expectedkind)
 
 def test_getfield():
     # XXX a more compact encoding would be possible, something along

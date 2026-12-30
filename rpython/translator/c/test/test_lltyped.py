@@ -746,11 +746,8 @@ class TestLowLevelType(object):
         res = fn()
         assert res == 42
 
-    def test_llgroup_size_limit(self):
-        yield self._test_size_limit, True
-        yield self._test_size_limit, False
-
-    def _test_size_limit(self, toobig):
+    @py.test.mark.parametrize('toobig', [True, False])
+    def test_llgroup_size_limit(self, toobig):
         import sys
         from rpython.rtyper.lltypesystem import llgroup
         from rpython.rtyper.lltypesystem.lloperation import llop

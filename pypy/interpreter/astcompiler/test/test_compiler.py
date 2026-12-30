@@ -1,5 +1,5 @@
 from __future__ import division
-import py, sys
+import py, os, sys
 from pytest import raises
 import pytest
 from pypy.interpreter.astcompiler import codegen, symtable, optimize
@@ -103,101 +103,124 @@ class TestCompiler(BaseTestCompiler):
 
     def test_issue_713(self):
         func = "def f(_=2): return (_ if _ else _) if False else _"
-        yield self.st, func, "f()", 2
+        self.st(func, "f()", 2)
 
-    def test_return(self):
-        for input in ("class x: return", "return"):
-            yield self.error_test, input, SyntaxError, "'return' outside function"
+    @pytest.mark.parametrize('source', ["class x: return", "return"])
+    def test_return(self, source):
+        self.error_test(source, SyntaxError, "'return' outside function")
 
-    def test_long_jump(self):
+    @pytest.mark.parametrize('evalexpr,expected', [
+        ("f(1)", 1),
+        ("f(0)", 0),
+    ])
+    def test_long_jump(self, evalexpr, expected):
         func = """def f(x):
     y = 0
     if x:
 %s        return 1
     else:
         return 0""" % ("        y += 1\n" * 6700,)
-        yield self.st, func, "f(1)", 1
-        yield self.st, func, "f(0)", 0
+        self.st(func, evalexpr, expected)
 
-    def test_argtuple(self):
-        yield (self.error_test, "def f( x, (y,z) ): return x,y,z",
-               SyntaxError)
-        yield (self.error_test, "def f( x, (y,(z,t)) ): return x,y,z,t",
-               SyntaxError)
-        yield (self.error_test, "def f(((((x,),y),z),t),u): return x,y,z,t,u",
-               SyntaxError)
+    @pytest.mark.parametrize('source', [
+        "def f( x, (y,z) ): return x,y,z",
+        "def f( x, (y,(z,t)) ): return x,y,z,t",
+        "def f(((((x,),y),z),t),u): return x,y,z,t,u",
+    ])
+    def test_argtuple(self, source):
+        self.error_test(source, SyntaxError)
 
-    def test_constants(self):
-        for c in expressions.constants:
-            yield (self.simple_test, "x="+c, "x", eval(c))
+    @pytest.mark.parametrize('c', expressions.constants)
+    def test_constants(self, c):
+        self.simple_test("x="+c, "x", eval(c))
 
-    def test_literals_with_leading_zeros(self):
-        # adapted from similar test in lib-python/3/test/test_compiler.py
-        for arg in ["077787", "0xj", "0x.", "0e",  "090000000000000",
-                    "080000000000000", "000000000000009", "000000000000008",
-                    "0b42", "0BADCAFE", "0o123456789", "0b1.1", "0o4.2",
-                    "0b101j2", "0o153j2", "0b100e1", "0o777e1", "0777",
-                    "000777", "000000000000007"]:
-            yield(self.error_test, "x=%s" % arg, SyntaxError)
-        yield(self.simple_test, "x=0xff", "x", 255)
-        yield(self.simple_test, "x=0777.", "x", 777.0)
-        yield(self.simple_test, "x=0777.0", "x", 777.0)
-        yield(self.simple_test, "x=000000000000000000000000000000000000000000000000000777e0", "x", 777.0)
-        yield(self.simple_test, "x=0777e1", "x", 7770.0)
-        yield(self.simple_test, "x=0e0", "x", 0.0)
-        yield(self.simple_test, "x=0000e-012", "x", 0.0)
-        yield(self.simple_test, "x=09.5", "x", 9.5)
-        yield(self.simple_test, "x=0777j", "x", 777j)
-        yield(self.simple_test, "x=000", "x", 0)
-        yield(self.simple_test, "x=00j", "x", 0j)
-        yield(self.simple_test, "x=00.0", "x", 0.0)
-        yield(self.simple_test, "x=0e3", "x", 0.0)
-        yield(self.simple_test, "x=090000000000000.", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000.0000000000000000000000", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000e0", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000e-0", "x", 90000000000000.)
-        yield(self.simple_test, "x=090000000000000j", "x", 90000000000000j)
-        yield(self.simple_test, "x=000000000000008.", "x", 8.)
-        yield(self.simple_test, "x=000000000000009.", "x", 9.)
-        yield(self.simple_test, "x=0b101010", "x", 42)
-        yield(self.simple_test, "x=-0b000000000010", "x", -2)
-        yield(self.simple_test, "x=0o777", "x", 511)
-        yield(self.simple_test, "x=-0o0000010", "x", -8)
-        yield (self.simple_test, "x=0_0_0", "x", 0)
-        yield (self.simple_test, "x=0b_1_1", "x", 3)
-        yield (self.simple_test, "x=0o_1_1", "x", 9)
-        yield (self.simple_test, "x=0X_1_1", "x", 17)
+    # adapted from similar test in lib-python/3/test/test_compiler.py
+    @pytest.mark.parametrize('arg', [
+        "077787", "0xj", "0x.", "0e",  "090000000000000",
+        "080000000000000", "000000000000009", "000000000000008",
+        "0b42", "0BADCAFE", "0o123456789", "0b1.1", "0o4.2",
+        "0b101j2", "0o153j2", "0b100e1", "0o777e1", "0777",
+        "000777", "000000000000007"])
+    def test_literals_with_leading_zeros_error(self, arg):
+        self.error_test("x=%s" % arg, SyntaxError)
 
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x=0xff", "x", 255),
+        ("x=0777.", "x", 777.0),
+        ("x=0777.0", "x", 777.0),
+        ("x=000000000000000000000000000000000000000000000000000777e0", "x", 777.0),
+        ("x=0777e1", "x", 7770.0),
+        ("x=0e0", "x", 0.0),
+        ("x=0000e-012", "x", 0.0),
+        ("x=09.5", "x", 9.5),
+        ("x=0777j", "x", 777j),
+        ("x=000", "x", 0),
+        ("x=00j", "x", 0j),
+        ("x=00.0", "x", 0.0),
+        ("x=0e3", "x", 0.0),
+        ("x=090000000000000.", "x", 90000000000000.),
+        ("x=090000000000000.0000000000000000000000", "x", 90000000000000.),
+        ("x=090000000000000e0", "x", 90000000000000.),
+        ("x=090000000000000e-0", "x", 90000000000000.),
+        ("x=090000000000000j", "x", 90000000000000j),
+        ("x=000000000000008.", "x", 8.),
+        ("x=000000000000009.", "x", 9.),
+        ("x=0b101010", "x", 42),
+        ("x=-0b000000000010", "x", -2),
+        ("x=0o777", "x", 511),
+        ("x=-0o0000010", "x", -8),
+        ("x=0_0_0", "x", 0),
+        ("x=0b_1_1", "x", 3),
+        ("x=0o_1_1", "x", 9),
+        ("x=0X_1_1", "x", 17),
+    ])
+    def test_literals_with_leading_zeros(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_int_limit(self):
-        yield (self.simple_test, "x=0E0", "x", 0.0)
+        self.simple_test("x=0E0", "x", 0.0)
+
+    def test_int_limit_error(self):
         from pypy.module.sys.system import DEFAULT_MAX_STR_DIGITS
         max_str_digits = DEFAULT_MAX_STR_DIGITS
-        yield(self.error_test, "x=%s" % ('1' * (max_str_digits + 1)), SyntaxError)
+        self.error_test("x=%s" % ('1' * (max_str_digits + 1)), SyntaxError)
 
     def test_const_underscore(self):
-        yield (self.simple_test, "x=0xffff_ffff_ff20_0000", "x", 0xffffffffff200000)
+        self.simple_test("x=0xffff_ffff_ff20_0000", "x", 0xffffffffff200000)
 
     def test_neg_sys_maxint(self):
         import sys
         stmt = "x = %s" % (-sys.maxint-1)
         self.simple_test(stmt, "type(x)", int)
 
-    def test_tuple_assign(self):
-        yield self.simple_test, "() = []", "1", 1
-        yield self.simple_test, "x,= 1,", "x", 1
-        yield self.simple_test, "x,y = 1,2", "x,y", (1, 2)
-        yield self.simple_test, "x,y,z = 1,2,3", "x,y,z", (1, 2, 3)
-        yield self.simple_test, "x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4)
-        yield self.simple_test, "x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4)
-        yield self.simple_test, "[] = []", "1", 1
-        yield self.simple_test, "[x]= 1,", "x", 1
-        yield self.simple_test, "[x,y] = [1,2]", "x,y", (1, 2)
-        yield self.simple_test, "[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3)
-        yield self.simple_test, "[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4)
-        yield self.simple_test, "[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4)
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("() = []", "1", 1),
+        ("x,= 1,", "x", 1),
+        ("x,y = 1,2", "x,y", (1, 2)),
+        ("x,y,z = 1,2,3", "x,y,z", (1, 2, 3)),
+        ("x,y,z,t = 1,2,3,4", "x,y,z,t", (1, 2, 3, 4)),
+        ("x,y,x,t = 1,2,3,4", "x,y,t", (3, 2, 4)),
+        ("[] = []", "1", 1),
+        ("[x]= 1,", "x", 1),
+        ("[x,y] = [1,2]", "x,y", (1, 2)),
+        ("[x,y,z] = 1,2,3", "x,y,z", (1, 2, 3)),
+        ("[x,y,z,t] = [1,2,3,4]", "x,y,z,t", (1, 2, 3,4)),
+        ("[x,y,x,t] = 1,2,3,4", "x,y,t", (3, 2, 4)),
+    ])
+    def test_tuple_assign(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
-    def test_tuple_assign_order(self):
+    @pytest.mark.parametrize('source,expected', [
+        ("a.x,= a.a,", 'ax=a'),
+        ("a.x,a.y = a.a,a.b", 'abx=ay=b'),
+        ("a.x,a.y,a.z = a.a,a.b,a.c", 'abcx=ay=bz=c'),
+        ("a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'abcdx=ay=bx=ct=d'),
+        ("[a.x] = [a.a]", 'ax=a'),
+        ("[a.x,a.y] = a.a,a.b", 'abx=ay=b'),
+        ("[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'abcx=ay=bz=c'),
+        ("[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'abcdx=ay=bx=ct=d'),
+    ])
+    def test_tuple_assign_order(self, source, expected):
         decl = py.code.Source("""
             class A:
                 def __getattr__(self, name):
@@ -211,44 +234,36 @@ class TestCompiler(BaseTestCompiler):
             a = A()
         """)
         decl = str(decl) + '\n'
-        yield self.st, decl+"a.x,= a.a,", 'seen', 'ax=a'
-        yield self.st, decl+"a.x,a.y = a.a,a.b", 'seen', 'abx=ay=b'
-        yield self.st, decl+"a.x,a.y,a.z = a.a,a.b,a.c", 'seen', 'abcx=ay=bz=c'
-        yield self.st, decl+"a.x,a.y,a.x,a.t = a.a,a.b,a.c,a.d", 'seen', \
-            'abcdx=ay=bx=ct=d'
-        yield self.st, decl+"[a.x] = [a.a]", 'seen', 'ax=a'
-        yield self.st, decl+"[a.x,a.y] = a.a,a.b", 'seen', 'abx=ay=b'
-        yield self.st, decl+"[a.x,a.y,a.z] = [a.a,a.b,a.c]", 'seen', \
-            'abcx=ay=bz=c'
-        yield self.st, decl+"[a.x,a.y,a.x,a.t] = a.a,a.b,a.c,a.d", 'seen', \
-            'abcdx=ay=bx=ct=d'
+        self.st(decl + source, 'seen', expected)
 
-    def test_binary_operator(self):
-        for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
-                         '<<', '>>', 'and', 'or', '<', '>', '<=', '>=',
-                         'is', 'is not']:
-            expected = eval("17 %s 5" % operator)
-            yield self.simple_test, "x = 17 %s 5" % operator, "x", expected
-            expected = eval("0 %s 11" % operator)
-            yield self.simple_test, "x = 0 %s 11" % operator, "x", expected
+    @pytest.mark.parametrize('expr', ["17 %s 5", "0 %s 11"])
+    @pytest.mark.parametrize('operator', [
+        '+', '-', '*', '**', '/', '&', '|', '^', '//', '<<', '>>', 'and', 'or',
+        '<', '>', '<=', '>=', 'is', 'is not'])
+    def test_binary_operator(self, operator, expr):
+        expr = expr % operator
+        self.simple_test("x = " + expr, "x", eval(expr))
 
     def test_compare(self):
-        yield self.st, "x = 2; y = 5; y; h = 1 < x >= 3 < x", "h", False
+        self.st("x = 2; y = 5; y; h = 1 < x >= 3 < x", "h", False)
 
-    def test_augmented_assignment(self):
-        for operator in ['+', '-', '*', '**', '/', '&', '|', '^', '//',
-                         '<<', '>>']:
-            expected = eval("17 %s 5" % operator)
-            yield self.simple_test, "x = 17; x %s= 5" % operator, "x", expected
+    @pytest.mark.parametrize('operator', [
+        '+', '-', '*', '**', '/', '&', '|', '^', '//', '<<', '>>'])
+    def test_augmented_assignment(self, operator):
+        expected = eval("17 %s 5" % operator)
+        self.simple_test("x = 17; x %s= 5" % operator, "x", expected)
 
-    def test_subscript(self):
-        yield self.simple_test, "d={2:3}; x=d[2]", "x", 3
-        yield self.simple_test, "d={(2,):3}; x=d[2,]", "x", 3
-        yield self.simple_test, "d={}; d[1]=len(d); x=d[len(d)]", "x", 0
-        yield self.simple_test, "d={}; d[1]=3; del d[1]", "len(d)", 0
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("d={2:3}; x=d[2]", "x", 3),
+        ("d={(2,):3}; x=d[2,]", "x", 3),
+        ("d={}; d[1]=len(d); x=d[len(d)]", "x", 0),
+        ("d={}; d[1]=3; del d[1]", "len(d)", 0),
+    ])
+    def test_subscript(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_attribute(self):
-        yield self.simple_test, """
+        self.simple_test("""
             class A:
                 pass
             a1 = A()
@@ -258,9 +273,28 @@ class TestCompiler(BaseTestCompiler):
             a2.see = 4
             a1.bc.de.see += 3
             x = a1.bc.de.see
-        """, 'x', 7
+        """, 'x', 7)
 
-    def test_slice(self):
+    @pytest.mark.parametrize('source,evalexpr', [
+        ("a%s", "got"),
+        ("a%s = 5", "set"),
+        ("del a%s", "deleted"),
+    ])
+    @pytest.mark.parametrize('testcase', [
+        '[:]',    '[:,9]',    '[8,:]',
+        '[2:]',   '[2:,9]',   '[8,2:]',
+        '[:2]',   '[:2,9]',   '[8,:2]',
+        '[4:7]',  '[4:7,9]',  '[8,4:7]',
+        '[::]',   '[::,9]',   '[8,::]',
+        '[2::]',  '[2::,9]',  '[8,2::]',
+        '[:2:]',  '[:2:,9]',  '[8,:2:]',
+        '[4:7:]', '[4:7:,9]', '[8,4:7:]',
+        '[::3]',  '[::3,9]',  '[8,::3]',
+        '[2::3]', '[2::3,9]', '[8,2::3]',
+        '[:2:3]', '[:2:3,9]', '[8,:2:3]',
+        '[4:7:3]','[4:7:3,9]','[8,4:7:3]',
+    ])
+    def test_slice(self, testcase, source, evalexpr):
         decl = py.code.Source("""
             class A(object):
                 def __getitem__(self, x):
@@ -275,43 +309,29 @@ class TestCompiler(BaseTestCompiler):
             a = A()
         """)
         decl = str(decl) + '\n'
-        testcases = ['[:]',    '[:,9]',    '[8,:]',
-                     '[2:]',   '[2:,9]',   '[8,2:]',
-                     '[:2]',   '[:2,9]',   '[8,:2]',
-                     '[4:7]',  '[4:7,9]',  '[8,4:7]',
-                     '[::]',   '[::,9]',   '[8,::]',
-                     '[2::]',  '[2::,9]',  '[8,2::]',
-                     '[:2:]',  '[:2:,9]',  '[8,:2:]',
-                     '[4:7:]', '[4:7:,9]', '[8,4:7:]',
-                     '[::3]',  '[::3,9]',  '[8,::3]',
-                     '[2::3]', '[2::3,9]', '[8,2::3]',
-                     '[:2:3]', '[:2:3,9]', '[8,:2:3]',
-                     '[4:7:3]','[4:7:3,9]','[8,4:7:3]',
-                     ]
         class Checker(object):
             def __getitem__(self, x):
                 self.got = x
         checker = Checker()
-        for testcase in testcases:
-            exec "checker" + testcase
-            yield self.st, decl + "a" + testcase, "got", checker.got
-            yield self.st, decl + "a" + testcase + ' = 5', "set", checker.got
-            yield self.st, decl + "del a" + testcase, "deleted", checker.got
+        exec "checker" + testcase
+        self.st(decl + source % testcase, evalexpr, checker.got)
 
-    def test_funccalls(self):
+    @pytest.mark.parametrize('source,expected', [
+        ("x=f()", []),
+        ("x=f(5)", [5]),
+        ("x=f(5, 6, 7, 8)", [5, 6, 7, 8]),
+        ("x=f(a=2, b=5)", [('a',2), ('b',5)]),
+        ("x=f(5, b=2, *[6,7])", [5, 6, 7, ('b', 2)]),
+        ("x=f(5, b=2, **{'a': 8})", [5, ('a', 8), ('b', 2)]),
+    ])
+    def test_funccalls(self, source, expected):
         decl = py.code.Source("""
             def f(*args, **kwds):
                 kwds = sorted(kwds.items())
                 return list(args) + kwds
         """)
         decl = str(decl) + '\n'
-        yield self.st, decl + "x=f()", "x", []
-        yield self.st, decl + "x=f(5)", "x", [5]
-        yield self.st, decl + "x=f(5, 6, 7, 8)", "x", [5, 6, 7, 8]
-        yield self.st, decl + "x=f(a=2, b=5)", "x", [('a',2), ('b',5)]
-        yield self.st, decl + "x=f(5, b=2, *[6,7])", "x", [5, 6, 7, ('b', 2)]
-        yield self.st, decl + "x=f(5, b=2, **{'a': 8})", "x", [5, ('a', 8),
-                                                                  ('b', 2)]
+        self.st(decl + source, "x", expected)
 
     def test_funccalls_all_combinations(self):
         decl = """
@@ -375,79 +395,78 @@ a = A()
         assert operr.value.w_type is self.space.w_TypeError
 
     def test_listmakers(self):
-        yield (self.st,
-               "l = [(j, i) for j in range(10) for i in range(j)"
-               + " if (i+j)%2 == 0 and i%3 == 0]",
-               "l",
-               [(2, 0), (4, 0), (5, 3), (6, 0),
-                (7, 3), (8, 0), (8, 6), (9, 3)])
+        self.st("l = [(j, i) for j in range(10) for i in range(j)"
+                + " if (i+j)%2 == 0 and i%3 == 0]",
+                "l",
+                [(2, 0), (4, 0), (5, 3), (6, 0),
+                 (7, 3), (8, 0), (8, 6), (9, 3)])
 
     def test_genexprs(self):
-        yield (self.st,
-               "l = list((j, i) for j in range(10) for i in range(j)"
-               + " if (i+j)%2 == 0 and i%3 == 0)",
-               "l",
-               [(2, 0), (4, 0), (5, 3), (6, 0),
-                (7, 3), (8, 0), (8, 6), (9, 3)])
+        self.st("l = list((j, i) for j in range(10) for i in range(j)"
+                + " if (i+j)%2 == 0 and i%3 == 0)",
+                "l",
+                [(2, 0), (4, 0), (5, 3), (6, 0),
+                 (7, 3), (8, 0), (8, 6), (9, 3)])
 
-    def test_comparisons(self):
-        yield self.st, "x = 3 in {3: 5}", "x", True
-        yield self.st, "x = 3 not in {3: 5}", "x", False
-        yield self.st, "t = True; x = t is True", "x", True
-        yield self.st, "t = True; x = t is False", "x", False
-        yield self.st, "t = True; x = t is None", "x", False
-        yield self.st, "n = None; x = n is True", "x", False
-        yield self.st, "n = None; x = n is False", "x", False
-        yield self.st, "n = None; x = n is None", "x", True
-        yield self.st, "t = True; x = t is not True", "x", False
-        yield self.st, "t = True; x = t is not False", "x", True
-        yield self.st, "t = True; x = t is not None", "x", True
-        yield self.st, "n = None; x = n is not True", "x", True
-        yield self.st, "n = None; x = n is not False", "x", True
-        yield self.st, "n = None; x = n is not None", "x", False
-
-        yield self.st, "x = not (3 in {3: 5})", "x", False
-        yield self.st, "x = not (3 not in {3: 5})", "x", True
-        yield self.st, "t = True; x = not (t is True)", "x", False
-        yield self.st, "t = True; x = not (t is False)", "x", True
-        yield self.st, "t = True; x = not (t is None)", "x", True
-        yield self.st, "n = None; x = not (n is True)", "x", True
-        yield self.st, "n = None; x = not (n is False)", "x", True
-        yield self.st, "n = None; x = not (n is None)", "x", False
-        yield self.st, "t = True; x = not (t is not True)", "x", True
-        yield self.st, "t = True; x = not (t is not False)", "x", False
-        yield self.st, "t = True; x = not (t is not None)", "x", False
-        yield self.st, "n = None; x = not (n is not True)", "x", False
-        yield self.st, "n = None; x = not (n is not False)", "x", False
-        yield self.st, "n = None; x = not (n is not None)", "x", True
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x = 3 in {3: 5}", "x", True),
+        ("x = 3 not in {3: 5}", "x", False),
+        ("t = True; x = t is True", "x", True),
+        ("t = True; x = t is False", "x", False),
+        ("t = True; x = t is None", "x", False),
+        ("n = None; x = n is True", "x", False),
+        ("n = None; x = n is False", "x", False),
+        ("n = None; x = n is None", "x", True),
+        ("t = True; x = t is not True", "x", False),
+        ("t = True; x = t is not False", "x", True),
+        ("t = True; x = t is not None", "x", True),
+        ("n = None; x = n is not True", "x", True),
+        ("n = None; x = n is not False", "x", True),
+        ("n = None; x = n is not None", "x", False),
+        ("x = not (3 in {3: 5})", "x", False),
+        ("x = not (3 not in {3: 5})", "x", True),
+        ("t = True; x = not (t is True)", "x", False),
+        ("t = True; x = not (t is False)", "x", True),
+        ("t = True; x = not (t is None)", "x", True),
+        ("n = None; x = not (n is True)", "x", True),
+        ("n = None; x = not (n is False)", "x", True),
+        ("n = None; x = not (n is None)", "x", False),
+        ("t = True; x = not (t is not True)", "x", True),
+        ("t = True; x = not (t is not False)", "x", False),
+        ("t = True; x = not (t is not None)", "x", False),
+        ("n = None; x = not (n is not True)", "x", False),
+        ("n = None; x = not (n is not False)", "x", False),
+        ("n = None; x = not (n is not None)", "x", True),
+    ])
+    def test_comparisons(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_multiexpr(self):
-        yield self.st, "z = 2+3; x = y = z", "x,y,z", (5,5,5)
+        self.st("z = 2+3; x = y = z", "x,y,z", (5,5,5))
 
-    def test_imports(self):
-        import os
-        yield self.st, "import sys", "sys.__name__", "sys"
-        yield self.st, "import sys as y", "y.__name__", "sys"
-        yield (self.st, "import sys, os",
-               "sys.__name__, os.__name__", ("sys", "os"))
-        yield (self.st, "import sys as x, os.path as y",
-               "x.__name__, y.__name__", ("sys", os.path.__name__))
-        yield self.st, 'import os.path', "os.path.__name__", os.path.__name__
-        yield (self.st, 'import os.path, sys',
-               "os.path.__name__, sys.__name__", (os.path.__name__, "sys"))
-        yield (self.st, 'import sys, os.path as osp',
-               "osp.__name__, sys.__name__", (os.path.__name__, "sys"))
-        yield (self.st, 'import os.path as osp',
-               "osp.__name__", os.path.__name__)
-        yield (self.st, 'from os import path',
-               "path.__name__", os.path.__name__)
-        yield (self.st, 'from os import path, sep',
-               "path.__name__, sep", (os.path.__name__, os.sep))
-        yield (self.st, 'from os import path as p',
-               "p.__name__", os.path.__name__)
-        yield (self.st, 'from os import *',
-               "path.__name__, sep", (os.path.__name__, os.sep))
-        yield (self.st, '''
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("import sys", "sys.__name__", "sys"),
+        ("import sys as y", "y.__name__", "sys"),
+        ("import sys, os",
+         "sys.__name__, os.__name__", ("sys", "os")),
+        ("import sys as x, os.path as y",
+         "x.__name__, y.__name__", ("sys", os.path.__name__)),
+        ('import os.path', "os.path.__name__", os.path.__name__),
+        ('import os.path, sys',
+         "os.path.__name__, sys.__name__", (os.path.__name__, "sys")),
+        ('import sys, os.path as osp',
+         "osp.__name__, sys.__name__", (os.path.__name__, "sys")),
+        ('import os.path as osp',
+         "osp.__name__", os.path.__name__),
+        ('from os import path',
+         "path.__name__", os.path.__name__),
+        ('from os import path, sep',
+         "path.__name__, sep", (os.path.__name__, os.sep)),
+        ('from os import path as p',
+         "p.__name__", os.path.__name__),
+        ('from os import *',
+         "path.__name__, sep", (os.path.__name__, os.sep)),
+        ('''
             class A(object):
                 def m(self):
                     from __foo__.bar import x
@@ -455,14 +474,17 @@ a = A()
                 A().m()
             except ImportError as e:
                 msg = str(e)
-            ''', "msg", "No module named '__foo__'")
+            ''', "msg", "No module named '__foo__'"),
+    ])
+    def test_imports(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_if_stmts(self):
-        yield self.st, "a = 42\nif a > 10: a += 2", "a", 44
-        yield self.st, "a=5\nif 0: a=7", "a", 5
-        yield self.st, "a=5\nif 1: a=7", "a", 7
-        yield self.st, "a=5\nif a and not not (a<10): a=7", "a", 7
-        yield self.st, """
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("a = 42\nif a > 10: a += 2", "a", 44),
+        ("a=5\nif 0: a=7", "a", 5),
+        ("a=5\nif 1: a=7", "a", 7),
+        ("a=5\nif a and not not (a<10): a=7", "a", 7),
+        ("""
             lst = []
             for a in range(10):
                 if a < 3:
@@ -472,8 +494,8 @@ a = A()
                 else:
                     a += 40
                 lst.append(a)
-            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49]
-        yield self.st, """
+            """, "lst", [20, 21, 22, 43, 34, 35, 36, 37, 48, 49]),
+        ("""
             lst = []
             for a in range(10):
                 b = (a & 7) ^ 1
@@ -494,85 +516,92 @@ a = A()
                          'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
                          'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
                          'C', '-D', 'B', 'A', 'B', 'C', '-D', 'B', 'A', 'B',
-                         '-C', '-D', 'A', 'B']
+                         '-C', '-D', 'A', 'B']),
+    ])
+    def test_if_stmts(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_docstrings(self):
-        for source, expected in [
-            ('''def foo(): return 1''',      None),
-            ('''class foo: pass''',          None),
-            ('''foo = lambda: 4''',          None),
-            ('''foo = lambda: "foo"''',      None),
-            ('''def foo(): 4''',             None),
-            ('''class foo: "foo"''',         "foo"),
-            ('''def foo():
+    @pytest.mark.parametrize('source,expected', [
+        ('''def foo(): return 1''',      None),
+        ('''class foo: pass''',          None),
+        ('''foo = lambda: 4''',          None),
+        ('''foo = lambda: "foo"''',      None),
+        ('''def foo(): 4''',             None),
+        ('''class foo: "foo"''',         "foo"),
+        ('''def foo():
                     """foo docstring"""
                     return 1
              ''',                            "foo docstring"),
-            ('''def foo():
+        ('''def foo():
                     """foo docstring"""
                     a = 1
                     """bar"""
                     return a
              ''',                            "foo docstring"),
-            ('''def foo():
+        ('''def foo():
                     """doc"""; assert 1
                     a=1
              ''',                            "doc"),
-            ('''
+        ('''
                 class Foo(object): pass
                 foo = Foo()
                 exec("'moduledoc'", foo.__dict__)
              ''',                            "moduledoc"),
-            ('''def foo(): f"abc"''',        None),
-            ]:
-            yield self.simple_test, source, "foo.__doc__", expected
+        ('''def foo(): f"abc"''',        None),
+    ])
+    def test_docstrings(self, source, expected):
+        self.simple_test(source, "foo.__doc__", expected)
 
-    def test_in(self):
-        yield self.st, "n = 5; x = n in [3,4,5]", 'x', True
-        yield self.st, "n = 5; x = n in [3,4,6]", 'x', False
-        yield self.st, "n = 5; x = n in [3,4,n]", 'x', True
-        yield self.st, "n = 5; x = n in [3,4,n+1]", 'x', False
-        yield self.st, "n = 5; x = n in (3,4,5)", 'x', True
-        yield self.st, "n = 5; x = n in (3,4,6)", 'x', False
-        yield self.st, "n = 5; x = n in (3,4,n)", 'x', True
-        yield self.st, "n = 5; x = n in (3,4,n+1)", 'x', False
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("n = 5; x = n in [3,4,5]", 'x', True),
+        ("n = 5; x = n in [3,4,6]", 'x', False),
+        ("n = 5; x = n in [3,4,n]", 'x', True),
+        ("n = 5; x = n in [3,4,n+1]", 'x', False),
+        ("n = 5; x = n in (3,4,5)", 'x', True),
+        ("n = 5; x = n in (3,4,6)", 'x', False),
+        ("n = 5; x = n in (3,4,n)", 'x', True),
+        ("n = 5; x = n in (3,4,n+1)", 'x', False),
+    ])
+    def test_in(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_for_loops(self):
-        yield self.st, """
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             total = 0
             for i in [2, 7, 5]:
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, """
+        """, 'total', 2 + 7 + 5),
+        ("""
             total = 0
             for i in (2, 7, 5):
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, """
+        """, 'total', 2 + 7 + 5),
+        ("""
             total = 0
             for i in [2, 7, total+5]:
                 total += i
-        """, 'total', 2 + 7 + 5
-        yield self.st, "x = sum([n+2 for n in [6, 1, 2]])", 'x', 15
-        yield self.st, "x = sum([n+2 for n in (6, 1, 2)])", 'x', 15
-        yield self.st, "k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15
-        yield self.st, "k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15
-        yield self.st, "x = sum(n+2 for n in [6, 1, 2])", 'x', 15
-        yield self.st, "x = sum(n+2 for n in (6, 1, 2))", 'x', 15
-        yield self.st, "k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15
-        yield self.st, "k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15
+        """, 'total', 2 + 7 + 5),
+        ("x = sum([n+2 for n in [6, 1, 2]])", 'x', 15),
+        ("x = sum([n+2 for n in (6, 1, 2)])", 'x', 15),
+        ("k=2; x = sum([n+2 for n in [6, 1, k]])", 'x', 15),
+        ("k=2; x = sum([n+2 for n in (6, 1, k)])", 'x', 15),
+        ("x = sum(n+2 for n in [6, 1, 2])", 'x', 15),
+        ("x = sum(n+2 for n in (6, 1, 2))", 'x', 15),
+        ("k=2; x = sum(n+2 for n in [6, 1, k])", 'x', 15),
+        ("k=2; x = sum(n+2 for n in (6, 1, k))", 'x', 15),
+    ])
+    def test_for_loops(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_closure(self):
-        decl = py.code.Source("""
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             def make_adder(n):
                 def add(m):
                     return n + m
                 return add
-        """)
-        decl = str(decl) + "\n"
-        yield self.st, decl + "x = make_adder(40)(2)", 'x', 42
-
-        decl = py.code.Source("""
+            x = make_adder(40)(2)
+        """, 'x', 42),
+        ("""
             def f(a, g, e, c):
                 def b(n, d):
                     return (a, c, d, g, n)
@@ -582,22 +611,23 @@ a = A()
             A, G, E, C, B, F = f(6, 2, 8, 5)
             A1, C1, D1, G1, N1 = B(7, 3)
             A2, B2, C2, G2 = F(1, 4)
-        """)
-        decl = str(decl) + "\n"
-        yield self.st, decl, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1', \
-                             (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 )
+        """, 'A,A1,A2,B2,C,C1,C2,D1,E,G,G1,G2,N1',
+         (6,6 ,4 ,1 ,5,5 ,5 ,3 ,8,2,2 ,2 ,7 )),
+    ])
+    def test_closure(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_try_except(self):
-        yield self.simple_test, """
+        self.simple_test("""
         x = 42
         try:
             pass
         except:
             x = 0
-        """, 'x', 42
+        """, 'x', 42)
 
     def test_try_finally_bug(self):
-        yield self.simple_test, """
+        self.simple_test("""
         x = 0
         try:
             pass
@@ -605,13 +635,13 @@ a = A()
             x = 6
         print(None, None, None, None)
         x *= 7
-        """, 'x', 42
+        """, 'x', 42)
 
     def test_with_stacksize_bug(self):
         compile_with_astcompiler("with a:\n  pass", 'exec', self.space)
 
     def test_with_bug(self):
-        yield self.simple_test, """
+        self.simple_test("""
         class ContextManager:
             def __enter__(self, *args):
                 return self
@@ -623,27 +653,33 @@ a = A()
             x = 6
         print(None, None, None, None)
         x *= 7
-        """, 'x', 42
+        """, 'x', 42)
 
-    def test_while_loop(self):
-        yield self.simple_test, """
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             comments = [42]
             comment = '# foo'
             while comment[:1] == '#':
                 comments[:0] = [comment]
                 comment = ''
-        """, 'comments', ['# foo', 42]
-        yield self.simple_test, """
+        """, 'comments', ['# foo', 42]),
+        ("""
              while 0:
                  pass
              else:
                  x = 1
-        """, "x", 1
+        """, "x", 1),
+    ])
+    def test_while_loop(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
-    def test_type_of_constants(self):
-        yield self.simple_test, "x=[0, 0.]", 'type(x[1])', float
-        yield self.simple_test, "x=[(1,0), (1,0.)]", 'type(x[1][1])', float
-        yield self.simple_test, "x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x=[0, 0.]", 'type(x[1])', float),
+        ("x=[(1,0), (1,0.)]", 'type(x[1][1])', float),
+        ("x=['2?-', '2?-']", 'id(x[0])==id(x[1])', True),
+    ])
+    def test_type_of_constants(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_pprint(self):
         # a larger example that showed a bug with jumps
@@ -736,7 +772,7 @@ a = A()
         g = {}
         exec decl in g
         expected = g['_safe_repr']([5], {}, 3, 0)
-        yield self.st, decl + 'x=_safe_repr([5], {}, 3, 0)', 'x', expected
+        self.st(decl + 'x=_safe_repr([5], {}, 3, 0)', 'x', expected)
 
     def test_mapping_test(self):
         decl = py.code.Source("""
@@ -805,7 +841,7 @@ a = A()
                 return 42
         """)
         decl = str(decl) + '\n'
-        yield self.simple_test, decl + 'r = test_read(X())', 'r', 42
+        self.simple_test(decl + 'r = test_read(X())', 'r', 42)
 
     def test_stack_depth_bug(self):
         decl = py.code.Source("""
@@ -819,7 +855,7 @@ a = A()
         r = None
         """)
         decl = str(decl) + '\n'
-        yield self.simple_test, decl, 'r', None
+        self.simple_test(decl, 'r', None)
 
     def test_assert(self):
         decl = py.code.Source("""
@@ -828,7 +864,7 @@ a = A()
         except AssertionError as e:
             msg = str(e)
         """)
-        yield self.simple_test, decl, 'msg', 'hi'
+        self.simple_test(decl, 'msg', 'hi')
 
     def test_indentation_error(self):
         source = py.code.Source("""
@@ -1008,7 +1044,7 @@ a = A()
         assert code.co_stacksize == 4 # used to be 6, then 5
 
     def test_lambda(self):
-        yield self.st, "y = lambda x: x", "y(4)", 4
+        self.st("y = lambda x: x", "y(4)", 4)
 
     def test_backquote_repr(self):
         py.test.raises(SyntaxError, self.simple_test, "y = `0`", None, None)
@@ -1024,7 +1060,7 @@ a = A()
             pass
         else:
             raise AssertionError("attribute not removed")"""
-        yield self.st, test, "X.__name__", "X"
+        self.st(test, "X.__name__", "X")
 
     def test_nonlocal(self):
         test = """if 1:
@@ -1035,7 +1071,7 @@ a = A()
                 y = x + 1
             g(3)
             return y"""
-        yield self.st, test, "f()", 4
+        self.st(test, "f()", 4)
 
     def test_nonlocal_from_arg(self):
         test = """if 1:
@@ -1046,7 +1082,7 @@ a = A()
                     return x
                 return test3()
             return test2()"""
-        yield self.st, test, "test1(2)", 2
+        self.st(test, "test1(2)", 2)
 
     def test_class_nonlocal_from_arg(self):
         test = """if 1:
@@ -1057,7 +1093,7 @@ a = A()
                 def get(self):
                     return x
             return c().get(), x"""
-        yield self.st, test, "f(3)", (4, 4)
+        self.st(test, "f(3)", (4, 4))
 
     def test_nonlocal_class_nesting_bug(self):
         test = """\
@@ -1147,75 +1183,76 @@ def foo():
         code_w.exec_code(self.space, dict_w, dict_w)
         self.check(dict_w, expr, result)
 
-    def test_dont_fold_equal_code_objects(self):
-        yield self.st, "f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float
-        yield (self.st, "x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
-                        'repr(x)', '(0.0, -0.0)')
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("f=lambda:1;g=lambda:1.0;x=g()", 'type(x)', float),
+        ("x=(lambda: (-0.0, 0.0), lambda: (0.0, -0.0))[1]()",
+         'repr(x)', '(0.0, -0.0)'),
+    ])
+    def test_dont_fold_equal_code_objects(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_raise_from(self):
-        test = """if 1:
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""if 1:
         def f():
             try:
                 raise TypeError() from ValueError()
             except TypeError as e:
                 assert isinstance(e.__cause__, ValueError)
                 return 42
-        """
-        yield self.st, test, "f()", 42
-        test = """if 1:
+        """, "f()", 42),
+        ("""if 1:
         def f():
             try:
                 raise TypeError from ValueError
             except TypeError as e:
                 assert isinstance(e.__cause__, ValueError)
                 return 42
-        """
-        yield self.st, test, "f()", 42
+        """, "f()", 42),
+    ])
+    def test_raise_from(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
     # This line is needed for py.code to find the source.
 
-    def test_extended_unpacking(self):
-        func = """def f():
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""def f():
             (a, *b, c) = 1, 2, 3, 4, 5
             return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3, 4], 5)
-        func = """def f():
+        """, "f()", (1, [2, 3, 4], 5)),
+        ("""def f():
             [a, *b, c] = 1, 2, 3, 4, 5
             return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3, 4], 5)
-        func = """def f():
+        """, "f()", (1, [2, 3, 4], 5)),
+        ("""def f():
             *a, = [1, 2, 3]
             return a
-        """
-        yield self.st, func, "f()", [1, 2, 3]
-        func = """def f():
+        """, "f()", [1, 2, 3]),
+        ("""def f():
             for a, *b, c in [(1, 2, 3, 4)]:
                 return a, b, c
-        """
-        yield self.st, func, "f()", (1, [2, 3], 4)
+        """, "f()", (1, [2, 3], 4)),
+    ])
+    def test_extended_unpacking(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_unpacking_while_building(self):
-        func = """def f():
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""def f():
             b = [4,5,6]
             a = (*b, 7)
             return a
-        """
-        yield self.st, func, "f()", (4, 5, 6, 7)
-
-        func = """def f():
+        """, "f()", (4, 5, 6, 7)),
+        ("""def f():
             b = [4,5,6]
             a = [*b, 7]
             return a
-        """
-        yield self.st, func, "f()", [4, 5, 6, 7]
-
-        func = """def f():
+        """, "f()", [4, 5, 6, 7]),
+        ("""def f():
             b = [4,]
             x, y = (*b, 7)
             return x
-        """
-        yield self.st, func, "f()", 4
+        """, "f()", 4),
+    ])
+    def test_unpacking_while_building(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
 
     def test_extended_unpacking_fail(self):
@@ -1240,9 +1277,12 @@ def foo():
                              None).value
         assert exc.msg == "too many expressions in star-unpacking assignment"
 
-    def test_list_compr_or(self):
-        yield self.st, 'x = list(d for d in [1] or [])', 'x', [1]
-        yield self.st, 'y = [d for d in [1] or []]', 'y', [1]
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ('x = list(d for d in [1] or [])', 'x', [1]),
+        ('y = [d for d in [1] or []]', 'y', [1]),
+    ])
+    def test_list_compr_or(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_yield_from(self):
         test = """if 1:
@@ -1251,7 +1291,7 @@ def foo():
         def g():
             return list(f())
         """
-        yield self.st, test, "g()", range(3)
+        self.st(test, "g()", range(3))
 
     def test__class__global(self):
         source = """if 1:
@@ -1354,34 +1394,32 @@ def f():
                 y = x
             return X.y
         """
-        yield self.st, source, "f()", 43
+        self.st(source, "f()", 43)
 
-    def test_fstring(self):
-        yield self.st, """x = 42; z = f'ab{x}cd'""", 'z', 'ab42cd'
-        yield self.st, """z = f'{{'""", 'z', '{'
-        yield self.st, """z = f'}}'""", 'z', '}'
-        yield self.st, """z = f'x{{y'""", 'z', 'x{y'
-        yield self.st, """z = f'x}}y'""", 'z', 'x}y'
-        yield self.st, """z = f'{{{4*10}}}'""", 'z', '{40}'
-        yield self.st, r"""z = fr'x={4*10}\n'""", 'z', 'x=40\\n'
-
-        yield self.st, """x = 'hi'; z = f'{x}'""", 'z', 'hi'
-        yield self.st, """x = 'hi'; z = f'{x!s}'""", 'z', 'hi'
-        yield self.st, """x = 'hi'; z = f'{x!r}'""", 'z', "'hi'"
-        yield self.st, """x = 'hi'; z = f'{x!a}'""", 'z', "'hi'"
-
-        yield self.st, """x = 'hi'; z = f'''{\nx}'''""", 'z', 'hi'
-
-        yield self.st, """x = 'hi'; z = f'{x:5}'""", 'z', 'hi   '
-        yield self.st, """x = 42;   z = f'{x:5}'""", 'z', '   42'
-        yield self.st, """x = 2; z = f'{5:{x:+1}0}'""", 'z', (' ' * 18 + '+5')
-
-        yield self.st, """z=f'{"}"}'""", 'z', '}'
-
-        yield self.st, """z=f'{f"{0}"*3}'""", 'z', '000'
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""x = 42; z = f'ab{x}cd'""", 'z', 'ab42cd'),
+        ("""z = f'{{'""", 'z', '{'),
+        ("""z = f'}}'""", 'z', '}'),
+        ("""z = f'x{{y'""", 'z', 'x{y'),
+        ("""z = f'x}}y'""", 'z', 'x}y'),
+        ("""z = f'{{{4*10}}}'""", 'z', '{40}'),
+        (r"""z = fr'x={4*10}\n'""", 'z', 'x=40\\n'),
+        ("""x = 'hi'; z = f'{x}'""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x!s}'""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x!r}'""", 'z', "'hi'"),
+        ("""x = 'hi'; z = f'{x!a}'""", 'z', "'hi'"),
+        ("""x = 'hi'; z = f'''{\nx}'''""", 'z', 'hi'),
+        ("""x = 'hi'; z = f'{x:5}'""", 'z', 'hi   '),
+        ("""x = 42;   z = f'{x:5}'""", 'z', '   42'),
+        ("""x = 2; z = f'{5:{x:+1}0}'""", 'z', (' ' * 18 + '+5')),
+        ("""z=f'{"}"}'""", 'z', '}'),
+        ("""z=f'{f"{0}"*3}'""", 'z', '000'),
+    ])
+    def test_fstring(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_fstring_debugging(self):
-        yield self.st, """x = 1;z = f'T: {x = }'""", 'z', 'T: x = 1'
+        self.st("""x = 1;z = f'T: {x = }'""", 'z', 'T: x = 1')
 
     def test_fstring_error(self):
         py.test.raises(SyntaxError, self.run, "f'{}'")
@@ -1391,40 +1429,30 @@ def f():
         py.test.raises(SyntaxError, self.run, "f'''{5)\n#}'''")
         py.test.raises(SyntaxError, self.run, "f'\\x'")
 
-    def test_fstring_encoding(self):
-        src = """# -*- coding: latin-1 -*-\nz=ord(f'{"\xd8"}')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(f'{"\xc3\x98"}')\n"""
-        yield self.st, src, 'z', 0xd8
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""# -*- coding: latin-1 -*-\nz=ord(f'{"\xd8"}')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(f'{"\xc3\x98"}')\n""", 'z', 0xd8),
+        ("""z=ord(f'\\xd8')""", 'z', 0xd8),
+        ("""z=ord(f'\\u00d8')""", 'z', 0xd8),
+        ("""# -*- coding: latin-1 -*-\nz=ord(f'\xd8')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(f'\xc3\x98')\n""", 'z', 0xd8),
+    ])
+    def test_fstring_encoding(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-        src = """z=ord(f'\\xd8')"""
-        yield self.st, src, 'z', 0xd8
-        src = """z=ord(f'\\u00d8')"""
-        yield self.st, src, 'z', 0xd8
-
-        src = """# -*- coding: latin-1 -*-\nz=ord(f'\xd8')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(f'\xc3\x98')\n"""
-        yield self.st, src, 'z', 0xd8
-
-    def test_fstring_encoding_r(self):
-        src = """# -*- coding: latin-1 -*-\nz=ord(fr'{"\xd8"}')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(rf'{"\xc3\x98"}')\n"""
-        yield self.st, src, 'z', 0xd8
-
-        src = """z=fr'\\xd8'"""
-        yield self.st, src, 'z', "\\xd8"
-        src = """z=rf'\\u00d8'"""
-        yield self.st, src, 'z', "\\u00d8"
-
-        src = """# -*- coding: latin-1 -*-\nz=ord(rf'\xd8')\n"""
-        yield self.st, src, 'z', 0xd8
-        src = """# -*- coding: utf-8 -*-\nz=ord(fr'\xc3\x98')\n"""
-        yield self.st, src, 'z', 0xd8
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""# -*- coding: latin-1 -*-\nz=ord(fr'{"\xd8"}')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(rf'{"\xc3\x98"}')\n""", 'z', 0xd8),
+        ("""z=fr'\\xd8'""", 'z', "\\xd8"),
+        ("""z=rf'\\u00d8'""", 'z', "\\u00d8"),
+        ("""# -*- coding: latin-1 -*-\nz=ord(rf'\xd8')\n""", 'z', 0xd8),
+        ("""# -*- coding: utf-8 -*-\nz=ord(fr'\xc3\x98')\n""", 'z', 0xd8),
+    ])
+    def test_fstring_encoding_r(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
     def test_fstring_bug(self):
-        yield self.st, "count=5; x = f'time{\"s\" if count > 1 else \"\"}'", "x", "times"
+        self.st("count=5; x = f'time{\"s\" if count > 1 else \"\"}'", "x", "times")
 
     def test_func_defaults_lineno(self):
         # like CPython 3.6.9 (at least), check that '''def f(
@@ -1435,7 +1463,7 @@ def f():
         # but with the lineno for the last item (here the 6).  There
         # is no lineno for the other items, of course, because the
         # complete tuple is loaded with just one LOAD_CONST.
-        yield self.simple_test, """\
+        self.simple_test("""\
             def fdl():      # line 1
                 def f(      # line 2
                     x = 5,  # line 3
@@ -1445,10 +1473,10 @@ def f():
             import dis
             co = fdl.__code__
             x = [y for (x, y) in dis.findlinestarts(co)]
-        """, 'x', [4]
+        """, 'x', [4])
 
     def test_instruction_positions(self):
-        yield self.simple_test, """\
+        self.simple_test("""\
             def function():
                 return (
                     a +
@@ -1471,12 +1499,12 @@ def f():
             (5, 7, 11, 12),
             (3, 7, 8, 12),
             (2, 8, 4, 5)
-        ]
+        ])
 
     def test_attribute_position_multiline(self):
         # LOAD_ATTR should get the position of the attribute name,
         # not the position of the object it's accessed on
-        yield self.simple_test, """\
+        self.simple_test("""\
             def function():
                 return (
                     o.
@@ -1484,69 +1512,65 @@ def f():
                 )
             co = function.__code__
             result = list(co.co_positions())[1]
-        """, 'result', (4, 4, 8, 9)
+        """, 'result', (4, 4, 8, 9))
 
-    def test_many_args(self):
+    @pytest.mark.parametrize('call', ["f(%s)", "f(*(%s))"])
+    def test_many_args(self, call):
         args = ["a%i" % i for i in range(300)]
         argdef = ", ".join(args)
         res = "+".join(args)
         callargs = ", ".join(str(i) for i in range(300))
 
-        source1 = """def f(%s):
+        source = """def f(%s):
             return %s
-x = f(%s)
-        """ % (argdef, res, callargs)
-        source2 = """def f(%s):
-            return %s
-x = f(*(%s))
-        """ % (argdef, res, callargs)
+x = %s
+        """ % (argdef, res, call % callargs)
 
-        yield self.simple_test, source1, 'x', sum(range(300))
-        yield self.simple_test, source2, 'x', sum(range(300))
+        self.simple_test(source, 'x', sum(range(300)))
 
     def test_bug_crash_annotations(self):
-        yield self.simple_test, """\
+        self.simple_test("""\
             def func():
                 bar = None
                 class Foo:
                     bar: int = 0  # removing type annotation make the error disappear
                     def get_bar(self):
                         return bar
-        """, '1', 1
+        """, '1', 1)
 
-    def test_walrus_operator(self):
-        yield (self.simple_test, "(x := 1)", "x", 1)
-        yield (self.simple_test, "y = (x := 1) + 5", "x+y", 7)
-        yield (self.simple_test, "len(foobar := [])", "foobar", [])
-
-        yield (self.error_test, "(l[1] := 5)", SyntaxError)
-
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("(x := 1)", "x", 1),
+        ("y = (x := 1) + 5", "x+y", 7),
+        ("len(foobar := [])", "foobar", []),
+        ("""\
 def foo():
     [(y := x) for x in range(5)]
     return y
-""", "foo()", 4)
-
-        yield (self.simple_test, """\
+""", "foo()", 4),
+        ("""\
 def foo():
     global y
     [(y := x) for x in range(5)]
     return y
-""", "foo() + y", 8)
-
-        yield (self.simple_test, """\
+""", "foo() + y", 8),
+        ("""\
 [(y := x) for x in range(5)]
-""", "y", 4)
+""", "y", 4),
+    ])
+    def test_walrus_operator(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
-        yield (self.error_test, """\
+    @pytest.mark.parametrize('source', [
+        "(l[1] := 5)",
+        """\
 class A:
-    [(y := x) for y in range(5)]""", SyntaxError)
-
-        yield (self.error_test, "[(x := 5) for x in range(5)]", SyntaxError)
-
-        yield (self.error_test, "[i for i in range(5) if (j := 0) for j in range(5)]", SyntaxError)
-
-        yield (self.error_test, "[i for i in (i := range(5))]", SyntaxError)
+    [(y := x) for y in range(5)]""",
+        "[(x := 5) for x in range(5)]",
+        "[i for i in range(5) if (j := 0) for j in range(5)]",
+        "[i for i in (i := range(5))]",
+    ])
+    def test_walrus_operator_error(self, source):
+        self.error_test(source, SyntaxError)
 
     def test_walrus_operator_error_msg(self):
         with raises(SyntaxError) as info:
@@ -1556,15 +1580,18 @@ class A:
             self.simple_test("((lambda : 1) := 1)", None, None)
         assert info.value.msg == "cannot use assignment expressions with lambda"
 
-    def test_extended_unpacking_on_flow_statements(self):
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""\
 def foo(*args):
     return 1, *args
-""", "foo(2, 3)", (1, 2, 3))
-        yield (self.simple_test, """\
+""", "foo(2, 3)", (1, 2, 3)),
+        ("""\
 def foo(*args):
     yield 1, *args
-""", "next(foo(2, 3))", (1, 2, 3))
+""", "next(foo(2, 3))", (1, 2, 3)),
+    ])
+    def test_extended_unpacking_on_flow_statements(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_extended_unpacking_on_flow_statements_invalid(self):
         with raises(SyntaxError) as info:
@@ -1574,25 +1601,28 @@ def foo(*args):
 """, None, None)
 
     def test_dict_comprehension_evaluation_order(self):
-        yield (self.simple_test, """\
+        self.simple_test("""\
 def f():
     l = [1, 2, 3, 4, 5, 6]
     return {l.pop() : l.pop() for i in range(3)}
         """, "f()", {6: 5, 4: 3, 2: 1})
 
-    def test_var_annot_rhs(self):
-        yield (self.simple_test, "x: tuple = 1, 2", "x", (1, 2))
-        yield (self.simple_test, """\
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("x: tuple = 1, 2", "x", (1, 2)),
+        ("""\
 def f():
     x: int = yield 'hel'
     yield x
 
 gen = f()
-""", "next(gen) + gen.send('lo')", "hello")
-        yield (self.simple_test, """\
+""", "next(gen) + gen.send('lo')", "hello"),
+        ("""\
 rest = 2, 3
 x: tuple = 1, *rest, 4
-""", "x", (1, 2, 3, 4))
+""", "x", (1, 2, 3, 4)),
+    ])
+    def test_var_annot_rhs(self, source, evalexpr, expected):
+        self.simple_test(source, evalexpr, expected)
 
     def test_newbytecode_for_loop(self):
         func = """def f():
@@ -1601,7 +1631,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_break(self):
         func = """def f():
@@ -1612,7 +1642,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_continue(self):
         func = """def f():
@@ -1623,7 +1653,7 @@ x: tuple = 1, *rest, 4
         res += i
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_while_loop_break(self):
         func = """def f():
@@ -1636,7 +1666,7 @@ x: tuple = 1, *rest, 4
         i += 1
     return res
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_for_loop_return(self):
         func = """def f():
@@ -1646,7 +1676,7 @@ x: tuple = 1, *rest, 4
             return res
         res += i
 """
-        yield self.st, func, "f()", 45
+        self.st(func, "f()", 45)
 
     def test_newbytecode_finally(self):
         func = """def f():
@@ -1660,7 +1690,7 @@ def g():
     f()
     return a
 """
-        yield self.st, func, "g()", 5
+        self.st(func, "g()", 5)
 
     def test_newbytecode_finally_exception(self):
         func = """def f():
@@ -1677,7 +1707,7 @@ def g():
         pass
     return a
 """
-        yield self.st, func, "g()", 5
+        self.st(func, "g()", 5)
 
     def test_newbytecode_break_in_except(self):
         func = """def g():
@@ -1694,7 +1724,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_break_in_except_named(self):
         func = """def g():
@@ -1711,7 +1741,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except(self):
         func = """def g():
@@ -1727,7 +1757,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except_named(self):
         func = """def g():
@@ -1744,7 +1774,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_return_in_except_body(self):
         func = """def g():
@@ -1756,7 +1786,7 @@ def h(i):
             pass
     return res
 """
-        yield self.st, func, "g()", 0
+        self.st(func, "g()", 0)
 
     def test_newbytecode_continue_in_try_finally(self):
         func = """def g():
@@ -1768,7 +1798,7 @@ def h(i):
             res += i
     return res
 """
-        yield self.st, func, "g()", 190
+        self.st(func, "g()", 190)
 
     def test_newbytecode_continue_in_finally(self):
         func = """def g():
@@ -1785,7 +1815,7 @@ def h(i):
     if i >= 10:
         raise ValueError
 """
-        yield self.st, func, "g()", 190
+        self.st(func, "g()", 190)
 
     def test_newbytecode_blocktype_try2(self):
         func = """def g():
@@ -1799,7 +1829,7 @@ def h(i):
                 continue
     return res
 """
-        yield self.st, func, "g()", 45
+        self.st(func, "g()", 45)
 
     def test_newbytecode_named_try_bug(self):
         func = """def g():
@@ -2105,9 +2135,12 @@ x = brokenargs(c=3)
 """
         self.st(func, "x", [1, 2, 3])
 
-    def test_keyword_repeated(self):
-        yield self.error_test, "f(a=c, a=d)", SyntaxError, "keyword argument repeated: a"
-        yield self.error_test, "class A(metaclass=c, metaclass=d): pass", SyntaxError, "keyword argument repeated: metaclass"
+    @pytest.mark.parametrize('source,msg', [
+        ("f(a=c, a=d)", "keyword argument repeated: a"),
+        ("class A(metaclass=c, metaclass=d): pass", "keyword argument repeated: metaclass"),
+    ])
+    def test_keyword_repeated(self, source, msg):
+        self.error_test(source, SyntaxError, msg)
 
     def test_while_false_break(self):
         self.st("x=1\nwhile False: break", "x", 1)
@@ -3441,23 +3474,29 @@ class TestHugeStackDepths:
 
 
 class TestPep695TypeSyntax(BaseTestCompiler):
-    def test_defaults_scope(self):
-        yield self.st, "T=1\ndef f[T](x=T): return x", "f()", 1
-        yield self.st, "T=1\ndef f[T](*, x=T): return x", "f()", 1
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("T=1\ndef f[T](x=T): return x", "f()", 1),
+        ("T=1\ndef f[T](*, x=T): return x", "f()", 1),
+    ])
+    def test_defaults_scope(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
 
-    def test_nonlocal_in_class(self):
-        yield (self.st, """
+    @pytest.mark.parametrize('source,evalexpr,expected', [
+        ("""
             def f(x):
                 class C:
                     nonlocal x
                     type A = x
                 return C.A.__value__
-            """, "f(42)", 42)
-        yield (self.st, """
+            """, "f(42)", 42),
+        ("""
             def f(x):
                 class C:
                     nonlocal x
                     x = 41
                     type A = x
                 return C.A.__value__
-            """, "f(42)", 41)
+            """, "f(42)", 41),
+    ])
+    def test_nonlocal_in_class(self, source, evalexpr, expected):
+        self.st(source, evalexpr, expected)
