@@ -16,9 +16,9 @@ Environment variables can be used to fine-tune the following parameters:
                          collection.  Only useful to check the effect of that.
 
  PYPY_GC_INCREMENT_STEP  The size of memory marked during the marking step.
-                         Default is size of nursery * 2. If you mark it too high
+                         Default is size of nursery * 4. If you mark it too high
                          your GC is not incremental at all. The minimum is set
-                         to size that survives minor collection * 1.5 so we
+                         to size that survives minor collection * 2 so we
                          reclaim anything all the time.
 
  PYPY_GC_MAJOR_COLLECT   Major collection memory factor.  Default is '1.82',
