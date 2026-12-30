@@ -2,6 +2,8 @@ from __future__ import print_function
 
 import os
 import json
+import socket
+import time
 import urllib2, py
 from os.path import join
 
@@ -16,6 +18,22 @@ def compare_version(package):
 def github_raw_file(repo, path, ref):
     url = "https://raw.githubusercontent.com/{repo}/{ref}/{path}"
     return url.format(repo=repo, path=path, ref=ref)
+
+def download(url):
+    # raw.githubusercontent.com now and then answers "503 Backend.max_conn
+    # reached": try up to 3 times on server errors and timeouts
+    for delay in [2, 4, None]:
+        try:
+            return urllib2.urlopen(url, timeout=60).read()
+        except (urllib2.URLError, socket.error) as e:
+            if isinstance(e, urllib2.HTTPError):
+                transient = e.code >= 500
+            else:
+                transient = 'timed out' in str(e)
+            if delay is None or not transient:
+                raise
+            print('%s: %s, retrying' % (url, e))
+            time.sleep(delay)
 
 def get_list_of_files(shared):
     files = list(shared.visit('*.[ch]'))
@@ -47,7 +65,7 @@ def test_same_file():
     for file in files:
         path = file.relto(shared)
         url = github_raw_file("vmprof/vmprof-python", "src/%s" % path, version)
-        source = urllib2.urlopen(url).read()
+        source = download(url)
         dest = file.read()
         shortname = file.relto(RVMPROF)
         if source == dest:
