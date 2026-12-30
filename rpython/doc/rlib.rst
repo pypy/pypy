@@ -351,6 +351,7 @@ produces a syntax tree that follows the precedence of the operators. For example
 the expression ``12 + 4 * 5`` is parsed into the following tree:
 
 .. graphviz::
+    :alt: Parse tree for the expression 12 + 4 * 5
 
     digraph G{
     "-1213931828" [label="additive"];
@@ -438,6 +439,7 @@ Example::
 Parsing the string "A, A, A" gives the tree:
 
 .. graphviz::
+    :alt: Parse tree for the string 'A, A, A', including the ',' nodes
 
     digraph G{
     "-1213678004" [label="n"];
@@ -460,6 +462,7 @@ Parsing the string "A, A, A" gives the tree:
 After transformation the tree has the "," nodes removed:
 
 .. graphviz::
+    :alt: Tree for the string 'A, A, A' with the ',' nodes removed
 
     digraph G{
     "-1219325716" [label="n"];
@@ -492,6 +495,7 @@ Example::
 Parsing the string "a b c (a b c d)" gives the tree:
 
 .. graphviz::
+    :alt: Parse tree for the string 'a b c (a b c d)' before transformation
 
     digraph G{
     "-1214029460" [label="n"];
@@ -524,6 +528,7 @@ Parsing the string "a b c (a b c d)" gives the tree:
 After transformation the tree looks like this:
 
 .. graphviz::
+    :alt: Tree for the string 'a b c (a b c d)' after the m nodes are replaced by their n child
 
     digraph G{
     "-1219949908" [label="n"];
@@ -562,6 +567,7 @@ Example::
 Parsing the string "1 2" gives the tree:
 
 .. graphviz::
+    :alt: Parse tree for the string '1 2' with nested list nodes
 
     digraph G{
     "-1213518708" [label="list"];
@@ -576,6 +582,7 @@ Parsing the string "1 2" gives the tree:
 after the transformation the tree looks like:
 
 .. graphviz::
+    :alt: Tree for the string '1 2' with a single list node holding both DECIMAL children
 
     digraph G{
     "-1219505652" [label="list"];
@@ -590,6 +597,7 @@ also works: if the string "1 2 3 4 5" is parsed the tree at first looks like
 this:
 
 .. graphviz::
+    :alt: Parse tree for the string '1 2 3 4 5' with deeply nested list nodes
 
     digraph G{
     "-1213611892" [label="list"];
@@ -617,6 +625,7 @@ But after transformation the whole thing collapses to one node with a lot of
 children:
 
 .. graphviz::
+    :alt: Tree for the string '1 2 3 4 5' collapsed to one list node with five DECIMAL children
 
     digraph G{
     "-1219430228" [label="list"];
@@ -701,6 +710,7 @@ The resulting tree for parsing the string::
 looks like this:
 
 .. graphviz::
+    :alt: Transformed parse tree for the example JSON object
 
     digraph G{
     "-1220061652" [label="object"];

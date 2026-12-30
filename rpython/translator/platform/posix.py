@@ -129,6 +129,9 @@ class BasePosix(Platform):
     def makefile_link_flags(self):
         return list(self.link_flags)
 
+    def makefile_main_link_flags(self):
+        return list(self.link_flags)
+
     def gen_makefile(self, cfiles, eci, exe_name=None, path=None,
                      shared=False, headers_to_precompile=[],
                      no_precompile_cfiles = [], profopt=False, config=None):
@@ -212,7 +215,7 @@ class BasePosix(Platform):
             ('CFLAGS', cflags),
             ('CFLAGSEXTRA', list(eci.compile_extra)),
             ('LDFLAGS', linkflags),
-            ('LDFLAGS_LINK', list(self.link_flags)),
+            ('LDFLAGS_LINK', self.makefile_main_link_flags()),
             ('LDFLAGSEXTRA', list(eci.link_extra)),
             ('CC', self.cc),
             ('CC_LINK', eci.use_cpp_linker and 'g++' or '$(CC)'),

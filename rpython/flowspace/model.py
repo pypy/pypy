@@ -3,6 +3,7 @@
 #
 # the below object/attribute model evolved from
 # a discussion in Berlin, 4th of october 2003
+import inspect
 import types
 import py
 
@@ -378,7 +379,7 @@ class Constant(Hashable):
         to_check = self.value
         if hasattr(to_check, 'im_self'):
             to_check = to_check.im_self
-        if isinstance(to_check, (type, types.ClassType, types.ModuleType)):
+        if inspect.isclass(to_check) or isinstance(to_check, types.ModuleType):
             # classes/types/modules are assumed immutable
             return True
         if (hasattr(to_check, '__class__') and

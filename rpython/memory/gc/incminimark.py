@@ -329,6 +329,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
         self.debug_tiny_nursery = -1
         self.debug_rotating_nurseries = lltype.nullptr(NURSARRAY)
         self.extra_threshold = 0
+        self.kept_alive_by_finalizer = r_uint(0)
         #
         # The ArenaCollection() handles the nonmovable objects allocation.
         if ArenaCollectionClass is None:
@@ -596,6 +597,26 @@ class IncrementalMiniMarkGC(MovingGCBase):
         self.next_major_collection_threshold = threshold
         return bounded
 
+    def _major_threshold_from_memory_used(self):
+        # The next major collection should occur when we have allocated
+        # 'major_collection_threshold' times more than we currently have --
+        # but no more than 'max_delta' more than we currently have.
+        total_memory_used = float(self.get_total_memory_used())
+        total_memory_used -= float(self.kept_alive_by_finalizer)
+        if total_memory_used < 0.0:
+            total_memory_used = 0.0
+        return min(total_memory_used * self.major_collection_threshold,
+                   total_memory_used + self.max_delta)
+
+    def _undo_reserved_threshold(self):
+        # Called when a large malloc fails.  If a major collection finished
+        # just before, then the threshold contains the 'reserving_size' of the
+        # object that we could not allocate.  This only ever lowers the
+        # threshold, to not delay the next major collection.
+        threshold = max(self._major_threshold_from_memory_used(),
+                        self.min_heap_size)
+        if threshold < self.next_major_collection_threshold:
+            self.set_major_threshold_from(threshold)
 
     def post_setup(self):
         # set up extra stuff for PYPY_GC_DEBUG.
@@ -1041,6 +1062,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
             # Detect very rare cases of overflows
             if raw_malloc_usage(totalsize) > (sys.maxsize - (WORD-1)
                                               - cardheadersize):
+                self._undo_reserved_threshold()
                 raise MemoryError("rare case of overflow")
             #
             # Now we know that the following computations cannot overflow.
@@ -1055,6 +1077,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
             # The memory returned is not cleared.
             arena = llarena.arena_malloc(allocsize, 0)
             if not arena:
+                self._undo_reserved_threshold()
                 raise MemoryError("cannot allocate large object")
             #
             # Reserve the card mark bits as a list of single bytes,
@@ -1729,7 +1752,10 @@ class IncrementalMiniMarkGC(MovingGCBase):
             addr_dstbyte.char[0] = chr(ord(addr_dstbyte.char[0]) | byte)
             i += 1
         #
-        if anybyte:
+        # During marking, 'dest' must be traced again even if no card is marked:
+        # it might be black already, and the copied references might point to
+        # white objects.  Being in 'old_objects_with_cards_set' does that.
+        if anybyte or self.gc_state == STATE_MARKING:
             dest_hdr = self.header(dest_addr)
             if dest_hdr.tid & GCFLAG_CARDS_SET == 0:
                 self.old_objects_with_cards_set.append(dest_addr)
@@ -2566,17 +2592,9 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 # We also need to reset the GCFLAG_VISITED on prebuilt GC objects.
                 self.prebuilt_root_objects.foreach(self._reset_gcflag_visited, None)
                 #
-                # Set the threshold for the next major collection to be when we
-                # have allocated 'major_collection_threshold' times more than
-                # we currently have -- but no more than 'max_delta' more than
-                # we currently have.
-                total_memory_used = float(self.get_total_memory_used())
-                total_memory_used -= float(self.kept_alive_by_finalizer)
-                if total_memory_used < 0:
-                    total_memory_used = 0
+                # Set the threshold for the next major collection.
                 bounded = self.set_major_threshold_from(
-                    min(total_memory_used * self.major_collection_threshold,
-                        total_memory_used + self.max_delta),
+                    self._major_threshold_from_memory_used(),
                     reserving_size)
                 #
                 # Print statistics
@@ -2832,12 +2850,10 @@ class IncrementalMiniMarkGC(MovingGCBase):
         # the next major collection, at which point we want
         # it to look valid (but ready to be freed).
         shadow = shadowhdr + size_gc_header
-        # XXX is it correct that the full tid (including the flags) is copied?
-        # what about if obj has GCFLAG_PINNED set, won't that mean that the
-        # shadow gets GCFLAG_PINNED_OBJECT_PARENT_KNOWN set (which are the same
-        # value)? maybe it doesn't matter at the moment because pinned objects
-        # cannot have gcptrs
-        self.header(shadow).tid = self.header(obj).tid
+        # Don't copy GCFLAG_PINNED: the shadow itself is not pinned, and on an
+        # object outside the nursery the same bit has a different meaning,
+        # GCFLAG_PINNED_OBJECT_PARENT_KNOWN.
+        self.header(shadow).tid = self.header(obj).tid & ~GCFLAG_PINNED
         typeid = self.get_type_id(obj)
         if self.is_varsize(typeid):
             lenofs = self.varsize_offset_to_length(typeid)
@@ -2953,6 +2969,8 @@ class IncrementalMiniMarkGC(MovingGCBase):
             pending.append(x)
             while pending.non_empty():
                 y = pending.pop()
+                if self.header(y).tid & GCFLAG_NO_HEAP_PTRS:
+                    continue    # prebuilt, never dies: same as in visit()
                 state = self._finalization_state(y)
                 if state == 0:
                     self._bump_finalization_state_from_0_to_1(y)

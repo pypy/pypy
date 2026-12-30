@@ -193,3 +193,89 @@ class TestInstrBuilder(object):
         cb = CodeBuilder()
         cb.CBZ(r.x25.value, -888)
         assert cb.hexdump() == assemble("CBZ x25, -888")
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDR_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDR_rr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble("LDR %r, [%r, %r, LSL #3]" % (rt, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDR_uint32_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDR_uint32_rr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "LDR w%d, [%r, %r, LSL #2]" % (rt.value, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDRSW_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDRSW_rr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "LDRSW %r, [%r, %r, LSL #2]" % (rt, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDRH_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDRH_rr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "LDRH w%d, [%r, %r, LSL #1]" % (rt.value, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDRSH_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDRSH_rr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "LDRSH %r, [%r, %r, LSL #1]" % (rt, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.vfpregisters),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_LDR_dr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.LDR_dr(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "LDR d%d, [%r, %r, LSL #3]" % (rt.value, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.registers),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_STR_size_rr_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.STR_size_rr(3, rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble("STR %r, [%r, %r, LSL #3]" % (rt, rn, rm))
+        cb = CodeBuilder()
+        cb.STR_size_rr(2, rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "STR w%d, [%r, %r, LSL #2]" % (rt.value, rn, rm))
+        cb = CodeBuilder()
+        cb.STR_size_rr(1, rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "STRH w%d, [%r, %r, LSL #1]" % (rt.value, rn, rm))
+
+    @settings(max_examples=20)
+    @given(rt=st.sampled_from(r.vfpregisters),
+           rn=st.sampled_from(r.registers),
+           rm=st.sampled_from(r.registers))
+    def test_STR_dd_scaled(self, rt, rn, rm):
+        cb = CodeBuilder()
+        cb.STR_dd(rt.value, rn.value, rm.value, scaled=1)
+        assert cb.hexdump() == assemble(
+            "STR d%d, [%r, %r, LSL #3]" % (rt.value, rn, rm))

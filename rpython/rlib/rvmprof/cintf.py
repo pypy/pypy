@@ -2,6 +2,7 @@ from __future__ import print_function
 
 import platform as host_platform
 import py
+import os
 import sys
 import shutil
 from rpython.tool.udir import udir
@@ -113,7 +114,11 @@ def configure_libbacktrace_linux():
     # vmprof is currently not supported there! we just need to pass compilation
     specific_config = 'config-x86_%d.h' % bits
     config = BACKTRACE.join('config.h')
-    shutil.copy(str(BACKTRACE.join(specific_config)), str(config))
+    # tests that run in parallel call this while others compile libbacktrace:
+    # rename a copy over config.h, so that no compiler reads it half-written
+    tmp = BACKTRACE.join('config.h~%d' % os.getpid())
+    shutil.copy(str(BACKTRACE.join(specific_config)), str(tmp))
+    os.rename(str(tmp), str(config))
 
 def _build_eci():
     if sys.platform.startswith('linux'):
