@@ -901,6 +901,24 @@ class TestIncminimark(PinningGCTest):
         assert not self.gc.pin(adr)
     test_pinning_limit.max_number_of_pinned_objects = 5
 
+    def test_pinning_limit_at_most_one_chunk(self, monkeypatch):
+        # the minor collection sorts the surviving pinned objects, which only
+        # works if they fit into a single chunk of the AddressStack
+        monkeypatch.setenv('PYPY_GC_MAX_PINNED', '10')
+        self.gc.setup()
+        pinned = 0
+        for i in xrange(10):
+            ptr = self.malloc(T)
+            ptr.someInt = 100 + i
+            self.stackroots.append(ptr)
+            if self.gc.pin(llmemory.cast_ptr_to_adr(ptr)):
+                pinned += 1
+        self.gc.minor_collection()
+        assert pinned == self.gc.pinned_objects_in_nursery == 4
+        for i in xrange(10):
+            assert self.stackroots[i].someInt == 100 + i
+    test_pinning_limit_at_most_one_chunk.GC_PARAMS = {'chunk_size': 4}
+
     def test_full_pinned_nursery_pin_fail(self):
         typeid = self.get_type_id(T)
         size = self.gc.fixed_size(typeid) + self.gc.gcheaderbuilder.size_gc_header

@@ -366,3 +366,4 @@ several environment variables:
     The maximal number of pinned objects at any point in time.  Defaults
     to a conservative value depending on nursery size and maximum object
     size inside the nursery.  Useful for debugging by setting it to 0.
+    Values above 1019 are reduced to 1019.

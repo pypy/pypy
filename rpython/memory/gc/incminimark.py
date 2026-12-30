@@ -52,6 +52,7 @@ Environment variables can be used to fine-tune the following parameters:
                          in time.  Defaults to a conservative value depending
                          on nursery size and maximum object size inside the
                          nursery.  Useful for debugging by setting it to 0.
+                         Values above 1019 are reduced to 1019.
 """
 # XXX Should find a way to bound the major collection threshold by the
 # XXX total addressable size.  Maybe by keeping some minimarkpage arenas
@@ -530,6 +531,11 @@ class IncrementalMiniMarkGC(MovingGCBase):
             # Estimate this number conservatively
             bigobj = self.nonlarge_max + 1
             self.max_number_of_pinned_objects = self.nursery_size / (bigobj * 2)
+        #
+        # _minor_collection() sorts the surviving pinned objects, and
+        # AddressStack.sort() supports only a single chunk
+        if self.max_number_of_pinned_objects > self.chunk_size:
+            self.max_number_of_pinned_objects = self.chunk_size
 
     def enable(self):
         self.enabled = True
