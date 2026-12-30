@@ -310,10 +310,11 @@ class ArenaCollection(object):
                                           keep_empty=True)):
                 break
             self.ondemand_max_pages -= 1
-            if self.page_for_size[size_class] != PAGE_NULL:
-                break      # found a free block
+            page = self.page_for_size[size_class]
+            if page != PAGE_NULL:
+                return page      # found a free block
         #
-        return self.page_for_size[size_class]
+        return PAGE_NULL
     _sweep_on_demand._dont_inline_ = True
 
 
