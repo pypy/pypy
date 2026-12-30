@@ -157,3 +157,19 @@ def test_speculative_string_index_out_of_bounds():
             n -= 1
         return res
     assert f(100000, "a" + str(1) + "b", 2, 10, *range(20)) == 1097297
+
+def test_promote_float_negative_zero():
+    # guard_value on floats used to treat 0.0 and -0.0 as equal
+    __pypy__ = pytest.importorskip("__pypy__")
+    from math import copysign
+    promote = __pypy__._promote
+    def f(n, lst):
+        negative = 0
+        while n > 0:
+            x = lst[n % len(lst)]
+            promote(x)
+            if copysign(1.0, x) < 0.0:
+                negative += 1
+            n -= 1
+        return negative
+    assert f(100000, [0.0] * 50 + [-0.0]) == 1960
