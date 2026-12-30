@@ -495,19 +495,7 @@ class RegAlloc(BaseRegalloc, VectorRegallocMixin):
 
     def consider_guard_value(self, op):
         x = self.make_sure_var_in_reg(op.getarg(0))
-        if not x.is_float():
-            index = self.assembler.cpu.all_reg_indexes[x.value]
-            op.getdescr().make_a_counter_per_value(op, index)
-        elif op.getarg(0) in op.getfailargs():
-            # same logic as in store_info_on_descr()
-            if IS_X86_64:
-                coeff = 1
-            else:
-                coeff = 2
-            index = len(self.assembler.cpu.gen_regs) + x.value * coeff
-            op.getdescr().make_a_counter_per_value(op, index)
-        # else, the xmm registers may not be saved if the guard fails.  Keep
-        # the regular counter of the guard, which ignores the value.
+        self.make_a_counter_per_value(op, x)
         y = self.loc(op.getarg(1))
         arglocs = [x, y]
         if op.getarg(0).type == FLOAT and not IS_X86_64:

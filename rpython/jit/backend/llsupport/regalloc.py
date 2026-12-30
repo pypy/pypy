@@ -873,6 +873,26 @@ class BaseRegalloc(object):
         if looptoken.compiled_loop_token is not None:   # <- for tests
             looptoken.compiled_loop_token._ll_initial_locs = locs
 
+    def make_a_counter_per_value(self, op, loc):
+        """ Tell the descr of a guard_value where the value can be found in the
+        jitframe if the guard fails. 'loc' is the register of op.getarg(0).
+        """
+        cpu = self.assembler.cpu
+        if loc.is_float():
+            if op.getarg(0) not in op.getfailargs():
+                # the float registers may not be saved if the guard fails. Keep
+                # the regular counter of the guard, which ignores the value.
+                return
+            # same logic as in store_info_on_descr()
+            if cpu.IS_64_BIT:
+                coeff = 1
+            else:
+                coeff = 2
+            index = len(cpu.gen_regs) + loc.value * coeff
+        else:
+            index = cpu.all_reg_indexes[loc.value]
+        op.getdescr().make_a_counter_per_value(op, index)
+
     def next_op_can_accept_cc(self, operations, i):
         op = operations[i]
         next_op = operations[i + 1]
