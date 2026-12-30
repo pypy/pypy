@@ -746,6 +746,28 @@ class CompileFrameworkTests(BaseFrameworkTests):
     def test_compile_framework_float(self):
         self.run('compile_framework_float')
 
+    def define_compile_framework_clear_large_arrays(cls):
+        # arrays of all sizes must be cleared, even if they are allocated in
+        # memory that was used before
+        SIZES = [10, 1000, 10000, 17000, 40000]
+        def check_and_fill(lst, x):
+            i = 0
+            while i < len(lst):
+                check(lst[i] is None)
+                lst[i] = x
+                i += 1
+        check_and_fill._dont_inline_ = True
+        check_and_fill = dont_look_inside(check_and_fill)
+        def f(n, x, x0, x1, x2, x3, x4, x5, x6, x7, l, s):
+            check_and_fill([None] * SIZES[n % len(SIZES)], x)
+            check_and_fill([None] * 40000, x)     # constant size
+            n -= 1
+            return n, x, x0, x1, x2, x3, x4, x5, x6, x7, l, s
+        return None, f, None
+
+    def test_compile_framework_clear_large_arrays(self):
+        self.run('compile_framework_clear_large_arrays', 200)
+
     def define_compile_framework_minimal_size_in_nursery(self):
         S = lltype.GcStruct('S')    # no fields!
         T = lltype.GcStruct('T', ('i', lltype.Signed))

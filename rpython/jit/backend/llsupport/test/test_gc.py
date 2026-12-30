@@ -52,6 +52,7 @@ def test_boehm():
 class FakeLLOp(object):
     def __init__(self):
         self.record = []
+        self.cleared = 0
 
     def _malloc(self, type_id, size):
         tid = llop.combine_ushort(lltype.Signed, type_id, 0)
@@ -82,7 +83,9 @@ class FakeLLOp(object):
                             repr(offset_to_length), p))
         return p
 
-    do_malloc_varsize_clear = do_malloc_varsize
+    def do_malloc_varsize_clear(self, *args):
+        self.cleared += 1
+        return self.do_malloc_varsize(*args)
 
     def _write_barrier_failing_case(self, adr_struct):
         self.record.append(('barrier', adr_struct))
@@ -158,6 +161,21 @@ class TestFramework(object):
                                       repr(arraydescr.itemsize),
                                       repr(arraydescr.lendescr.offset),
                                       p)]
+
+        # used by the blackhole interpreter and tracing, must be cleared
+        assert self.llop1.cleared == 1
+
+    def test_malloc_array_from_assembler_does_not_clear(self):
+        # the rewriter always emits a ZERO_ARRAY for NEW_ARRAY_CLEAR
+        A = lltype.GcArray(lltype.Signed)
+        arraydescr = descr.get_array_descr(self.gc_ll_descr, A)
+        ofs_length = arraydescr.lendescr.offset
+        self.gc_ll_descr.malloc_array(arraydescr.itemsize, arraydescr.tid, 10)
+        self.gc_ll_descr.malloc_array_nonstandard(
+            arraydescr.basesize, arraydescr.itemsize, ofs_length,
+            arraydescr.tid, 10)
+        assert len(self.llop1.record) == 2
+        assert self.llop1.cleared == 0
 
     def test_gc_malloc_str(self):
         p = self.gc_ll_descr.gc_malloc_str(10)

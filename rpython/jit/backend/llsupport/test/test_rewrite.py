@@ -1016,6 +1016,45 @@ class TestFramework(RewriteTests):
             jump()
         """)
 
+    def test_zero_array_huge_constant_size(self):
+        # malloc_array does not return cleared memory
+        self.check_rewrite("""
+            []
+            p0 = new_array_clear(20000000, descr=bdescr)
+            jump()
+        """, """
+            []
+            p0 = call_r(ConstClass(malloc_array), 1,         \
+                                %(bdescr.tid)d, 20000000,    \
+                                descr=malloc_array_descr)
+            check_memory_error(p0)
+            %(zero_array('p0', 0, 20000000, 'bdescr', bdescr))s
+            jump()
+        """)
+
+    def test_zero_array_nonstandard(self):
+        # malloc_array_nonstandard does not return cleared memory
+        NONSTD = lltype.GcArray(lltype.Float)
+        nonstd_descr = get_array_descr(self.gc_ll_descr, NONSTD)
+        nonstd_descr.tid = 6464
+        nonstd_descr.basesize = 64      # <= hacked
+        nonstd_descr.itemsize = 8
+        self.check_rewrite("""
+            [i0]
+            p0 = new_array_clear(i0, descr=nonstd_descr)
+            jump(i0)
+        """, """
+            [i0]
+            p0 = call_r(ConstClass(malloc_array_nonstandard),         \
+                                64, 8,                                \
+                                %(nonstd_descr.lendescr.offset)d,     \
+                                6464, i0,                             \
+                                descr=malloc_array_nonstandard_descr)
+            check_memory_error(p0)
+            zero_array(p0, 0, i0, 8, 8, descr=nonstd_descr)
+            jump(i0)
+        """, nonstd_descr=nonstd_descr)
+
     def test_zero_array_varsize_cannot_reduce(self):
         self.check_rewrite("""
             [p1, p2, i3]
