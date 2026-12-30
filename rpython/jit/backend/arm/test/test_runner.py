@@ -1,7 +1,7 @@
 import py
 from rpython.jit.backend.detect_cpu import getcpuclass
 from rpython.jit.backend.test.runner_test import LLtypeBackendTest,\
-     boxfloat, constfloat
+     GuardValueCounterTests, boxfloat, constfloat
 from rpython.jit.metainterp.history import BasicFailDescr, BasicFinalDescr
 from rpython.jit.metainterp.resoperation import (ResOperation, rop,
                                                  InputArgInt)
@@ -21,7 +21,7 @@ class FakeStats(object):
     pass
 
 
-class TestARM(LLtypeBackendTest):
+class TestARM(LLtypeBackendTest, GuardValueCounterTests):
 
     # for the individual tests see
     # ====> ../../test/runner_test.py

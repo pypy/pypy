@@ -1,4 +1,5 @@
-from rpython.jit.backend.test.runner_test import LLtypeBackendTest
+from rpython.jit.backend.test.runner_test import (LLtypeBackendTest,
+    GuardValueCounterTests)
 from rpython.jit.backend.ppc.runner import PPC_CPU
 from rpython.jit.tool.oparser import parse
 from rpython.jit.metainterp.history import (AbstractFailDescr,
@@ -16,7 +17,7 @@ import py
 class FakeStats(object):
     pass
 
-class TestPPC(LLtypeBackendTest):
+class TestPPC(LLtypeBackendTest, GuardValueCounterTests):
 
     # for the individual tests see
     # ====> ../../test/runner_test.py
