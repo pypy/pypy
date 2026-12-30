@@ -494,6 +494,17 @@ def test_error_message_wrong_self():
     assert int.__str__("!") == "'!'"
 
 
+def test_str_of_subclass_uses_repr():
+    class A(int):
+        def __repr__(self):
+            return 'custom'
+    assert str(A(5)) == 'custom'
+    assert format(A(5)) == 'custom'
+    assert '%s' % A(5) == 'custom'
+    assert str(A(2 ** 100)) == 'custom'
+    assert int.__str__ is object.__str__
+
+
 def test_int_new_pos_only():
     import sys
     with pytest.raises(TypeError) as info:
