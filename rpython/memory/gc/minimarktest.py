@@ -14,13 +14,22 @@ WORD = LONG_BIT // 8
 
 class SimpleArenaCollection(object):
 
-    def __init__(self, arena_size, page_size, small_request_threshold):
+    def __init__(self, arena_size, page_size, small_request_threshold,
+                 ok_to_free_func):
         self.arena_size = arena_size   # ignored
         self.page_size = page_size
         self.small_request_threshold = small_request_threshold
+        self.ok_to_free_func = ok_to_free_func
         self.all_objects = []
         self.total_memory_used = 0
         self.arenas_count = 0
+        self.wasted_fresh_pages = 0
+
+    def allow_sweep_on_demand(self, max_pages):
+        pass
+
+    def disallow_sweep_on_demand(self):
+        pass
 
     def malloc(self, size):
         nsize = raw_malloc_usage(size)
@@ -39,11 +48,11 @@ class SimpleArenaCollection(object):
         self.all_objects = []
         self.total_memory_used = 0
 
-    def mass_free_incremental(self, ok_to_free_func, max_pages):
+    def mass_free_incremental(self, max_pages):
         old = self.old_all_objects
         while old:
             rawobj, nsize = old.pop()
-            if ok_to_free_func(rawobj):
+            if self.ok_to_free_func(rawobj):
                 llarena.arena_free(rawobj)
             else:
                 self.all_objects.append((rawobj, nsize))
@@ -53,7 +62,7 @@ class SimpleArenaCollection(object):
                 return False
         return True
 
-    def mass_free(self, ok_to_free_func):
+    def mass_free(self):
         self.mass_free_prepare()
-        res = self.mass_free_incremental(ok_to_free_func, sys.maxsize)
+        res = self.mass_free_incremental(sys.maxsize)
         assert res

@@ -255,6 +255,42 @@ def test_malloc_new_arena():
                                           - 1    # the just-allocated page
                                           )
 
+def test_no_useless_rehash():
+    pagesize = hdrsize + 7*WORD
+    ac = ArenaCollection(SHIFT + pagesize * 4, pagesize, 9*WORD)
+    rehashed = []
+    def my_rehash_arenas_lists():
+        rehashed.append(ac.arenas_count)
+        ac.__class__._rehash_arenas_lists(ac)
+    ac._rehash_arenas_lists = my_rehash_arenas_lists
+    #
+    # growing the heap must not walk over all existing arenas every time
+    for i in range(3 * 4 * 5):     # 3 objects per page, 4 pages per arena
+        ac.malloc(2*WORD)
+    assert ac.arenas_count == 5
+    assert rehashed == []
+    #
+    # free one page in a full arena, during an incremental collection.  This
+    # page must be found, instead of allocating a new arena
+    ac.ok_to_free_func = lambda obj: True
+    ac.mass_free_prepare()
+    assert not ac.mass_free_incremental(1)
+    assert rehashed == []
+    for i in range(3):
+        ac.malloc(2*WORD)
+    assert ac.arenas_count == 5
+    assert rehashed == [5]
+    #
+    # nothing was freed since then
+    ac.malloc(2*WORD)
+    assert ac.arenas_count == 6
+    assert rehashed == [5]
+    #
+    # the end of the major collection always rehashes, to free empty arenas
+    assert ac.mass_free_incremental(1000)
+    assert rehashed == [5, 6]
+    assert ac.arenas_count == 2
+
 class OkToFree(object):
     def __init__(self, ac, answer, multiarenas=False):
         assert callable(answer) or 0.0 <= answer <= 1.0
@@ -284,7 +320,8 @@ def test_mass_free_partial_remains():
     pagesize = hdrsize + 7*WORD
     ac = arena_collection_for_test(pagesize, "2", fill_with_objects=2)
     ok_to_free = OkToFree(ac, False)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize + 0*WORD: False,
                                hdrsize + 2*WORD: False}
     page = getpage(ac, 0)
@@ -299,7 +336,8 @@ def test_mass_free_emptied_page():
     pagesize = hdrsize + 7*WORD
     ac = arena_collection_for_test(pagesize, "2", fill_with_objects=2)
     ok_to_free = OkToFree(ac, True)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize + 0*WORD: True,
                                hdrsize + 2*WORD: True}
     pageaddr = pagenum(ac, 0)
@@ -311,7 +349,8 @@ def test_mass_free_full_remains_full():
     pagesize = hdrsize + 7*WORD
     ac = arena_collection_for_test(pagesize, "#", fill_with_objects=2)
     ok_to_free = OkToFree(ac, False)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize + 0*WORD: False,
                                hdrsize + 2*WORD: False,
                                hdrsize + 4*WORD: False}
@@ -327,7 +366,8 @@ def test_mass_free_full_is_partially_emptied():
     pagesize = hdrsize + 9*WORD
     ac = arena_collection_for_test(pagesize, "#", fill_with_objects=2)
     ok_to_free = OkToFree(ac, 0.5)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize + 0*WORD: False,
                                hdrsize + 2*WORD: True,
                                hdrsize + 4*WORD: False,
@@ -352,7 +392,8 @@ def test_mass_free_half_page_remains():
     assert page.nfree == 4
     #
     ok_to_free = OkToFree(ac, False)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize +  0*WORD: False,
                                hdrsize +  4*WORD: False,
                                hdrsize +  8*WORD: False,
@@ -380,7 +421,8 @@ def test_mass_free_half_page_becomes_more_free():
     assert page.nfree == 4
     #
     ok_to_free = OkToFree(ac, 0.5)
-    ac.mass_free(ok_to_free)
+    ac.ok_to_free_func = ok_to_free
+    ac.mass_free()
     assert ok_to_free.seen == {hdrsize +  0*WORD: False,
                                hdrsize +  4*WORD: True,
                                hdrsize +  8*WORD: False,
@@ -406,11 +448,100 @@ def test_mass_free_half_page_becomes_more_free():
 
 # ____________________________________________________________
 
+def sweep_on_demand_for_test(npages, nonfull=[]):
+    # makes 'npages' pages with 3 objects each, then removes the first object
+    # of the pages in 'nonfull', and starts the next major collection
+    pagesize = hdrsize + 7*WORD
+    ac = ArenaCollection(SHIFT + pagesize * 10, pagesize, 9*WORD)
+    pages = [[ac.malloc(2*WORD) for i in range(3)] for j in range(npages)]
+    dead = [pages[j].pop(0) for j in nonfull]
+    ac.ok_to_free_func = lambda obj: obj in dead
+    ac.mass_free()
+    ac.mass_free_prepare()
+    return ac, pages, dead
+
+def test_sweep_on_demand_nonfull_first():
+    ac, pages, dead = sweep_on_demand_for_test(6, nonfull=[1, 4])
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return False
+    ac.ok_to_free_func = ok_to_free
+    ac.allow_sweep_on_demand(100)
+    #
+    # only one page is swept for every object, because it's never full
+    obj1 = ac.malloc(2*WORD)
+    assert len(seen) == 2
+    obj2 = ac.malloc(2*WORD)
+    assert len(seen) == 4
+    assert sorted([obj1, obj2]) == sorted(dead)
+    assert sorted(seen) == sorted(pages[1] + pages[4])
+    assert ac.num_uninitialized_pages == 4
+    #
+    # the major collection must visit the remaining objects, and only these
+    assert ac.mass_free_incremental(100)
+    assert sorted(seen) == sorted(sum(pages, []))
+
+def test_sweep_on_demand_full_pages():
+    ac, pages, _ = sweep_on_demand_for_test(6)
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return obj == pages[2][1]
+    # we don't know the order of the pages, but one of them gets some space
+    ac.ok_to_free_func = ok_to_free
+    ac.allow_sweep_on_demand(6)
+    assert ac.malloc(2*WORD) == pages[2][1]
+    assert ac.num_uninitialized_pages == 4
+    assert len(seen) % 3 == 0
+    assert ac.mass_free_incremental(100)
+    assert sorted(seen) == sorted(sum(pages, []))
+
+def test_sweep_on_demand_limit():
+    ac, pages, _ = sweep_on_demand_for_test(6)
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return False
+    ac.ok_to_free_func = ok_to_free
+    ac.allow_sweep_on_demand(2)
+    for i in range(3 + 1):
+        ac.malloc(2*WORD)
+    assert len(seen) == 2 * 3             # only for the first object
+    assert ac.num_uninitialized_pages == 2
+
+def test_sweep_on_demand_empty_page():
+    ac, pages, _ = sweep_on_demand_for_test(1)
+    ac.ok_to_free_func = lambda obj: True
+    ac.allow_sweep_on_demand(100)
+    # the page is reused immediately, without giving it back to the arena
+    assert [ac.malloc(2*WORD) for i in range(3)] == pages[0]
+    assert ac.current_arena.nfreepages == 0
+    assert ac.num_uninitialized_pages == 9
+    assert ac.total_memory_used == 3 * 2*WORD
+
+def test_sweep_on_demand_not_allowed():
+    ac, pages, dead = sweep_on_demand_for_test(2, nonfull=[0])
+    assert ac.wasted_fresh_pages == 0
+    assert ac.malloc(2*WORD) not in dead
+    assert ac.wasted_fresh_pages == 1
+    assert ac.num_uninitialized_pages == 7
+    #
+    ac, pages, dead = sweep_on_demand_for_test(2, nonfull=[0])
+    ac.ok_to_free_func = lambda obj: False
+    ac.allow_sweep_on_demand(100)
+    ac.disallow_sweep_on_demand()
+    assert ac.malloc(2*WORD) not in dead
+    assert ac.wasted_fresh_pages == 1
+
+# ____________________________________________________________
+
 class DoneTesting(Exception):
     counter = 0
 
 @given(random=strategies.randoms())
 def randomize(random, incremental):
+    DoneTesting.counter = 0     # reset it for every example
     pagesize = hdrsize + 24*WORD
     num_pages = 3
     ac = arena_collection_for_test(pagesize, " " * num_pages)
@@ -455,14 +586,16 @@ def randomize(random, incremental):
             fresh_extra = 0
             if not incremental:
                 total_memory_before = ac.total_memory_used
-                ac.mass_free(ok_to_free)
+                ac.ok_to_free_func = ok_to_free
+                ac.mass_free()
                 total_memory_after = ac.total_memory_used
                 assert total_memory_after <= total_memory_before
             else:
+                ac.ok_to_free_func = ok_to_free
                 ac.mass_free_prepare()
                 while 1:
                     total_memory_before = ac.total_memory_used
-                    complete = ac.mass_free_incremental(ok_to_free, random.randrange(1, 3))
+                    complete = ac.mass_free_incremental(random.randrange(1, 3))
                     if complete:
                         break
                     total_memory_after = ac.total_memory_used
