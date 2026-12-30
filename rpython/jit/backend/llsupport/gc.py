@@ -423,11 +423,13 @@ class GcLLDescr_framework(GcLLDescription):
 
         def malloc_array(itemsize, tid, num_elem):
             """Allocate an array with a variable-size num_elem.
-            Only works for standard arrays."""
+            Only works for standard arrays.  Called only from assembler.
+            The items are not cleared: for NEW_ARRAY_CLEAR, the rewriter
+            always emits a ZERO_ARRAY, see clear_varsize_gc_fields()."""
             assert num_elem >= 0, 'num_elem should be >= 0'
             type_id = llop.extract_ushort(llgroup.HALFWORD, tid)
             check_typeid(type_id)
-            return llop1.do_malloc_varsize_clear(
+            return llop1.do_malloc_varsize(
                 llmemory.GCREF,
                 type_id, num_elem, self.standard_array_basesize, itemsize,
                 self.standard_array_length_ofs)
@@ -438,10 +440,11 @@ class GcLLDescr_framework(GcLLDescription):
                                      num_elem):
             """For the rare case of non-standard arrays, i.e. arrays where
             self.standard_array_{basesize,length_ofs} is wrong.  It can
-            occur e.g. with arrays of floats on Win32."""
+            occur e.g. with arrays of floats on Win32.  Like malloc_array,
+            this does not clear the items."""
             type_id = llop.extract_ushort(llgroup.HALFWORD, tid)
             check_typeid(type_id)
-            return llop1.do_malloc_varsize_clear(
+            return llop1.do_malloc_varsize(
                 llmemory.GCREF,
                 type_id, num_elem, basesize, itemsize, lengthofs)
         self.generate_function('malloc_array_nonstandard',
