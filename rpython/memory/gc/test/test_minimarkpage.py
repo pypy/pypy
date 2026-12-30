@@ -441,6 +441,88 @@ def test_mass_free_half_page_becomes_more_free():
 
 # ____________________________________________________________
 
+def sweep_on_demand_for_test(npages, nonfull=[]):
+    # makes 'npages' pages with 3 objects each, then removes the first object
+    # of the pages in 'nonfull', and starts the next major collection
+    pagesize = hdrsize + 7*WORD
+    ac = ArenaCollection(SHIFT + pagesize * 10, pagesize, 9*WORD)
+    pages = [[ac.malloc(2*WORD) for i in range(3)] for j in range(npages)]
+    dead = [pages[j].pop(0) for j in nonfull]
+    ac.mass_free(lambda obj: obj in dead)
+    ac.mass_free_prepare()
+    return ac, pages, dead
+
+def test_sweep_on_demand_nonfull_first():
+    ac, pages, dead = sweep_on_demand_for_test(6, nonfull=[1, 4])
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return False
+    ac.allow_sweep_on_demand(ok_to_free, 100)
+    #
+    # only one page is swept for every object, because it's never full
+    obj1 = ac.malloc(2*WORD)
+    assert len(seen) == 2
+    obj2 = ac.malloc(2*WORD)
+    assert len(seen) == 4
+    assert sorted([obj1, obj2]) == sorted(dead)
+    assert sorted(seen) == sorted(pages[1] + pages[4])
+    assert ac.num_uninitialized_pages == 4
+    #
+    # the major collection must visit the remaining objects, and only these
+    assert ac.mass_free_incremental(ok_to_free, 100)
+    assert sorted(seen) == sorted(sum(pages, []))
+
+def test_sweep_on_demand_full_pages():
+    ac, pages, _ = sweep_on_demand_for_test(6)
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return obj == pages[2][1]
+    # we don't know the order of the pages, but one of them gets some space
+    ac.allow_sweep_on_demand(ok_to_free, 6)
+    assert ac.malloc(2*WORD) == pages[2][1]
+    assert ac.num_uninitialized_pages == 4
+    assert len(seen) % 3 == 0
+    assert ac.mass_free_incremental(ok_to_free, 100)
+    assert sorted(seen) == sorted(sum(pages, []))
+
+def test_sweep_on_demand_limit():
+    ac, pages, _ = sweep_on_demand_for_test(6)
+    seen = []
+    def ok_to_free(obj):
+        seen.append(obj)
+        return False
+    ac.allow_sweep_on_demand(ok_to_free, 2)
+    for i in range(3 + 1):
+        ac.malloc(2*WORD)
+    assert len(seen) == 2 * 3             # only for the first object
+    assert ac.num_uninitialized_pages == 2
+
+def test_sweep_on_demand_empty_page():
+    ac, pages, _ = sweep_on_demand_for_test(1)
+    ac.allow_sweep_on_demand(lambda obj: True, 100)
+    # the page is reused immediately, without giving it back to the arena
+    assert [ac.malloc(2*WORD) for i in range(3)] == pages[0]
+    assert ac.current_arena.nfreepages == 0
+    assert ac.num_uninitialized_pages == 9
+    assert ac.total_memory_used == 3 * 2*WORD
+
+def test_sweep_on_demand_not_allowed():
+    ac, pages, dead = sweep_on_demand_for_test(2, nonfull=[0])
+    assert ac.wasted_fresh_pages == 0
+    assert ac.malloc(2*WORD) not in dead
+    assert ac.wasted_fresh_pages == 1
+    assert ac.num_uninitialized_pages == 7
+    #
+    ac, pages, dead = sweep_on_demand_for_test(2, nonfull=[0])
+    ac.allow_sweep_on_demand(lambda obj: False, 100)
+    ac.disallow_sweep_on_demand()
+    assert ac.malloc(2*WORD) not in dead
+    assert ac.wasted_fresh_pages == 1
+
+# ____________________________________________________________
+
 class DoneTesting(Exception):
     counter = 0
 

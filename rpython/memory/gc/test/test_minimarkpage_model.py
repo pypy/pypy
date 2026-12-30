@@ -26,8 +26,9 @@ class Model(object):
         self.live = {}       # key -> size, includes dead but unswept objects
         self.to_visit = None # key -> dies?, during a major GC
 
-    def malloc(self, size_class, n):
+    def malloc(self, size_class, n, max_pages=0):
         ac = self.ac
+        ac.allow_sweep_on_demand(self.ok_to_free, max_pages)
         for i in range(n):
             before = ac.arenas_count
             had_free = any(a.nfreepages for a in ac._all_arenas()) or \
@@ -37,6 +38,7 @@ class Model(object):
             self.live[obj] = size_class * WORD
             if had_free:
                 assert ac.arenas_count <= before, "needless new arena"
+        ac.disallow_sweep_on_demand()
 
     def start(self, pattern, b):
         if self.to_visit is not None:
@@ -143,7 +145,8 @@ class Model(object):
         assert blocks == self.live
         assert len(seen) == sum(a.totalpages for a in arenas)
 
-ops = st.lists(st.tuples(st.sampled_from(['malloc'] * 3 + ['start', 'step',
+ops = st.lists(st.tuples(st.sampled_from(['malloc', 'malloc_sweep',
+                                          'malloc_sweep', 'start', 'step',
                                           'step', 'finish']),
                          st.integers(0, 30), st.integers(0, 5)), min_size=20, max_size=80)
 
@@ -154,6 +157,7 @@ def test_model(pages_per_arena, blockwords, aligned, ops):
     m = Model(pages_per_arena, blockwords, aligned)
     for op, a, b in ops:
         if op == 'malloc':   m.malloc(b + 1, a + 1)
+        elif op == 'malloc_sweep': m.malloc(b + 1, a + 1, a // 3 + 1)
         elif op == 'start':  m.start(a, b)
         elif op == 'step':   m.step(b + 1)
         else:                m.finish()

@@ -21,6 +21,13 @@ class SimpleArenaCollection(object):
         self.all_objects = []
         self.total_memory_used = 0
         self.arenas_count = 0
+        self.wasted_fresh_pages = 0
+
+    def allow_sweep_on_demand(self, ok_to_free_func, max_pages):
+        pass
+
+    def disallow_sweep_on_demand(self):
+        pass
 
     def malloc(self, size):
         nsize = raw_malloc_usage(size)

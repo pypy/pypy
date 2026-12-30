@@ -9,6 +9,12 @@ Environment variables can be used to fine-tune the following parameters:
  PYPY_GC_NURSERY_DEBUG   If set to non-zero, will fill nursery with garbage,
                          to help debugging.
 
+ PYPY_GC_NO_SWEEP_ON_DEMAND
+                         If set to non-zero, minor collections don't sweep
+                         pages of old objects to find free space, if they
+                         happen during the sweeping phase of a major
+                         collection.  Only useful to check the effect of that.
+
  PYPY_GC_INCREMENT_STEP  The size of memory marked during the marking step.
                          Default is size of nursery * 2. If you mark it too high
                          your GC is not incremental at all. The minimum is set
@@ -337,6 +343,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
             ArenaCollectionClass = minimarkpage.ArenaCollection
         self.ac = ArenaCollectionClass(arena_size, page_size,
                                        small_request_threshold)
+        self.sweep_on_demand = True
         #
         # Used by minor collection: a list of (mostly non-young) objects that
         # (may) contain a pointer to a young object.  Populated by
@@ -512,6 +519,9 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 self.gc_nursery_debug = True
             else:
                 self.gc_nursery_debug = False
+            #
+            if env.read_uint_from_env('PYPY_GC_NO_SWEEP_ON_DEMAND') > 0:
+                self.sweep_on_demand = False
             self._minor_collection()    # to empty the nursery
             llarena.arena_free(self.nursery)
             self.nursery_size = newsize
@@ -1835,6 +1845,15 @@ class IncrementalMiniMarkGC(MovingGCBase):
             self.old_objects_pointing_to_pinned.foreach(
                 self._add_to_more_objects_to_trace_if_black, None)
         #
+        # If we are in the STATE_SWEEPING phase, the objects that we move out of
+        # the nursery can go to pages that are not swept yet.  Such a page is
+        # swept first.  Use the same limit as in major_collection_step(), to
+        # bound the duration of this minor collection.
+        if self.gc_state == STATE_SWEEPING and self.sweep_on_demand:
+            self.ac.allow_sweep_on_demand(
+                self._free_if_unvisited,
+                3 * self.nursery_size // self.ac.page_size)
+        #
         # First, find the roots that point to young objects.  All nursery
         # objects found are copied out of the nursery, and the occasional
         # young raw-malloced object is flagged with GCFLAG_VISITED_RMY.
@@ -1982,6 +2001,8 @@ class IncrementalMiniMarkGC(MovingGCBase):
         # Accounting: 'nursery_surviving_size' is the size of objects
         # from the nursery that we just moved out.
         self.size_objects_made_old += r_uint(self.nursery_surviving_size)
+        #
+        self.ac.disallow_sweep_on_demand()
         #
         total_memory_used = self.get_total_memory_used()
         debug_print("minor collect, total memory used:", total_memory_used)
@@ -2602,6 +2623,8 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 debug_print("arenas:               ",
                             self.stat_ac_arenas_count, " => ",
                             self.ac.arenas_count)
+                debug_print("wasted fresh pages:   ",
+                            self.ac.wasted_fresh_pages)
                 debug_print("bytes used in arenas: ",
                             self.ac.total_memory_used)
                 debug_print("bytes raw-malloced:   ",

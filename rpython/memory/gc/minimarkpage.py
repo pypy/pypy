@@ -138,6 +138,16 @@ class ArenaCollection(object):
         # all arenas are in the 'arenas_lists[i]' with the correct 'i'.
         self.arenas_lists_outdated = False
         #
+        # Sweeping on demand, see _sweep_on_demand().  The maximal number of
+        # pages that we can still sweep; 0 if it is not allowed right now.
+        self.ondemand_max_pages = 0
+        self.ondemand_ok_to_free_func = None
+        #
+        # Statistics: how many new pages were allocated since the last
+        # mass_free_prepare() even though there was an unswept page with free
+        # blocks of the correct size.
+        self.wasted_fresh_pages = 0
+        #
         # part of current_arena might still contain uninitialized pages
         self.num_uninitialized_pages = 0
         #
@@ -201,6 +211,15 @@ class ArenaCollection(object):
     def allocate_new_page(self, size_class):
         """Allocate and return a new page for the given size_class."""
         #
+        # If a major collection is sweeping right now, first try to find space
+        # in the pages that were not swept so far.
+        if self.ondemand_max_pages > 0:
+            page = self._sweep_on_demand(size_class)
+            if page != PAGE_NULL:
+                return page
+        if self.old_page_for_size[size_class] != PAGE_NULL:
+            self.wasted_fresh_pages += 1
+        #
         # Allocate a new arena if needed.
         if self.current_arena == ARENA_NULL:
             self.allocate_new_arena()
@@ -248,6 +267,67 @@ class ArenaCollection(object):
                   "allocate_new_page() called but a page is already waiting")
         self.page_for_size[size_class] = page
         return page
+
+
+    def allow_sweep_on_demand(self, ok_to_free_func, max_pages):
+        """Until disallow_sweep_on_demand() is called, malloc() can sweep up to
+        'max_pages' pages by itself.  Must only be used between
+        mass_free_prepare() and the end of mass_free_incremental(), with the
+        same 'ok_to_free_func'.
+        """
+        self.ondemand_ok_to_free_func = ok_to_free_func
+        self.ondemand_max_pages = max_pages
+
+
+    def disallow_sweep_on_demand(self):
+        self.ondemand_max_pages = 0
+
+
+    def _sweep_on_demand(self, size_class):
+        """Sweep pages of the given size_class until one of them has a free
+        block.  Put it into 'page_for_size' and return it, or return PAGE_NULL
+        if there is none or if we reach the limit.
+
+        Without this, the unswept pages can't be used for allocation.  All
+        objects that become old during sweeping would then need new pages.  This
+        makes the heap larger, so the next sweeping phase takes longer and needs
+        even more new pages.
+        """
+        ll_assert(self.page_for_size[size_class] == PAGE_NULL,
+                  "_sweep_on_demand() called but a page is already waiting")
+        ok_to_free_func = self.ondemand_ok_to_free_func
+        nblocks = self.nblocks_for_size[size_class]
+        while self.ondemand_max_pages > 0:
+            #
+            # Start with the non-full pages: we know that they have a free
+            # block, so sweeping a single one is always enough.  (This is the
+            # opposite order of mass_free_in_pages(), on purpose: it visits
+            # the pages about which we know nothing, and leaves these to us.)
+            page = self.old_page_for_size[size_class]
+            if page != PAGE_NULL:
+                self.old_page_for_size[size_class] = page.nextpage
+            else:
+                page = self.old_full_page_for_size[size_class]
+                if page == PAGE_NULL:
+                    break
+                self.old_full_page_for_size[size_class] = page.nextpage
+            #
+            self.ondemand_max_pages -= 1
+            surviving = self.walk_page(page, size_class * WORD, ok_to_free_func)
+            if surviving < nblocks:
+                #
+                # Found a free block.  If no object survives we could free the
+                # page, but we would need to allocate a new one immediately.
+                page.nextpage = PAGE_NULL
+                self.page_for_size[size_class] = page
+                return page
+            #
+            # Still full.
+            page.nextpage = self.full_page_for_size[size_class]
+            self.full_page_for_size[size_class] = page
+        #
+        return PAGE_NULL
+    _sweep_on_demand._dont_inline_ = True
 
 
     def _all_arenas(self):
@@ -335,6 +415,7 @@ class ArenaCollection(object):
         """
         self.peak_memory_used = max(self.peak_memory_used,
                                     self.total_memory_used)
+        self.wasted_fresh_pages = 0
         #
         size_class = self.small_request_threshold >> WORD_POWER_2
         self.size_class_with_old_pages = size_class
@@ -437,6 +518,8 @@ class ArenaCollection(object):
         remaining_partial_pages = self.page_for_size[size_class]
         remaining_full_pages = self.full_page_for_size[size_class]
         #
+        # Full pages first.  The non-full ones are more useful for
+        # _sweep_on_demand(), so leave them there for as long as possible.
         step = 0
         while step < 2:
             if step == 0:

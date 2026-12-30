@@ -318,6 +318,11 @@ several environment variables:
     If set to non-zero, will fill nursery with garbage, to help
     debugging.
 
+``PYPY_GC_NO_SWEEP_ON_DEMAND``
+    If set to non-zero, minor collections don't sweep pages of old objects to
+    find free space, if they happen during the sweeping phase of a major
+    collection.  Only useful to check the effect of that.
+
 ``PYPY_GC_INCREMENT_STEP``
     The size of memory marked during the marking step.  Default is size of
     nursery times 2. If you mark it too high your GC is not incremental at
