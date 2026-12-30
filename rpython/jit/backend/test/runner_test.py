@@ -845,6 +845,17 @@ class BaseBackendTest(Runner):
                                 longlong.extract_bits(
                                     longlong.getfloatstorage(expected)))
 
+    def test_float_constant_negative_zero(self):
+        # -0.0 as a constant must not be turned into 0.0
+        if not self.cpu.supports_floats:
+            py.test.skip("requires floats")
+        for const, value, expected in [
+                (-0.0, -0.0, -0.0), (0.0, -0.0, 0.0), (-0.0, 0.0, 0.0)]:
+            res = self.execute_operation(
+                rop.FLOAT_ADD, [boxfloat(value), constfloat(const)], 'float')
+            assert (longlong.extract_bits(res) ==
+                    longlong.extract_bits(longlong.getfloatstorage(expected)))
+
     def test_failing_guard_class(self):
         t_box, T_box, _ = self.alloc_instance(self.T)
         u_box, U_box, _ = self.alloc_instance(self.U)

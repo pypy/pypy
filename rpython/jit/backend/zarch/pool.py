@@ -62,8 +62,6 @@ class LiteralPool(object):
 
     def unique_value(self, val):
         if isinstance(val, ConstFloat):
-            if val.getfloat() == 0.0:
-                return 0
             return float2longlong(val.getfloat())
         elif isinstance(val, ConstInt):
             return rffi.cast(lltype.Signed, val.getint())
