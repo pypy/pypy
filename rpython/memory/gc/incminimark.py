@@ -9,12 +9,6 @@ Environment variables can be used to fine-tune the following parameters:
  PYPY_GC_NURSERY_DEBUG   If set to non-zero, will fill nursery with garbage,
                          to help debugging.
 
- PYPY_GC_NO_SWEEP_ON_DEMAND
-                         If set to non-zero, minor collections don't sweep
-                         pages of old objects to find free space, if they
-                         happen during the sweeping phase of a major
-                         collection.  Only useful to check the effect of that.
-
  PYPY_GC_INCREMENT_STEP  The size of memory marked during the marking step.
                          Default is size of nursery * 4. If you mark it too high
                          your GC is not incremental at all. The minimum is set
@@ -343,7 +337,6 @@ class IncrementalMiniMarkGC(MovingGCBase):
             ArenaCollectionClass = minimarkpage.ArenaCollection
         self.ac = ArenaCollectionClass(arena_size, page_size,
                                        small_request_threshold)
-        self.sweep_on_demand = True
         #
         # Used by minor collection: a list of (mostly non-young) objects that
         # (may) contain a pointer to a young object.  Populated by
@@ -519,9 +512,6 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 self.gc_nursery_debug = True
             else:
                 self.gc_nursery_debug = False
-            #
-            if env.read_uint_from_env('PYPY_GC_NO_SWEEP_ON_DEMAND') > 0:
-                self.sweep_on_demand = False
             self._minor_collection()    # to empty the nursery
             llarena.arena_free(self.nursery)
             self.nursery_size = newsize
@@ -1849,7 +1839,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
         # the nursery can go to pages that are not swept yet.  Such a page is
         # swept first.  Use the same limit as in major_collection_step(), to
         # bound the duration of this minor collection.
-        if self.gc_state == STATE_SWEEPING and self.sweep_on_demand:
+        if self.gc_state == STATE_SWEEPING:
             self.ac.allow_sweep_on_demand(
                 self._free_if_unvisited,
                 3 * self.nursery_size // self.ac.page_size)
