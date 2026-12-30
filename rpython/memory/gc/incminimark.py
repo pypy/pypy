@@ -336,7 +336,8 @@ class IncrementalMiniMarkGC(MovingGCBase):
             from rpython.memory.gc import minimarkpage
             ArenaCollectionClass = minimarkpage.ArenaCollection
         self.ac = ArenaCollectionClass(arena_size, page_size,
-                                       small_request_threshold)
+                                       small_request_threshold,
+                                       self._free_if_unvisited)
         #
         # Used by minor collection: a list of (mostly non-young) objects that
         # (may) contain a pointer to a young object.  Populated by
@@ -1841,7 +1842,6 @@ class IncrementalMiniMarkGC(MovingGCBase):
         # bound the duration of this minor collection.
         if self.gc_state == STATE_SWEEPING:
             self.ac.allow_sweep_on_demand(
-                self._free_if_unvisited,
                 3 * self.nursery_size // self.ac.page_size)
         #
         # First, find the roots that point to young objects.  All nursery
@@ -2591,8 +2591,7 @@ class IncrementalMiniMarkGC(MovingGCBase):
                 # GCFLAG_VISITED on the others.  Visit at most '3 *
                 # nursery_size' bytes.
                 limit = 3 * self.nursery_size // self.ac.page_size
-                done = self.ac.mass_free_incremental(self._free_if_unvisited,
-                                                     limit)
+                done = self.ac.mass_free_incremental(limit)
                 status = done and "No more pages left." or "More to do."
                 debug_print("freeing GC objects, up to", limit, "pages.", status)
             # XXX tweak the limits above

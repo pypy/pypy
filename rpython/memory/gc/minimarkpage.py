@@ -87,12 +87,16 @@ PAGE_NULL = lltype.nullptr(PAGE_HEADER)
 class ArenaCollection(object):
     _alloc_flavor_ = "raw"
 
-    def __init__(self, arena_size, page_size, small_request_threshold):
+    def __init__(self, arena_size, page_size, small_request_threshold,
+                 ok_to_free_func=None):
         # 'small_request_threshold' is the largest size that we
         # can ask with self.malloc().
         self.arena_size = arena_size
         self.page_size = page_size
         self.small_request_threshold = small_request_threshold
+        # 'ok_to_free_func(obj)' is called for every object during sweeping.
+        # If it returns True, the object is freed.
+        self.ok_to_free_func = ok_to_free_func
         self.arenas_count = 0
         #
         # 'pageaddr_for_size': for each size N between WORD and
@@ -141,7 +145,6 @@ class ArenaCollection(object):
         # Sweeping on demand, see _sweep_on_demand().  The maximal number of
         # pages that we can still sweep; 0 if it is not allowed right now.
         self.ondemand_max_pages = 0
-        self.ondemand_ok_to_free_func = None
         #
         # Statistics: how many new pages were allocated since the last
         # mass_free_prepare() even though there was an unswept page with free
@@ -269,13 +272,11 @@ class ArenaCollection(object):
         return page
 
 
-    def allow_sweep_on_demand(self, ok_to_free_func, max_pages):
+    def allow_sweep_on_demand(self, max_pages):
         """Until disallow_sweep_on_demand() is called, malloc() can sweep up to
         'max_pages' pages by itself.  Must only be used between
-        mass_free_prepare() and the end of mass_free_incremental(), with the
-        same 'ok_to_free_func'.
+        mass_free_prepare() and the end of mass_free_incremental().
         """
-        self.ondemand_ok_to_free_func = ok_to_free_func
         self.ondemand_max_pages = max_pages
 
 
@@ -295,7 +296,6 @@ class ArenaCollection(object):
         """
         ll_assert(self.page_for_size[size_class] == PAGE_NULL,
                   "_sweep_on_demand() called but a page is already waiting")
-        ok_to_free_func = self.ondemand_ok_to_free_func
         nblocks = self.nblocks_for_size[size_class]
         while self.ondemand_max_pages > 0:
             #
@@ -313,7 +313,7 @@ class ArenaCollection(object):
                 self.old_full_page_for_size[size_class] = page.nextpage
             #
             self.ondemand_max_pages -= 1
-            surviving = self.walk_page(page, size_class * WORD, ok_to_free_func)
+            surviving = self.walk_page(page, size_class * WORD)
             if surviving < nblocks:
                 #
                 # Found a free block.  If no object survives we could free the
@@ -430,9 +430,9 @@ class ArenaCollection(object):
             size_class -= 1
 
 
-    def mass_free_incremental(self, ok_to_free_func, max_pages):
-        """For each object, if ok_to_free_func(obj) returns True, then free
-        the object.  This returns True if complete, or False if the limit
+    def mass_free_incremental(self, max_pages):
+        """For each object, if self.ok_to_free_func(obj) returns True, then
+        free the object.  This returns True if complete, or False if the limit
         'max_pages' is reached.
         """
         size_class = self.size_class_with_old_pages
@@ -445,8 +445,7 @@ class ArenaCollection(object):
             # and become available for reuse by any size class.  Pages
             # not completely freed are re-chained either in
             # 'full_page_for_size[]' or 'page_for_size[]'.
-            max_pages = self.mass_free_in_pages(size_class, ok_to_free_func,
-                                                max_pages)
+            max_pages = self.mass_free_in_pages(size_class, max_pages)
             if max_pages <= 0:
                 self.size_class_with_old_pages = size_class
                 return False
@@ -460,13 +459,13 @@ class ArenaCollection(object):
         return True
 
 
-    def mass_free(self, ok_to_free_func):
-        """For each object, if ok_to_free_func(obj) returns True, then free
-        the object.
+    def mass_free(self):
+        """For each object, if self.ok_to_free_func(obj) returns True, then
+        free the object.
         """
         self.mass_free_prepare()
         #
-        res = self.mass_free_incremental(ok_to_free_func, sys.maxsize)
+        res = self.mass_free_incremental(sys.maxsize)
         ll_assert(res, "non-incremental mass_free_in_pages() returned False")
 
 
@@ -512,7 +511,7 @@ class ArenaCollection(object):
         self.arenas_lists_outdated = False
 
 
-    def mass_free_in_pages(self, size_class, ok_to_free_func, max_pages):
+    def mass_free_in_pages(self, size_class, max_pages):
         nblocks = self.nblocks_for_size[size_class]
         block_size = size_class * WORD
         remaining_partial_pages = self.page_for_size[size_class]
@@ -532,7 +531,7 @@ class ArenaCollection(object):
             while page != PAGE_NULL:
                 #
                 # Collect the page.
-                surviving = self.walk_page(page, block_size, ok_to_free_func)
+                surviving = self.walk_page(page, block_size)
                 nextpage = page.nextpage
                 #
                 if surviving == nblocks:
@@ -594,8 +593,8 @@ class ArenaCollection(object):
         arena.freepages = pageaddr
 
 
-    def walk_page(self, page, block_size, ok_to_free_func):
-        """Walk over all objects in a page, and ask ok_to_free_func()."""
+    def walk_page(self, page, block_size):
+        """Walk over all objects in a page, and ask self.ok_to_free_func()."""
         #
         # 'freeblock' is the next free block
         freeblock = page.freeblock
@@ -632,7 +631,7 @@ class ArenaCollection(object):
                 ll_assert(freeblock > obj,
                           "freeblocks are linked out of order")
                 #
-                if ok_to_free_func(obj):
+                if self.ok_to_free_func(obj):
                     #
                     # The object should die.
                     llarena.arena_reset(obj, _dummy_size(block_size), 0)

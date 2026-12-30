@@ -32,5 +32,5 @@ class TestSweepOnDemand(BaseDirectGCTest):
 
     def test_disabled(self):
         # check that the test above would notice if it didn't work
-        self.gc.ac.allow_sweep_on_demand = lambda func, max_pages: None
+        self.gc.ac.allow_sweep_on_demand = lambda max_pages: None
         assert self.minor_during_sweeping() > 0

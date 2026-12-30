@@ -22,13 +22,14 @@ class Model(object):
         # untranslated, arenas start at offset WORD in a page. 'aligned' makes
         # the number of usable pages equal to max_pages_per_arena or one less
         size = self.pagesize * pages_per_arena + (WORD if aligned else 0)
-        self.ac = ArenaCollection(size, self.pagesize, MAXCLASS * WORD)
+        self.ac = ArenaCollection(size, self.pagesize, MAXCLASS * WORD,
+                                  self.ok_to_free)
         self.live = {}       # key -> size, includes dead but unswept objects
         self.to_visit = None # key -> dies?, during a major GC
 
     def malloc(self, size_class, n, max_pages=0):
         ac = self.ac
-        ac.allow_sweep_on_demand(self.ok_to_free, max_pages)
+        ac.allow_sweep_on_demand(max_pages)
         for i in range(n):
             before = ac.arenas_count
             had_free = any(a.nfreepages for a in ac._all_arenas()) or \
@@ -65,7 +66,7 @@ class Model(object):
     def step(self, max_pages):
         if self.to_visit is None:
             return
-        if self.ac.mass_free_incremental(self.ok_to_free, max_pages):
+        if self.ac.mass_free_incremental(max_pages):
             assert not self.to_visit, "objects not visited"
             self.to_visit = None
             for a in self.ac._all_arenas():
