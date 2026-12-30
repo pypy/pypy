@@ -499,6 +499,19 @@ class AppTestBuiltinApp:
         pickle.dumps(it, 0)
         pickle.dumps(it, 0)
 
+    def test_iter_callable_sentinel_builtin_type(self):
+        # issue 5818: match CPython's built-in callable_iterator type
+        import weakref
+        it = iter(int, 1)
+        t = type(it)
+        assert t.__name__ == 'callable_iterator'
+        assert t.__module__ == 'builtins'
+        raises(TypeError, vars, it)
+        raises(TypeError, type, 'S', (t,), {})
+        raises(TypeError, t, int, 1)
+        raises(AttributeError, setattr, it, 'x', 1)
+        raises(TypeError, weakref.ref, it)
+
     def test_enumerate(self):
         import sys
         seq = range(2,4)
