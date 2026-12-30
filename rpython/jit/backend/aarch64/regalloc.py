@@ -814,8 +814,15 @@ class Regalloc(BaseRegalloc):
 
     def prepare_op_guard_value(self, op):
         arg = self.make_sure_var_in_reg(op.getarg(0))
-        op.getdescr().make_a_counter_per_value(op,
-            self.cpu.all_reg_indexes[arg.value])
+        if arg.is_core_reg():
+            op.getdescr().make_a_counter_per_value(op,
+                self.cpu.all_reg_indexes[arg.value])
+        elif op.getarg(0) in op.getfailargs():
+            # same logic as in store_info_on_descr()
+            op.getdescr().make_a_counter_per_value(op,
+                len(self.cpu.gen_regs) + arg.value)
+        # else, the float registers may not be saved if the guard fails.  Keep
+        # the regular counter of the guard, which ignores the value.
         l1 = self.loc(op.getarg(1))
         imm_a1 = check_imm_box(op.getarg(1))
         if not imm_a1:
