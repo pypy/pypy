@@ -78,18 +78,10 @@ except AttributeError:
         exec(code, globals, locals)
 
 
-def native_str(data):
-    """Bytes from outside the process, such as a subprocess's output, as
-    the native str type: unchanged on Python 2, where str is bytes, and
-    decoded on Python 3.  surrogateescape keeps undecodable bytes intact."""
-    if isinstance(data, str):
-        return data
-    return data.decode('utf-8', 'surrogateescape')
-
-
 def native_bytes(data):
-    """The inverse of native_str(): a native str as bytes, for writing to
-    a binary file or a pipe.  Unchanged on Python 2."""
+    """A native str as bytes, for writing to a binary file or a pipe:
+    unchanged on Python 2, where str is bytes, and encoded on Python 3.
+    surrogateescape restores bytes that did not decode."""
     if isinstance(data, bytes):
         return data
     return data.encode('utf-8', 'surrogateescape')
