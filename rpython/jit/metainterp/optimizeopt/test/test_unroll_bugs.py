@@ -99,11 +99,39 @@ class TestRetraceBugs(BaseTestMultiTrace):
         # use_box is called later there are no guards for the inputargs any
         # more, and the short preamble reads p1.next without checking p1
         short = self._retrace_swapping_args('nextdescr', 'otherdescr')
+        self.check_reads_are_guarded(short)
+
+    @pytest.mark.xfail(strict=True,
+        reason="infos of the short inputargs are cleared too early")
+    def test_missing_type_guards_jump_to_older_loop(self):
+        # same problem, but the retraced loop jumps to the older loop. It is
+        # the short preamble of the older loop that needs p0.next, so the read
+        # is added to the short preamble of the retraced loop at the very end
+        token = self.compile_loop("""
+        [p0, i0]
+        guard_value(i0, 7) []
+        p1 = getfield_gc_r(p0, descr=nextdescr)
+        call_n(p1, descr=nonwritedescr)
+        jump(p0, 7)
+        """, [None, 7])
+        self.compile_retrace(token, """
+        [p0, i0]
+        p1 = getfield_gc_r(p0, descr=nextdescr)
+        jump(p0, i0)
+        """, [None, 8], """
+        [p0, i0]
+        call_n(i0, descr=nonwritedescr)
+        jump(p0, 7)
+        """)
+        self.check_reads_are_guarded(token.target_tokens[2].short_preamble)
+
+    def check_reads_are_guarded(self, short):
+        reads = [op for op in short if op.getopnum() == rop.GETFIELD_GC_R]
+        assert reads
         checked = [op.getarg(0) for op in short
                    if op.getopnum() == rop.GUARD_SUBCLASS]
-        for op in short:
-            if op.getopnum() == rop.GETFIELD_GC_R:
-                assert op.getarg(0) in checked
+        for op in reads:
+            assert op.getarg(0) in checked
 
     @pytest.mark.xfail(strict=True,
         reason="the virtual state does not contain the struct descr")
