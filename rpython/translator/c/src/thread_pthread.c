@@ -562,6 +562,18 @@ static inline void mutex1_unlock(mutex1_t *mutex) {
     ASSERT_STATUS(pthread_mutex_unlock(mutex));
 }
 
+typedef pthread_cond_t cond1_t;
+
+static inline void cond1_init(cond1_t *cond) {
+    ASSERT_STATUS(pthread_cond_init(cond, pthread_condattr_default));
+}
+static inline void cond1_wait(cond1_t *cond, mutex1_t *mutex) {
+    ASSERT_STATUS(pthread_cond_wait(cond, mutex));
+}
+static inline void cond1_broadcast(cond1_t *cond) {
+    ASSERT_STATUS(pthread_cond_broadcast(cond));
+}
+
 typedef struct {
     char locked;
     pthread_mutex_t mut;

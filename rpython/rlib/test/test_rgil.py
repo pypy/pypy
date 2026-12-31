@@ -225,6 +225,86 @@ class BaseTestGIL(StandaloneTests):
         data = cbuilder.cmdexec('')
         assert data == "lost errno: 0, lost lasterror: 0\n"
 
+    def test_yield_thread_lets_the_waiting_threads_go_first(self):
+        # After yield_thread(), the threads already in the queue for the
+        # GIL get it before the yielding thread gets it back, so threads
+        # that hold the GIL for a while and then yield it take turns.
+        from rpython.rlib import rthread
+        from rpython.rlib.rarithmetic import r_uint
+
+        N_THREADS = 4
+        N_TURNS = 300
+
+        class Glob:
+            def __init__(self):
+                self.my_locks = []
+                self.n_threads = 0
+                self.main_thread_waits = False
+                self.order = []
+                self.sink = r_uint(0)
+        glob = Glob()
+
+        def spin(n):
+            x = r_uint(n)
+            for i in range(n):
+                x = x * r_uint(1103515245) + r_uint(12345)
+            return x
+
+        def take_turns():
+            thread_index = glob.n_threads
+            glob.n_threads += 1
+            # Start taking turns only when all the threads run and the
+            # main thread waits for the locks: until then, yield_thread()
+            # may have nobody to give the GIL to.
+            while glob.n_threads < N_THREADS or not glob.main_thread_waits:
+                rgil.yield_thread()
+            x = r_uint(0)
+            for i in range(N_TURNS):
+                glob.order.append(thread_index)
+                x += spin(10000)     # holding the GIL for a while
+                rgil.yield_thread()
+            glob.sink += x
+            glob.my_locks[thread_index].release()
+
+        def main(argv):
+            for j in range(N_THREADS):
+                lock = rthread.allocate_lock()
+                lock.acquire(True)
+                glob.my_locks.append(lock)
+
+            for j in range(N_THREADS):
+                rthread.start_new_thread(take_turns, ())
+
+            glob.main_thread_waits = True
+            for j in range(N_THREADS):
+                glob.my_locks[j].acquire(True)
+
+            # how many turns of the other threads did a thread wait for,
+            # at most?
+            order = glob.order
+            last = [-1] * N_THREADS
+            longest_wait = 0
+            for i in range(len(order)):
+                thread_index = order[i]
+                if last[thread_index] >= 0:
+                    longest_wait = max(longest_wait,
+                                       i - last[thread_index] - 1)
+                last[thread_index] = i
+            print("%d turns, waited for at most %d turns" % (
+                len(order), longest_wait))
+            return 0
+
+        self.config = get_combined_translation_config(
+            overrides={"translation.thread": True})
+        t, cbuilder = self.compile(main)
+        data = cbuilder.cmdexec('')
+        turns, longest_wait = [int(word) for word in data.split()
+                               if word.isdigit()]
+        assert turns == N_THREADS * N_TURNS
+        # each thread got the GIL back after at most one turn of each of
+        # the other threads
+        assert 0 < longest_wait <= N_THREADS - 1
+
 
 class TestGILShadowStack(BaseTestGIL):
     gc = 'minimark'
