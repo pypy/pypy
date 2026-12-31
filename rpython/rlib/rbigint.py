@@ -915,7 +915,36 @@ class rbigint(object):
         div = _bigint_true_divide(self, other)
         return div
 
+    @jit.elidable
     def floordiv(self, other):
+        size_a = self.numdigits()
+        size_b = other.numdigits()
+        if size_b > 1 and size_b <= size_a <= size_b + 1:
+            # As in CPython's large_floor_div, divide the leading digits.
+            # Truncating both operands at the same place gives an upper
+            # bound q on the quotient of their absolute values.
+            i = size_a - 2
+            x = (self.widedigit(i + 1) << SHIFT) | self.widedigit(i)
+            y = other.widedigit(i)
+            if size_a == size_b:
+                y |= other.widedigit(i + 1) << SHIFT
+            assert x >= 0 and y > 0
+            if (x >> SHIFT) < y:  # The quotient fits in one digit.
+                q = x // y
+                t = x % y
+                # With B = 2**(i*SHIFT), the true remainder for q is
+                # t*B + a_low - q*b_low. Only 0 <= t < q is undecided.
+                while i > 0 and 0 <= t < q:
+                    i -= 1
+                    t = ((t << SHIFT) + self.widedigit(i)
+                         - q * other.widedigit(i))
+                # If t went negative, the overshoot is less than q times
+                # the original B, hence less than |other| when q <= y.
+                if t >= 0 or q <= y:
+                    z = intmask(q) - (t < 0)
+                    if self.get_sign() != other.get_sign():
+                        z = -z - (t != 0)
+                    return rbigint.fromint(z)
         div, mod = self.divmod(other)
         return div
 
