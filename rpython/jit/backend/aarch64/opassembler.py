@@ -614,7 +614,12 @@ class ResOpAssembler(BaseAssembler):
                 assert v1.is_stack()
                 loc = r.vfp_ip
                 self.mc.LDR_di(r.vfp_ip.value, r.fp.value, v1.value)
-            self.mc.FCMP_dd(v0.value, loc.value)
+            # compare the bits, FCMP would be wrong: the guard must follow the
+            # logic of ConstFloat.same_constant(), where 0.0 and -0.0 are
+            # different and NaN is only equal to itself
+            self.mc.UMOV_rd(r.ip0.value, v0.value)
+            self.mc.UMOV_rd(r.ip1.value, loc.value)
+            self.mc.CMP_rr(r.ip0.value, r.ip1.value)
         self._emit_guard(op, c.EQ, arglocs[2:])
 
     def emit_op_guard_class(self, op, arglocs):

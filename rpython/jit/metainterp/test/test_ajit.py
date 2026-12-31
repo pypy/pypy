@@ -19,6 +19,7 @@ from rpython.rlib.jit import (JitDriver, we_are_jitted, hint, dont_look_inside,
     isconstant, isvirtual, set_param, record_exact_class, record_known_result,
     record_exact_value, loop_unrolling_heuristic)
 from rpython.rlib.longlong2float import float2longlong, longlong2float
+from rpython.rlib.rfloat import NAN
 from rpython.rlib.rarithmetic import ovfcheck, is_valid_int, int_force_ge_zero, LONG_BIT
 from rpython.rtyper.lltypesystem import lltype, rffi
 from rpython.tool.twothree import get_function, long, unichr, xrange
@@ -1653,7 +1654,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_class=0, guard_value=7)
+        self.check_resops(guard_class=0, guard_value=6)
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
     def test_merge_guardnonnull_guardclass(self):
@@ -1681,8 +1682,8 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_class=0, guard_nonnull=0,
-                          guard_nonnull_class=5, guard_isnull=2)
+        self.check_resops(guard_class=0, guard_nonnull=4,
+                          guard_nonnull_class=4, guard_isnull=2)
 
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
@@ -1710,8 +1711,8 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=0,
-                          guard_nonnull_class=0, guard_isnull=3)
+        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=4,
+                          guard_nonnull_class=0, guard_isnull=2)
 
 
     @pytest.mark.skipif(LONG_BIT!=64, reason='small differences in reasoning about list indexes make this test too precise')
@@ -1739,7 +1740,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [299], listops=True)
         assert res == f(299)
-        self.check_resops(guard_value=5, guard_class=0, guard_nonnull=0,
+        self.check_resops(guard_value=4, guard_class=0, guard_nonnull=4,
                           guard_nonnull_class=0, guard_isnull=2)
 
 
@@ -1771,7 +1772,7 @@ class BasicTests:
             return x
         res = self.meta_interp(f, [399], listops=True)
         assert res == f(399)
-        self.check_resops(guard_class=0, guard_nonnull=0, guard_value=7,
+        self.check_resops(guard_class=0, guard_nonnull=6, guard_value=6,
                           guard_nonnull_class=0, guard_isnull=2)
 
 
@@ -4354,6 +4355,45 @@ class BaseLLtypeTests(BasicTests):
             # There are tests elsewhere to verify the correctness of this.
             res = self.interp_operations(f, [x])
             assert res == x or math.isnan(x) and math.isnan(res)
+
+    def test_promote_float_negative_zero_and_nan(self):
+        # promoting must not confuse 0.0 with -0.0, or accept NaN
+        driver = JitDriver(greens=[], reds=['i', 'n', 'res', 'l'])
+        def f(n, special):
+            l = [0.0 if j < n // 2 else special for j in range(n)]
+            i = res = 0
+            while i < n:
+                driver.jit_merge_point(i=i, n=n, res=res, l=l)
+                x = promote(l[i])
+                if float2longlong(x) != 0:
+                    res += 1
+                i += 1
+            return res
+        for special in [-0.0, NAN]:
+            assert f(40, special) == 20
+            assert self.meta_interp(f, [40, special]) == 20
+
+    def test_loop_specialized_for_constant_float(self):
+        # the loop is specialized for x == 0.0, and the bridge that loads x
+        # from the list jumps to it after a guard_value(x, 0.0)
+        driver = JitDriver(greens=[], reds=['i', 'n', 'res', 'l', 'x'])
+        def f(n, special):
+            l = [0.0 if j < n // 2 else special for j in range(n + 1)]
+            i = res = 0
+            x = 0.0
+            while i < n:
+                driver.jit_merge_point(i=i, n=n, res=res, l=l, x=x)
+                if float2longlong(x) != 0:
+                    res += 1
+                i += 1
+                if i & 3:
+                    x = 0.0
+                else:
+                    x = l[i]
+            return res
+        for special in [-0.0, NAN]:
+            assert f(200, special) == 25
+            assert self.meta_interp(f, [200, special]) == 25
 
 
 class TestLLtype(BaseLLtypeTests, LLJitMixin):

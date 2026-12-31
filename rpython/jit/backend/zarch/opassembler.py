@@ -683,7 +683,12 @@ class GuardOpAssembler(object):
                 self.mc.cmp_op(l0, l1)
         elif l0.is_fp_reg():
             assert l1.is_fp_reg()
-            self.mc.cmp_op(l0, l1, fp=True)
+            # compare the bits, a float comparison would be wrong: the guard
+            # must follow the logic of ConstFloat.same_constant(), where 0.0
+            # and -0.0 are different and NaN is only equal to itself
+            self.mc.LGDR(r.SCRATCH, l0)
+            self.mc.LGDR(r.SCRATCH2, l1)
+            self.mc.cmp_op(r.SCRATCH, r.SCRATCH2)
         self.guard_success_cc = c.EQ
         self._emit_guard(op, failargs)
 

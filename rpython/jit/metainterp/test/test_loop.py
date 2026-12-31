@@ -2,7 +2,7 @@ from __future__ import print_function
 
 import py
 from rpython.rlib.jit import JitDriver, hint, set_param, dont_look_inside,\
-     elidable, promote
+     elidable, promote, loop_invariant
 from rpython.rlib.rarithmetic import ovfcheck
 from rpython.rlib.objectmodel import compute_hash
 from rpython.jit.metainterp.warmspot import ll_meta_interp, get_stats
@@ -1294,6 +1294,83 @@ class LoopTest(object):
         res = self.meta_interp(f, [])
         assert res == 4002000
         self.check_trace_count(1)
+
+    def test_bridge_with_aliased_virtuals(self):
+        driver = JitDriver(greens=[], reds=['n', 'res', 'a', 'b'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        def f(n, limit):
+            set_param(None, 'retrace_limit', limit)
+            a = A(1)
+            b = A(2)
+            res = 0
+            while n > 0:
+                driver.jit_merge_point(n=n, res=res, a=a, b=b)
+                a.x += 1
+                res += b.x
+                if n % 10 == 0:
+                    a = A(a.x)
+                    b = a
+                else:
+                    a = A(a.x)
+                    b = A(b.x)
+                n -= 1
+            return res
+        assert self.meta_interp(f, [200, 0]) == f(200, 0)
+        assert self.meta_interp(f, [200, 5]) == f(200, 5)
+
+    def test_retrace_pending_setfield(self):
+        driver = JitDriver(greens=[], reds=['n', 'state', 'a', 'b'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        class B(object):
+            def __init__(self, y):
+                self.y = y
+        def f(n):
+            set_param(None, 'retrace_limit', 5)
+            a = A(n + 1000)
+            b = B(n)
+            state = 7
+            while True:
+                driver.jit_merge_point(n=n, state=state, a=a, b=b)
+                if state == 7:
+                    n -= 1
+                    if n < 0:
+                        break
+                    if n % 10 == 0:
+                        b.y = 0
+                        state = 8 + (a.x & 3)
+                else:
+                    b.y = a.x
+                    state = 7
+            return b.y
+        assert self.meta_interp(f, [200]) == f(200)
+
+    def test_loop_invariant_result_in_loop_variable(self):
+        # used to crash, both with and without optimizations
+        driver = JitDriver(greens=[], reds=['n', 'res', 'a'])
+        class A(object):
+            def __init__(self, x):
+                self.x = x
+        class Glob(object):
+            pass
+        glob = Glob()
+        glob.a = A(1)
+        @loop_invariant
+        def get():
+            return glob.a
+        def f(n):
+            a = A(7)
+            res = 0
+            while n > 0:
+                driver.jit_merge_point(n=n, a=a, res=res)
+                res += a.x
+                a = get()
+                n -= a.x
+            return res
+        assert self.meta_interp(f, [100]) == f(100)
 
 
 class TestLLtype(LoopTest, LLJitMixin):

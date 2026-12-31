@@ -524,8 +524,14 @@ class OpAssembler(BaseAssembler):
         l0 = arglocs[0]
         l1 = arglocs[1]
         if l0.is_fp_reg():
-            self.mc.FEQ_D(r.x31.value, l0.value, l1.value)
-            self.mc.BNEZ(r.x31.value, 8)
+            # compare the bits, a float comparison would be wrong: the guard
+            # must follow the logic of ConstFloat.same_constant(), where 0.0
+            # and -0.0 are different and NaN is only equal to itself
+            scratch_reg = r.x31
+            scratch2_reg = r.ra
+            self.mc.FMV_X_D(scratch_reg.value, l0.value)
+            self.mc.FMV_X_D(scratch2_reg.value, l1.value)
+            self.mc.BEQ(scratch_reg.value, scratch2_reg.value, 8)
         else:
             self.mc.BEQ(l0.value, l1.value, 8)
         self._emit_pending_guard(op, arglocs[2:])

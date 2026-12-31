@@ -19,8 +19,8 @@ class OptSimplify(Optimization):
 
     def optimize_CALL_LOOPINVARIANT_I(self, op):
         opnum = OpHelpers.call_for_descr(op.getdescr())
-        op = op.copy_and_change(opnum)
-        return self.emit(op)
+        newop = self.optimizer.replace_op_with(op, opnum)
+        return self.emit(newop)
     optimize_CALL_LOOPINVARIANT_R = optimize_CALL_LOOPINVARIANT_I
     optimize_CALL_LOOPINVARIANT_F = optimize_CALL_LOOPINVARIANT_I
     optimize_CALL_LOOPINVARIANT_N = optimize_CALL_LOOPINVARIANT_I

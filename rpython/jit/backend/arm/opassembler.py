@@ -234,8 +234,18 @@ class ResOpAssembler(BaseAssembler):
                 self.mc.CMP_rr(l0.value, l1.value)
         elif l0.is_vfp_reg():
             assert l1.is_vfp_reg()
-            self.mc.VCMP(l0.value, l1.value)
-            self.mc.VMRS(cond=fcond)
+            # compare the bits, a float comparison would be wrong: the guard
+            # must follow the logic of ConstFloat.same_constant(), where 0.0
+            # and -0.0 are different and NaN is only equal to itself
+            # dN consists of the single precision registers s(2N) and s(2N+1)
+            self.mc.VMOV_sc(r.ip.value, l0.value * 2)
+            self.mc.VMOV_sc(r.lr.value, l1.value * 2)
+            self.mc.CMP_rr(r.ip.value, r.lr.value)
+            # VMOV doesn't change the flags. The second comparison is only done
+            # if the first halves are equal
+            self.mc.VMOV_sc(r.ip.value, l0.value * 2 + 1)
+            self.mc.VMOV_sc(r.lr.value, l1.value * 2 + 1)
+            self.mc.CMP_rr(r.ip.value, r.lr.value, cond=c.EQ)
         self.guard_success_cc = c.EQ
         fcond = self._emit_guard(op, failargs)
         return fcond

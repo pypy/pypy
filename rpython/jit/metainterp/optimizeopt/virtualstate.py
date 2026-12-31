@@ -31,6 +31,8 @@ class GenerateGuardState(object):
         if renum is None:
             renum = {}
         self.renum = renum
+        # the reverse of renum, but only for virtuals
+        self.renum_virtuals = {}
         if bad is None:
             bad = {}
         self.bad = bad
@@ -93,12 +95,30 @@ class AbstractVirtualStateInfo(object):
         else:
             state.renum[self.position] = other.position
             try:
+                self._check_virtual_not_aliased(other, state)
                 self._generate_guards(other, op, runtime_op, state)
             except VirtualStatesCantMatch as e:
                 state.bad[self] = state.bad[other] = None
                 if e.state is None:
                     e.state = state
                 raise e
+
+    def _check_virtual_not_aliased(self, other, state):
+        """ Two different virtuals in self must not be matched with the same
+        virtual in other: the code after the label assumes that they don't
+        alias. For non-virtuals that is fine, the same box is then simply
+        passed twice. """
+        if (isinstance(self, NotVirtualStateInfo) or
+                isinstance(other, NotVirtualStateInfo)):
+            return
+        if other.position in state.renum_virtuals:
+            if state.renum_virtuals[other.position] != self.position:
+                raise VirtualStatesCantMatch(
+                        'Two different virtuals are matched with the same ' +
+                        'virtual in the other virtual state.',
+                        state)
+        else:
+            state.renum_virtuals[other.position] = self.position
 
     def _generate_guards(self, other, box, runtime_box, state):
         raise VirtualStatesCantMatch(
@@ -295,11 +315,11 @@ class VArrayStructStateInfo(AbstractVirtualStateInfo):
         if self.arraydescr is not other.arraydescr:
             raise VirtualStatesCantMatch("other is a different kind of array")
 
-        if len(self.fielddescrs) != len(other.fielddescrs):
+        if self.length != other.length:
             raise VirtualStatesCantMatch("other has a different length")
 
         if len(self.fielddescrs) != len(other.fielddescrs):
-            raise VirtualStatesCantMatch("other has a different length")
+            raise VirtualStatesCantMatch("other is a different kind of array")
         for j, descr in enumerate(self.fielddescrs):
             if descr is not other.fielddescrs[j]:
                 raise VirtualStatesCantMatch("other is a different kind of array")
@@ -315,6 +335,9 @@ class VArrayStructStateInfo(AbstractVirtualStateInfo):
                 index = i * len(self.fielddescrs) + descr.get_index()
                 fieldstate = self.fieldstate[index]
                 if fieldstate is None:
+                    if other.fieldstate[index] is not None:
+                        # must be consistent with enum_forced_boxes
+                        raise VirtualStatesCantMatch
                     continue
                 if other.fieldstate[index] is None:
                     raise VirtualStatesCantMatch
@@ -488,6 +511,11 @@ class NotVirtualStateInfoInt(NotVirtualStateInfo):
         if self.intbound is None:
             return
         assert self.intbound._are_knownbits_implied()
+        if other_intbound is None:
+            # happens if other is a raw pointer
+            if self.intbound.is_unbounded():
+                return
+            raise VirtualStatesCantMatch("raw pointer doesn't match intbound")
         if other_intbound.is_within_range(self.intbound.lower, self.intbound.upper):
             return
         if (runtime_box is not None and
@@ -516,6 +544,10 @@ class NotVirtualStateInfoPtr(NotVirtualStateInfo):
             self.lenbound = info.getlenbound(None)
             if self.lenbound is not None:
                 self.lenbound = self.lenbound.widen()
+                if (isinstance(info, ArrayPtrInfo) and
+                        self.lenbound.upper >= info.descr.get_max_length()):
+                    # true for every array, so it doesn't need to be checked
+                    self.lenbound = IntBound(lower=self.lenbound.lower)
         # might set it to LEVEL_CONSTANT
         NotVirtualStateInfo.__init__(self, cpu, type, info)
 

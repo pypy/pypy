@@ -1158,6 +1158,8 @@ class MIFrame(object):
                 eqbox = self.implement_guard_value(eqbox, pc)
                 isstandard = eqbox.getint()
                 if isstandard:
+                    if standard_box is self.metainterp.forced_virtualizable:
+                        self.metainterp.forced_virtualizable = None
                     if box.type == 'r':
                         self.metainterp.replace_box(box, standard_box)
                     return False
@@ -3382,6 +3384,9 @@ class MetaInterp(object):
                                                lltype.nullptr(llmemory.GCREF.TO))
             self.history.record2(rop.SETFIELD_GC, virtualizable_box, force_token,
                                  None, descr=vinfo.vable_token_descr)
+            # if it was forced by hand before, that's no longer enough: now it
+            # has a non-null token again
+            self.forced_virtualizable = None
 
     def vrefs_after_residual_call(self):
         vrefinfo = self.staticdata.virtualref_info

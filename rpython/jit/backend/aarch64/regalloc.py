@@ -817,8 +817,7 @@ class Regalloc(BaseRegalloc):
 
     def prepare_op_guard_value(self, op):
         arg = self.make_sure_var_in_reg(op.getarg(0))
-        op.getdescr().make_a_counter_per_value(op,
-            self.cpu.all_reg_indexes[arg.value])
+        self.make_a_counter_per_value(op, arg)
         l1 = self.loc(op.getarg(1))
         imm_a1 = check_imm_box(op.getarg(1))
         if not imm_a1:

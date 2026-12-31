@@ -1873,10 +1873,32 @@ class Assembler386(BaseAssembler, VectorAssemblerMixin):
     genop_guard_guard_no_overflow = genop_guard_guard_true
     genop_guard_guard_overflow    = genop_guard_guard_false
 
+    def _cmp_float_bits(self, locs):
+        # Set the condition code to 'E' if the two floats have the same bits.
+        # UCOMISD would be wrong: the guard must follow the logic of
+        # ConstFloat.same_constant(), where 0.0 and -0.0 are different and NaN
+        # is only equal to itself.  On 32-bit the "floats" can be longlongs.
+        # Must not modify locs[0], which is needed if the guard fails.
+        if IS_X86_64:
+            loc, loc_const = locs
+            # the MOVSD can use the scratch register to load the address of
+            # the constant, so it must come before the MOVDQ
+            self.mc.MOVSD(X86_64_XMM_SCRATCH_REG, loc_const)
+            self.mc.PXOR(X86_64_XMM_SCRATCH_REG, loc)
+            self.mc.MOVDQ(X86_64_SCRATCH_REG, X86_64_XMM_SCRATCH_REG)
+            self.mc.TEST_rr(X86_64_SCRATCH_REG.value, X86_64_SCRATCH_REG.value)
+        else:
+            loc, loc_const, loc_xtmp, loc_tmp = locs
+            self.mc.MOVSD(loc_xtmp, loc_const)
+            self.mc.PCMPEQD(loc_xtmp, loc)
+            self.mc.PMOVMSKB_rx(loc_tmp.value, loc_xtmp.value)
+            # see genop_llong_eq: the lower 8 bits are 0xFF if equal
+            self.mc.CMP8_ri(loc_tmp.value | rx86.BYTE_REG_FLAG, -1)
+
     def genop_guard_guard_value(self, guard_op, guard_token, locs, ign):
         if guard_op.getarg(0).type == FLOAT:
             assert guard_op.getarg(1).type == FLOAT
-            self.mc.UCOMISD(locs[0], locs[1])
+            self._cmp_float_bits(locs)
         else:
             self.mc.CMP(locs[0], locs[1])
         self.guard_success_cc = rx86.Conditions['E']

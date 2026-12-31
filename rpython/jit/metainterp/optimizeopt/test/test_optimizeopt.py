@@ -7041,6 +7041,21 @@ class TestOptimizeOpt(BaseTestWithUnroll):
         """
         self.optimize_loop(ops, expected)
 
+    def test_force_virtualizable_known_token(self):
+        # if the condition is known to be true, the cond_call is turned into
+        # a regular call.  It must not be dropped (unless p1 is virtual).
+        ops = """
+        [p1]
+        cond_call(1, 123, p1, descr=clear_vable)
+        jump(p1)
+        """
+        expected = """
+        [p1]
+        call_n(123, p1, descr=clear_vable)
+        jump(p1)
+        """
+        self.optimize_loop(ops, expected)
+
     def test_setgetfield_counter(self):
         ops = """
         [p1]

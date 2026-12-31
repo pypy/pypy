@@ -860,6 +860,22 @@ class BaseTestGenerateGuards(BaseTest):
         nodebox._forwarded = value1
         info1.enum_forced_boxes([None], nodebox, FakeOptimizer(self.cpu))
 
+    def _arraystruct_state(self, length):
+        fielddescrs = self.complexarraydescr.get_all_fielddescrs()
+        state = VArrayStructStateInfo(self.complexarraydescr, fielddescrs,
+                                      length)
+        state.fieldstate = [not_virtual(self.cpu, 'f', None)
+                            for _ in range(length * len(fielddescrs))]
+        return VirtualState([state])
+
+    def test_arraystruct_different_length(self):
+        state2 = self._arraystruct_state(2)
+        state3 = self._arraystruct_state(3)
+        opt = FakeOptimizer(self.cpu)
+        assert state2.generalization_of(self._arraystruct_state(2), opt)
+        assert not state2.generalization_of(state3, opt)
+        assert not state3.generalization_of(state2, opt)
+
 class BaseTestBridges(BaseTest):
     enable_opts = "intbounds:rewrite:virtualize:string:pure:earlyforce:heap:unroll"
 

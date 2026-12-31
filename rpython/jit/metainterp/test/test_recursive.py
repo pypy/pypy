@@ -807,7 +807,8 @@ class RecursiveTests:
             return frame.thing.val + s
 
         res = self.meta_interp(main, [0], inline=True)
-        self.check_resops(call=0, cond_call=2)
+        # 2 for accessing subframe, and 1 at the header of each of the 2 loops
+        self.check_resops(call=0, cond_call=4)
         assert res == main(0)
 
     def test_directly_call_assembler_virtualizable_reset_token(self):

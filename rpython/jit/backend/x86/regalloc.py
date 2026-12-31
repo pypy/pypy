@@ -495,10 +495,20 @@ class RegAlloc(BaseRegalloc, VectorRegallocMixin):
 
     def consider_guard_value(self, op):
         x = self.make_sure_var_in_reg(op.getarg(0))
-        loc = self.assembler.cpu.all_reg_indexes[x.value]
-        op.getdescr().make_a_counter_per_value(op, loc)
+        self.make_a_counter_per_value(op, x)
         y = self.loc(op.getarg(1))
-        self.perform_guard(op, [x, y], None)
+        arglocs = [x, y]
+        if op.getarg(0).type == FLOAT and not IS_X86_64:
+            # no scratch registers on 32-bit, see _cmp_float_bits()
+            xtmpvar = TempVar()
+            arglocs.append(self.xrm.force_allocate_reg(xtmpvar,
+                                                       [op.getarg(0)]))
+            self.xrm.possibly_free_var(xtmpvar)
+            tmpvar = TempVar()
+            arglocs.append(self.rm.force_allocate_reg(tmpvar,
+                                                      need_lower_byte=True))
+            self.rm.possibly_free_var(tmpvar)
+        self.perform_guard(op, arglocs, None)
 
     def consider_guard_class(self, op):
         assert not isinstance(op.getarg(0), Const)

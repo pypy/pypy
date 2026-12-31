@@ -1,6 +1,7 @@
 from __future__ import print_function
 
 import py
+import pytest
 import sys
 import random
 import os
@@ -12,6 +13,7 @@ from rpython.jit.metainterp.history import (
     JitCellToken, TargetToken, ConstInt, ConstPtr, ConstFloat, Const)
 from rpython.jit.metainterp.resoperation import (
     ResOperation, rop, InputArgInt, InputArgFloat, InputArgRef)
+from rpython.jit.metainterp.compile import ResumeGuardDescr
 from rpython.jit.metainterp.executor import wrap_constant
 from rpython.jit.metainterp.support import ptr2int, int_signext
 from rpython.jit.codewriter.effectinfo import EffectInfo
@@ -813,6 +815,48 @@ class BaseBackendTest(Runner):
         for opname, args in all:
             assert self.execute_operation(opname, args, 'void') == None
             assert self.guard_failed
+
+    def test_guard_value_float_compares_bits(self):
+        # after the guard the constant is used instead of the box, so the two
+        # must be the same in the sense of ConstFloat.same_constant()
+        if not self.cpu.supports_floats:
+            py.test.skip("requires floats")
+        nan = longlong2float.longlong2float(0x7ff8000000000000)
+        nan2 = longlong2float.longlong2float(0x7ff8000000000001)
+        inf = float("inf")
+        values = [0.0, -0.0, 1.5, -1.5, inf, -inf, nan, nan2]
+        for i, const in enumerate(values):
+            f0 = InputArgFloat()
+            f1 = ResOperation(rop.FLOAT_NEG, [f0])
+            guard = ResOperation(rop.GUARD_VALUE, [f1, constfloat(const)],
+                                 descr=BasicFailDescr(1))
+            guard.setfailargs([f0, f1])
+            finish = ResOperation(rop.FINISH, [f1], descr=BasicFinalDescr(2))
+            looptoken = JitCellToken()
+            self.cpu.compile_loop([f0], [f1, guard, finish], looptoken)
+            for j, value in enumerate(values):
+                neg = longlong.getfloatstorage(-value)
+                deadframe = self.cpu.execute_token(looptoken, neg)
+                fail = self.cpu.get_latest_descr(deadframe)
+                assert fail.identifier == (2 if i == j else 1)
+                if i != j:
+                    # the failure must see the unchanged values
+                    for index, expected in enumerate([-value, value]):
+                        got = self.cpu.get_float_value(deadframe, index)
+                        assert (longlong.extract_bits(got) ==
+                                longlong.extract_bits(
+                                    longlong.getfloatstorage(expected)))
+
+    def test_float_constant_negative_zero(self):
+        # -0.0 as a constant must not be turned into 0.0
+        if not self.cpu.supports_floats:
+            py.test.skip("requires floats")
+        for const, value, expected in [
+                (-0.0, -0.0, -0.0), (0.0, -0.0, 0.0), (-0.0, 0.0, 0.0)]:
+            res = self.execute_operation(
+                rop.FLOAT_ADD, [boxfloat(value), constfloat(const)], 'float')
+            assert (longlong.extract_bits(res) ==
+                    longlong.extract_bits(longlong.getfloatstorage(expected)))
 
     def test_failing_guard_class(self):
         t_box, T_box, _ = self.alloc_instance(self.T)
@@ -5491,3 +5535,44 @@ class LLtypeBackendTest(BaseBackendTest):
         # check that all setfield_gc() worked
         for i, s in enumerate(table):
             assert s.x == i
+
+
+class GuardValueCounterTests(object):
+    """Mixin for the backends that call make_a_counter_per_value()"""
+
+    @pytest.mark.parametrize("numfloats", [1, 2, 5, 8, 12])
+    def test_guard_value_float_counter_per_value(self, numfloats):
+        # when the guard fails, ResumeGuardDescr.must_compile() uses the index
+        # stored in the status to read the value of the float
+        faildescr = ResumeGuardDescr()
+        args = [InputArgFloat() for i in range(numfloats)]
+        # get the values into registers
+        negs = [ResOperation(rop.FLOAT_NEG, [arg]) for arg in args]
+        guard = ResOperation(rop.GUARD_VALUE,
+                             [negs[-1], constfloat(1000.0)],
+                             descr=faildescr)
+        guard.setfailargs(negs)
+        finish = ResOperation(rop.FINISH, [], descr=BasicFinalDescr(2))
+        looptoken = JitCellToken()
+        self.cpu.compile_loop(args, negs + [guard, finish], looptoken)
+        values = [longlong.getfloatstorage(i + 0.5) for i in range(numfloats)]
+        deadframe = self.cpu.execute_token(looptoken, *values)
+        assert self.cpu.get_latest_descr(deadframe) is faildescr
+        assert faildescr.status & faildescr.ST_TYPE_MASK == faildescr.TY_FLOAT
+        index = intmask(faildescr.status >> faildescr.ST_SHIFT)
+        assert index >= len(self.cpu.gen_regs)
+        value = self.cpu.get_value_direct(deadframe, "f", index)
+        assert longlong.getrealfloat(value) == -(numfloats - 0.5)
+
+    def test_guard_value_float_not_in_failargs(self):
+        # the float registers are only saved if there are floats in the
+        # failargs, so don't use a counter per value in this case
+        faildescr = ResumeGuardDescr()
+        f0 = InputArgFloat()
+        guard = ResOperation(rop.GUARD_VALUE,
+                             [f0, constfloat(1000.0)],
+                             descr=faildescr)
+        guard.setfailargs([])
+        finish = ResOperation(rop.FINISH, [], descr=BasicFinalDescr(2))
+        self.cpu.compile_loop([f0], [guard, finish], JitCellToken())
+        assert faildescr.status & faildescr.ST_TYPE_MASK == faildescr.TY_NONE

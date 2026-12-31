@@ -6,9 +6,10 @@ from rpython.rlib.objectmodel import malloc_zero_filled, enforceargs, specialize
 from rpython.rlib.signature import signature
 from rpython.rlib.rarithmetic import ovfcheck, widen, r_uint, intmask
 from rpython.rlib.rarithmetic import int_force_ge_zero
+from rpython.rlib.longlong2float import float2longlong
 from rpython.rtyper.annlowlevel import ADTInterface
 from rpython.rtyper.error import TyperError
-from rpython.rtyper.lltypesystem.lltype import typeOf, Ptr, Void, Signed, Bool
+from rpython.rtyper.lltypesystem.lltype import typeOf, Ptr, Void, Signed, Bool, Float
 from rpython.rtyper.lltypesystem.lltype import nullptr, Char, UniChar, Number
 from rpython.rtyper.rmodel import Repr, IteratorRepr
 from rpython.rtyper.rint import IntegerRepr
@@ -491,6 +492,9 @@ def _ll_zero_or_null(item):
     T = typeOf(item)
     if T is Char or T is UniChar:
         check = ord(item)
+    elif T is Float:
+        # -0.0 is falsy too, but its representation is not all zeroes
+        check = float2longlong(item)
     elif isinstance(T, Number):
         check = widen(item)
     else:

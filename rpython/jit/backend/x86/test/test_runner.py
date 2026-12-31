@@ -10,7 +10,8 @@ from rpython.jit.backend.x86.rx86 import fits_in_32bits
 from rpython.jit.backend.llsupport import symbolic
 from rpython.jit.metainterp.resoperation import rop, InputArgInt, InputArgRef
 from rpython.jit.metainterp.executor import execute
-from rpython.jit.backend.test.runner_test import LLtypeBackendTest
+from rpython.jit.backend.test.runner_test import (LLtypeBackendTest,
+    GuardValueCounterTests)
 from rpython.jit.tool.oparser import parse
 import ctypes
 from rpython.tool.twothree import unichr
@@ -25,7 +26,7 @@ S = LLtypeBackendTest.S
 
 # ____________________________________________________________
 
-class TestX86(LLtypeBackendTest):
+class TestX86(LLtypeBackendTest, GuardValueCounterTests):
 
     # for the individual tests see
     # ====> ../../test/runner_test.py
