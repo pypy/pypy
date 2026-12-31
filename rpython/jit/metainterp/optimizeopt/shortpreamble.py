@@ -399,6 +399,7 @@ class AbstractShortPreambleBuilder(object):
                 if info is not empty_info:
                     info.make_guards(arg, self.short, optimizer)
                 arg.set_forwarded(None)
+        self._make_index_guard(preamble_op)
         self.short.append(preamble_op)
         if preamble_op.is_ovf():
             self.short.append(ResOperation(rop.GUARD_NO_OVERFLOW, []))
@@ -409,6 +410,29 @@ class AbstractShortPreambleBuilder(object):
         if info is not empty_info:
             info.make_guards(preamble_op, self.short, optimizer)
         return preamble_op
+
+    def _make_index_guard(self, preamble_op):
+        """ Check the variable index of a read of a GC pointer before doing it.
+
+        The check that the trace did isn't necessarily part of the short
+        preamble: OptPure only remembers the last few operations. The loop then
+        does the check again, but only after the label. That's too late, the
+        read could already be out of bounds. For an integer that's just a
+        useless value, but the guards made from the info of a pointer
+        dereference it. Constant indexes don't need this, there is a guard on
+        the lenbound of the array.
+        """
+        if preamble_op.getopnum() != rop.GETARRAYITEM_GC_PURE_R:
+            return
+        index = preamble_op.getarg(1)
+        if isinstance(index, Const):
+            return
+        length = ResOperation(rop.ARRAYLEN_GC, [preamble_op.getarg(0)],
+                              descr=preamble_op.getdescr())
+        check = ResOperation(rop.UINT_GE, [index, length])
+        self.short.append(length)
+        self.short.append(check)
+        self.short.append(ResOperation(rop.GUARD_FALSE, [check]))
 
 class ShortPreambleBuilder(AbstractShortPreambleBuilder):
     """ ShortPreambleBuilder is used during optimizing of the peeled loop,
