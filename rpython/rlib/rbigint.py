@@ -919,7 +919,15 @@ class rbigint(object):
     def floordiv(self, other):
         size_a = self.numdigits()
         size_b = other.numdigits()
-        if size_b > 1 and size_b <= size_a <= size_b + 1:
+        if size_b == 1:
+            if not other.tobool():
+                raise ZeroDivisionError("long division or modulo by zero")
+            return self.int_floordiv(other.digit(0) * other.get_sign())
+        if size_a < size_b:
+            if self.get_sign() * other.get_sign() < 0:
+                return ONENEGATIVERBIGINT
+            return NULLRBIGINT
+        if size_a <= size_b + 1:
             # As in CPython's large_floor_div, divide the leading digits.
             # Truncating both operands at the same place gives an upper
             # bound q on the quotient of their absolute values.
@@ -945,7 +953,13 @@ class rbigint(object):
                     if self.get_sign() != other.get_sign():
                         z = -z - (t != 0)
                     return rbigint.fromint(z)
-        div, mod = self.divmod(other)
+        elif _use_divmod_big(size_a, size_b):
+            return divmod_big(self, other)[0]
+
+        div, rem = _x_divrem(self, other)
+        if self.get_sign() != other.get_sign():
+            # Round down only when the division is inexact.
+            return div.invert() if rem.tobool() else div.neg()
         return div
 
     def div(self, other):
@@ -1081,8 +1095,7 @@ class rbigint(object):
             assert int_in_valid_range(otherint)
             return self.int_divmod(otherint)
 
-        if self.numdigits() > 1.2 * other.numdigits() and \
-                other.numdigits() > HOLDER.DIV_LIMIT * 2: # * 2 to offset setup cost
+        if _use_divmod_big(self.numdigits(), other.numdigits()):
             res = divmod_big(self, other)
             # be paranoid: keep the assert here for a bit
             div, mod = res
@@ -2744,6 +2757,10 @@ def _divmod_fast_pos(a, b):
     q._normalize()
     r._normalize()
     return q, r
+
+@always_inline
+def _use_divmod_big(size_a, size_b):
+    return size_b > HOLDER.DIV_LIMIT * 2 and size_a > 1.2 * size_b
 
 def divmod_big(a, b):
     # code from Mark Dickinson via https://bugs.python.org/file11060/fast_div.py
