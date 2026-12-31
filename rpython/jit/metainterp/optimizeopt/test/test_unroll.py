@@ -497,6 +497,42 @@ class TestMultiTrace(BaseTestMultiTrace):
         """)
         assert self.jumps_to(info, ops, token.target_tokens[0])
 
+    def test_short_preamble_checks_index_of_pointer_read(self):
+        # The read of p0[i0] is loop-invariant, so it is moved to the short
+        # preamble. Its bounds check i3 was pushed out of the recent pure ops by
+        # the checks against i10, i11, ..., so it doesn't get there by itself.
+        # Without a check, entering the loop with i0 == len(p0) reads something
+        # that isn't an object, and the guards on p1 dereference that.
+        n = self.jitdriver_sd.warmstate.pureop_historylength + 1
+        others = ['i%d' % (i + 10) for i in range(n)]
+        checks = [' ' * 8 + line for i in range(n) for line in [
+            'i%d = uint_ge(i0, i%d)' % (i + 100, i + 10),
+            'guard_false(i%d) []' % (i + 100)]]
+        token = self.compile_loop('\n'.join(["""
+        [p0, i0, i1, %s]
+        i4 = int_is_true(i1)
+        guard_true(i4) []
+        i2 = arraylen_gc(p0, descr=gcarraydescr)
+        i3 = uint_ge(i0, i2)
+        guard_false(i3) []
+        p1 = getarrayitem_gc_pure_r(p0, i0, descr=gcarraydescr)
+        guard_nonnull_class(p1, ConstClass(node_vtable)) []
+        """ % ', '.join(others)] + checks + ["""
+        call_n(p1, descr=nonwritedescr)
+        i5 = escape_i()
+        jump(p0, i0, i5, %s)
+        """ % ', '.join(others)]))
+        short = token.target_tokens[1].short_preamble
+        read = opnums(short).index(rop.GETARRAYITEM_GC_PURE_R)
+        array, index = short[read].getarglist()
+        length, check, guard = short[read - 3:read]
+        assert length.getopnum() == rop.ARRAYLEN_GC
+        assert length.getarglist() == [array]
+        assert check.getopnum() == rop.UINT_GE
+        assert check.getarglist() == [index, length]
+        assert guard.getopnum() == rop.GUARD_FALSE
+        assert guard.getarglist() == [check]
+
     def test_array_length_known_bits_not_in_virtual_state(self):
         # The virtual state doesn't contain the known bits of the length, so
         # the loop must not rely on them. Usually the short preamble has guards
