@@ -174,6 +174,18 @@ class TestRLong(object):
                 r2 = op1 // op2
                 assert r1.tolong() == r2
 
+    def test_floordiv_leading_digits(self, arithmetic_rbigint):
+        m = arithmetic_rbigint
+        base = 1 << m.SHIFT
+        for b in (base + 1, 3 * base - 1, base**4 + 1, base**4 - 1):
+            values = [base**2]  # q too large, or overestimated by more than 1
+            for q in (1, 3, m.MASK, base):
+                values.extend([q * b - 1, q * b, q * b + 1])
+            for y in (b, -b):
+                divisor = m.rbigint.fromlong(y)
+                for x in gen_signs(values):
+                    assert m.rbigint.fromlong(x).floordiv(divisor).tolong() == x // y
+
     def test_int_floordiv(self):
         x = 1000
         r = rbigint.fromlong(x)
