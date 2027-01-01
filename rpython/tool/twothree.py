@@ -78,6 +78,15 @@ except AttributeError:
         exec(code, globals, locals)
 
 
+def native_bytes(data):
+    """A native str as bytes, for writing to a binary file or a pipe:
+    unchanged on Python 2, where str is bytes, and encoded on Python 3.
+    surrogateescape restores bytes that did not decode."""
+    if isinstance(data, bytes):
+        return data
+    return data.encode('utf-8', 'surrogateescape')
+
+
 def get_function(method):
     """The function behind a method: 'method.im_func' on Python 2.
 
