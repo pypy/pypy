@@ -174,10 +174,18 @@ def test_debug_print_traceback():
 
     fn = compile(fff, [], return_stderr=True)
     stderr = fn()
-    assert 'RPython traceback:\n' in stderr
-    assert stderr.count('entry_point') == 1
-    assert stderr.count('ggg') == 11
-    assert stderr.count('recovery') == 0
+
+    filename = 'rpython/rlib/test/test_debug.py'
+    fff_call = '  File "%s", line %d, in fff' % (
+        filename, fff.__code__.co_firstlineno + 2)
+    ggg_call = '  File "%s", line %d, in ggg' % (
+        filename, ggg.__code__.co_firstlineno + 2)
+    ggg_raise = '  File "%s", line %d, in ggg' % (
+        filename, ggg.__code__.co_firstlineno + 4)
+
+    lines = stderr.splitlines()
+    idx = lines.index('RPython traceback:')
+    assert lines[idx + 1:] == [fff_call] + [ggg_call] * 10 + [ggg_raise]
 
 def test_check_not_access_directly():
     from rpython.rlib import jit

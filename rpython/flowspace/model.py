@@ -112,7 +112,7 @@ class FunctionGraph(object):
 class Link(object):
 
     __slots__ = """args target exitcase llexitcase prevblock
-                last_exception last_exc_value""".split()
+                last_exception last_exc_value source_location""".split()
 
     def __init__(self, args, target, exitcase=None):
         if target is not None:
@@ -125,6 +125,7 @@ class Link(object):
         # exception passing vars
         self.last_exception = None
         self.last_exc_value = None
+        self.source_location = None
 
     # right now only exception handling needs to introduce new variables on the links
     def extravars(self, last_exception=None, last_exc_value=None):
@@ -146,6 +147,7 @@ class Link(object):
         newlink.prevblock = self.prevblock
         newlink.last_exception = rename(self.last_exception)
         newlink.last_exc_value = rename(self.last_exc_value)
+        newlink.source_location = self.source_location
         if hasattr(self, 'llexitcase'):
             newlink.llexitcase = self.llexitcase
         return newlink
@@ -474,7 +476,14 @@ class SpaceOperation(object):
     def replace(self, mapping):
         newargs = [arg.replace(mapping) for arg in self.args]
         newresult = self.result.replace(mapping)
-        return type(self)(self.opname, newargs, newresult, self.offset)
+        newop = type(self)(self.opname, newargs, newresult, self.offset)
+        newop.copy_source_location(self)
+        return newop
+
+    def copy_source_location(self, other):
+        location = getattr(other, 'source_location', None)
+        if location is not None:
+            self.source_location = location
 
 class Atom(object):
     def __init__(self, name):
@@ -550,7 +559,7 @@ def copygraph(graph, shallow=False, varmap={}, shallowvars=False):
                     copyop = SpaceOperation(op.opname,
                                             [copyvar(v) for v in op.args],
                                             copyvar(op.result), op.offset)
-                    #copyop.offset = op.offset
+                    copyop.copy_source_location(op)
                     result.append(copyop)
                 return result
             newblock.operations = copyoplist(block.operations)

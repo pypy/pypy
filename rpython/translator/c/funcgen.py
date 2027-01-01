@@ -1,3 +1,4 @@
+import os
 import sys
 from rpython.translator.c.support import cdecl
 from rpython.translator.c.support import llvalue_from_constant, gen_assignments
@@ -15,6 +16,20 @@ from rpython.tool.identity_dict import identity_dict
 from rpython.rlib.objectmodel import CDefinedIntSymbolic
 from rpython.tool.sourcetools import getsourcelines
 
+
+_TRACEBACK_SOURCE_ROOT = os.path.realpath(
+    os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+
+
+def _traceback_source_filename(filename):
+    if not os.path.isfile(filename):
+        return None
+    try:
+        relative = os.path.relpath(os.path.realpath(filename),
+                                   _TRACEBACK_SOURCE_ROOT)
+    except ValueError:
+        return None
+    return relative.replace(os.sep, '/')
 
 LOCALVAR = 'l_%s'
 
@@ -124,7 +139,6 @@ class FunctionCodeGenerator(object):
         translator = db.translator
         self.source_comments = (translator is None or
                                 translator.config.translation.source_comments)
-        self.debugtracebackindex = -1
 
     def _iter_computed_goto_blocks(self):
         """Yield (block, non_default_links) for every block that uses computed goto."""
@@ -1246,27 +1260,54 @@ class FunctionCodeGenerator(object):
             self.expr(op.args[1]),
             self.expr(op.args[2]))
 
-    def getdebugtracebackindex(self):
-        if self.debugtracebackindex < 0:
-            name = self.functionname
-            if name.startswith('pypy_g_'):
-                name = name[7:]
-            names = self.db.debug_traceback_names
-            self.debugtracebackindex = len(names)
-            names.append((self.db.debug_traceback_cfilename, name))
-        return self.debugtracebackindex
+    def getdebugtracebackinfo(self, op):
+        """Return the traceback name index and source line."""
+        filename = self.db.debug_traceback_cfilename
+        lineno = 0
+        name = self.functionname
+        if name.startswith('pypy_g_'):
+            name = name[7:]
+
+        location = getattr(op, 'source_location', None)
+        if location is not None:
+            func, source_line = location
+            source_filename = func.__code__.co_filename
+            source_files = self.db.debug_traceback_source_files
+            try:
+                relative = source_files[source_filename]
+            except KeyError:
+                relative = source_files[source_filename] = (
+                    _traceback_source_filename(source_filename))
+
+            if source_line > 0 and relative is not None:
+                filename = relative
+                lineno = source_line
+                name = func.__name__
+
+        key = (filename, name)
+        indexes = self.db.debug_traceback_indexes
+        try:
+            index = indexes[key]
+        except KeyError:
+            index = len(self.db.debug_traceback_names)
+            self.db.debug_traceback_names.append(key)
+            indexes[key] = index
+
+        return index, lineno
 
     def OP_DEBUG_RECORD_TRACEBACK(self, op):
-        return 'PYPY_DEBUG_RECORD_TRACEBACK(%d);' % (
-            self.getdebugtracebackindex(),)
+        index, lineno = self.getdebugtracebackinfo(op)
+        return 'PYPY_DEBUG_RECORD_TRACEBACK(%d, %d);' % (
+            index, lineno)
 
     def OP_DEBUG_CATCH_EXCEPTION(self, op):
         gottype = self.expr(op.args[0])
         exprs = []
         for c_limited_type in op.args[1:]:
             exprs.append('%s == %s' % (gottype, self.expr(c_limited_type)))
-        return 'PYPY_DEBUG_CATCH_EXCEPTION(%d, %s, %s);' % (
-            self.getdebugtracebackindex(), gottype, ' || '.join(exprs))
+        index, lineno = self.getdebugtracebackinfo(op)
+        return 'PYPY_DEBUG_CATCH_EXCEPTION(%d, %d, %s, %s);' % (
+            index, lineno, gottype, ' || '.join(exprs))
 
     def OP_INT_BETWEEN(self, op):
         if (isinstance(op.args[0], Constant) and

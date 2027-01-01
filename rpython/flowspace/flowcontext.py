@@ -268,7 +268,7 @@ class FlowContext(object):
         st = self.stack
         for i in range(len(st)):
             if isinstance(st[i], RaiseImplicit):
-                st[i] = Raise(st[i].w_exc)
+                st[i] = Raise(st[i].w_exc, st[i].w_source_line)
 
     def guessbool(self, w_condition):
         if isinstance(w_condition, Constant):
@@ -404,6 +404,10 @@ class FlowContext(object):
         return next_pos if next_pos is not None else pos + 1
 
     def unroll(self, signal):
+        if isinstance(signal, Raise) and signal.w_source_line is None:
+            signal.w_source_line = const(
+                self.code.linetable.offset2lineno(self.last_offset))
+
         while self.blockstack:
             block = self.blockstack.pop()
             if isinstance(signal, block.handles):
@@ -651,8 +655,16 @@ class Raise(FlowSignal):
     """Signals an application-level exception
     (i.e. an OperationException)."""
 
-    def __init__(self, w_exc):
+    def __init__(self, w_exc, w_source_line=None):
         self.w_exc = w_exc
+        self.w_source_line = w_source_line
+
+    def get_source_location(self, ctx):
+        # Different raise locations may merge during flow graph construction.
+        # Only report an RPython location when the source line is known.
+        if isinstance(self.w_source_line, Constant):
+            return (ctx.graph.func, self.w_source_line.value)
+        return None
 
     def nomoreblocks(self, ctx):
         w_exc = self.w_exc
@@ -661,16 +673,17 @@ class Raise(FlowSignal):
                 getattr(w_exc.w_value, 'value', '<not a constant message>'),)
             raise ImportError(msg)
         link = Link([w_exc.w_type, w_exc.w_value], ctx.graph.exceptblock)
+        link.source_location = self.get_source_location(ctx)
         ctx.recorder.crnt_block.closeblock(link)
         raise StopFlowing
 
     @property
     def args(self):
-        return [self.w_exc.w_type, self.w_exc.w_value]
+        return [self.w_exc.w_type, self.w_exc.w_value, self.w_source_line]
 
     @classmethod
-    def rebuild(cls, w_type, w_value):
-        return cls(FSException(w_type, w_value))
+    def rebuild(cls, w_type, w_value, w_source_line=None):
+        return cls(FSException(w_type, w_value), w_source_line)
 
 class RaiseImplicit(Raise):
     """Signals an exception raised implicitly"""
@@ -684,6 +697,7 @@ class RaiseImplicit(Raise):
         w_type = Constant(AssertionError)
         w_value = Constant(AssertionError(msg))
         link = Link([w_type, w_value], ctx.graph.exceptblock)
+        link.source_location = self.get_source_location(ctx)
         ctx.recorder.crnt_block.closeblock(link)
         raise StopFlowing
 

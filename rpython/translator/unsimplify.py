@@ -24,7 +24,10 @@ def insert_empty_block(link, newops=[]):
         mapping[v] = v.copy()
     newblock = Block(vars)
     newblock.operations.extend(newops)
-    newblock.closeblock(Link(link.args, link.target))
+    newlink = Link(link.args, link.target)
+    newlink.source_location = link.source_location
+    link.source_location = None
+    newblock.closeblock(newlink)
     newblock.renamevariables(mapping)
     link.args[:] = vars
     link.target = newblock

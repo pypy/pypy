@@ -29,8 +29,12 @@
 
 /* A location is (function index << 32) | line, where the function index
    is an index in pypy_debug_traceback_names. */
-#define PYPYDTPOS(index)    (((unsigned long long)(index) << 32) | __LINE__)
+#define PYPYDTPOS(index, line) \
+  (((unsigned long long)(index) << 32) | \
+   (unsigned int)((line) ? (line) : __LINE__))
+
 #define PYPYDTPOS_RERAISE   ((unsigned long long) -1)
+
 #define PYPYDTSTORE(loc, etype)                         \
   pypy_debug_tracebacks[pypydtcount].location = loc;    \
   pypy_debug_tracebacks[pypydtcount].exctype = etype;   \
@@ -40,12 +44,13 @@
 #define OP_DEBUG_RERAISE_TRACEBACK(etp, _)  PYPYDTSTORE(PYPYDTPOS_RERAISE, etp)
 #define OP_DEBUG_PRINT_TRACEBACK()          pypy_debug_traceback_print()
 
-#define PYPY_DEBUG_RECORD_TRACEBACK(index)   {          \
-    PYPYDTSTORE(PYPYDTPOS(index), NULL);                \
+#define PYPY_DEBUG_RECORD_TRACEBACK(index, line) {      \
+    PYPYDTSTORE(PYPYDTPOS(index, line), NULL);           \
   }
-#define PYPY_DEBUG_CATCH_EXCEPTION(index, etype, is_fatal)   {          \
-    PYPYDTSTORE(PYPYDTPOS(index), etype);                               \
-    if (is_fatal) pypy_debug_catch_fatal_exception();                   \
+
+#define PYPY_DEBUG_CATCH_EXCEPTION(index, line, etype, is_fatal) { \
+    PYPYDTSTORE(PYPYDTPOS(index, line), etype);                    \
+    if (is_fatal) pypy_debug_catch_fatal_exception();              \
   }
 
 struct pypydtentry_s {

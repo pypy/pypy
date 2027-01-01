@@ -248,6 +248,7 @@ class BaseInliner(object):
     def copy_operation(self, op):
         args = [self.get_new_name(arg) for arg in op.args]
         result = SpaceOperation(op.opname, args, self.get_new_name(op.result))
+        result.copy_source_location(op)
         return result
 
     def copy_block(self, block):
@@ -269,6 +270,7 @@ class BaseInliner(object):
         newlink = Link(newargs, self.copy_block(link.target), link.exitcase)
         newlink.last_exception = self.get_new_name(link.last_exception)
         newlink.last_exc_value = self.get_new_name(link.last_exc_value)
+        newlink.source_location = link.source_location
         if hasattr(link, 'llexitcase'):
             newlink.llexitcase = link.llexitcase
         return newlink

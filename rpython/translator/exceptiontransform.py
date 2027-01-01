@@ -346,12 +346,14 @@ class ExceptionTransformer(object):
                                result),
                 ]
         else:
+            debug_op = SpaceOperation('debug_record_traceback', [],
+                                      varoftype(lltype.Void))
+            debug_op.copy_source_location(link)
             block.operations = [
                 SpaceOperation("direct_call",
                                [self.rpyexc_raise_ptr] + block.inputargs,
                                result),
-                SpaceOperation('debug_record_traceback', [],
-                               varoftype(lltype.Void)),
+                debug_op,
                 ]
         link.target = block
         l = Link([error_constant(graph)], graph.returnblock)
@@ -392,6 +394,7 @@ class ExceptionTransformer(object):
             else:
                 opargs.append(var)
         newop = SpaceOperation(op.opname, opargs, result)
+        newop.copy_source_location(op)
         startblock = Block(inputargs)
         startblock.operations.append(newop)
         newgraph = FunctionGraph("dummy_exc1", startblock)
@@ -407,6 +410,7 @@ class ExceptionTransformer(object):
         c_check1 = self.c_assertion_error_ll_exc_type
         c_check2 = self.c_n_i_error_ll_exc_type
         llops.genop('debug_catch_exception', [var_type, c_check1, c_check2])
+        llops[-1].copy_source_location(op)
         #
         self.gen_setfield('exc_value', self.c_null_evalue, llops)
         self.gen_setfield('exc_type',  self.c_null_etype,  llops)
@@ -417,7 +421,9 @@ class ExceptionTransformer(object):
         startblock.exits[True].target = excblock
         startblock.exits[True].args = []
         fptr = self.constant_func("dummy_exc1", ARGTYPES, op.result.concretetype, newgraph)
-        return newgraph, SpaceOperation("direct_call", [fptr] + callargs, op.result)
+        call_op = SpaceOperation("direct_call", [fptr] + callargs, op.result)
+        call_op.copy_source_location(op)
+        return newgraph, call_op
 
     def gen_exc_check(self, graph, block, returnblock, normalafterblock=None):
         llops = rtyper.LowLevelOpList(None)
@@ -440,8 +446,10 @@ class ExceptionTransformer(object):
         block.exitswitch = var_no_exc
         #exception occurred case
         b = Block([])
-        b.operations = [SpaceOperation('debug_record_traceback', [],
-                                       varoftype(lltype.Void))]
+        debug_op = SpaceOperation('debug_record_traceback', [],
+                                  varoftype(lltype.Void))
+        debug_op.copy_source_location(spaceop)
+        b.operations = [debug_op]
         l = Link([error_constant(graph)], returnblock)
         b.closeblock(l)
         l = Link([], b)

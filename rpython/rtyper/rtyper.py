@@ -305,13 +305,23 @@ class RPythonTyper(object):
         for v in block.getvariables():
             varmapping[v] = v    # records existing Variables
 
+        func = getattr(graph, 'func', None)
+        linetable = getattr(graph, 'linetable', None)
+
         for hop in self.highlevelops(block, newops):
+            start = len(newops)
             try:
                 hop.setup()  # this is called from here to catch TyperErrors...
                 self.translate_hl_to_ll(hop, varmapping)
             except TyperError as e:
                 self.gottypererror(e, block, hop.spaceop)
                 raise
+
+            offset = hop.spaceop.offset
+            if func is not None and linetable is not None and offset >= 0:
+                location = (func, linetable.offset2lineno(offset))
+                for op in newops[start:]:
+                    op.source_location = location
 
         block.operations[:] = newops
         block.renamevariables(varmapping)

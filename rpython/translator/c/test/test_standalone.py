@@ -23,6 +23,13 @@ from rpython.conftest import option
 from rpython.rlib.jit import JitDriver
 from rpython.tool.twothree import unichr, unicode
 
+def traceback_location(func, line_offset,
+                       filename='rpython/translator/c/test/test_standalone.py'):
+    return '  File "%s", line %d, in %s' % (
+        filename,
+        func.func_code.co_firstlineno + line_offset,
+        func.__name__)
+
 def setup_module(module):
     if os.name == 'nt':
         # Do not open dreaded dialog box on segfault
@@ -44,7 +51,7 @@ class StandaloneTests(object):
 
     def compile(self, entry_point, debug=True, shared=False,
                 stackcheck=False, entrypoints=None, local_icon=None,
-                exe_name=None):
+                exe_name=None, backendopt=False):
         t = TranslationContext(self.config)
         ann = t.buildannotator()
         ann.build_types(entry_point, [s_list_of_strings])
@@ -55,6 +62,11 @@ class StandaloneTests(object):
             for item in entrypoints:
                 ann.build_types(item, anns[item])
         t.buildrtyper().specialize()
+
+        if backendopt:
+            all.backend_optimizations(
+                t, inline=True,
+                inline_threshold=all.INLINE_THRESHOLD_FOR_TEST)
 
         if stackcheck:
             from rpython.translator.transform import insert_ll_stackcheck
@@ -683,8 +695,8 @@ class TestStandalone(StandaloneTestsVerified):
         l0, lx, l1, l2 = lines[-5:-1]
         assert l0 == 'RPython traceback:'
         # lx is a bit strange with reference counting, ignoring it
-        assert re.match(r'  File "\w+.c", line \d+, in entry_point', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in g', l2)
+        assert l1 == traceback_location(entry_point, 2)
+        assert l2 == traceback_location(g, 2)
         #
         out2, err2 = cbuilder.cmdexec("x", expect_crash=True)
         assert out2.strip() == ''
@@ -694,10 +706,31 @@ class TestStandalone(StandaloneTestsVerified):
         l0, lx, l1, l2 = lines2[-5:-1]
         assert l0 == 'RPython traceback:'
         # lx is a bit strange with reference counting, ignoring it
-        assert re.match(r'  File "\w+.c", line \d+, in entry_point', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in g', l2)
+        assert l1 == traceback_location(entry_point, 2)
+        assert l2 == traceback_location(g, 4)
         assert lines2[-2] != lines[-2]    # different line number
         assert lines2[-3] == lines[-3]    # same line number
+
+    def test_fatal_error_reports_rpython_location(self):
+        def fail():
+            raise ValueError
+
+        def entry_point(argv):
+            fail()
+            return 0
+
+        t, cbuilder = self.compile(entry_point)
+
+        out, err = cbuilder.cmdexec("", expect_crash=True)
+
+        assert out.strip() == ''
+
+        lines = err.strip().splitlines()
+        idx = lines.index('Fatal RPython error: ValueError')
+        lines = lines[:idx + 1]
+
+        assert traceback_location(entry_point, 1) in lines
+        assert traceback_location(fail, 1) in lines
 
     def test_fatal_error_finally_1(self):
         # a simple case of try:finally:
@@ -724,9 +757,170 @@ class TestStandalone(StandaloneTestsVerified):
         l0, lx, l1, l2, l3 = lines[-6:-1]
         assert l0 == 'RPython traceback:'
         # lx is a bit strange with reference counting, ignoring it
-        assert re.match(r'  File "\w+.c", line \d+, in entry_point', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in h', l2)
-        assert re.match(r'  File "\w+.c", line \d+, in g', l3)
+        assert l1 == traceback_location(entry_point, 2)
+        assert l2 == traceback_location(h, 2)
+        assert l3 == traceback_location(g, 2)
+
+    @py.test.mark.parametrize('backendopt', [False, True])
+    def test_fatal_error_multiline_location(self, backendopt):
+        class A(object):
+            def __init__(self, n):
+                self.n = n
+
+        def check(n):
+            if n > 0:
+                raise ValueError
+
+        def multi(n):
+            a = A(n)
+            a.n += 1
+            b = A(a.n)
+            b.n += len(str(n))
+            check(b.n)
+            return b.n
+
+        check._dont_inline_ = True
+        multi._dont_inline_ = True
+
+        def entry_point(argv):
+            return multi(len(argv))
+
+        t, cbuilder = self.compile(entry_point, backendopt=backendopt)
+
+        out, err = cbuilder.cmdexec("", expect_crash=True)
+        assert out.strip() == ''
+
+        lines = err.strip().splitlines()
+        idx = lines.index('Fatal RPython error: ValueError')
+        lines = lines[:idx + 1]
+
+        assert traceback_location(multi, 5) in lines
+        assert traceback_location(check, 2) in lines
+
+    @py.test.mark.parametrize('kind', ['raise', 'call'])
+    def test_fatal_error_inlined_location(self, kind):
+        from rpython.translator.c.test.traceback_helper import (
+            small2, small_call, fail)
+
+        filename = 'rpython/translator/c/test/traceback_helper.py'
+
+        if kind == 'raise':
+            inlined_func = small2
+            line_offset = 3
+        else:
+            inlined_func = small_call
+            line_offset = 1
+
+        def noinline_wrapper(n):
+            return inlined_func(n)
+
+        noinline_wrapper._dont_inline_ = True
+
+        def entry_point(argv):
+            return noinline_wrapper(len(argv))
+
+        t, cbuilder = self.compile(entry_point, backendopt=True)
+
+        graph = t._graphof(noinline_wrapper)
+        for block in graph.iterblocks():
+            for op in block.operations:
+                if op.opname == 'direct_call':
+                    callee = getattr(op.args[0].value._obj, 'graph', None)
+                    assert getattr(callee, 'func', None) is not inlined_func
+
+        out, err = cbuilder.cmdexec("", expect_crash=True)
+        assert out.strip() == ''
+
+        lines = err.strip().splitlines()
+        idx = lines.index('Fatal RPython error: ValueError')
+        lines = lines[:idx + 1]
+
+        assert traceback_location(
+            inlined_func, line_offset, filename) in lines
+
+        if kind == 'call':
+            assert traceback_location(fail, 2, filename) in lines
+
+    def test_fatal_error_generated_function_location(self):
+        namespace = {'__name__': __name__}
+        exec("def generated():\n    raise ValueError\n", namespace)
+        generated = namespace['generated']
+
+        def entry_point(argv):
+            generated()
+            return 0
+
+        t, cbuilder = self.compile(entry_point)
+
+        out, err = cbuilder.cmdexec("", expect_crash=True)
+        assert out.strip() == ''
+
+        lines = err.strip().splitlines()
+        idx = lines.index('Fatal RPython error: ValueError')
+        lines = lines[:idx + 1]
+
+        assert any(re.match(
+            r'  File "[^"]+\.c", line [1-9]\d*, in generated$', line)
+            for line in lines)
+        assert not any('File "<string>"' in line for line in lines)
+
+    def test_fatal_error_explicit_raise_finally_location(self):
+        def fail():
+            try:
+                raise ValueError
+            finally:
+                os.write(1, 'done.\n')
+
+        def entry_point(argv):
+            fail()
+            return 0
+
+        t, cbuilder = self.compile(entry_point)
+
+        out, err = cbuilder.cmdexec("", expect_crash=True)
+        assert out.strip() == 'done.'
+
+        lines = err.strip().splitlines()
+        idx = lines.index('Fatal RPython error: ValueError')
+        lines = lines[:idx + 1]
+
+        assert traceback_location(fail, 2) in lines
+
+    @py.test.mark.parametrize('backendopt', [False, True])
+    def test_fatal_error_merged_raise_locations(self, backendopt):
+        def fail(n):
+            try:
+                if n == 1:
+                    raise ValueError
+                raise ValueError
+            finally:
+                os.write(1, 'done.\n')
+
+        fail._dont_inline_ = True
+
+        def entry_point(argv):
+            fail(len(argv))
+            return 0
+
+        t, cbuilder = self.compile(entry_point, backendopt=backendopt)
+
+        for args, line_offset in [("", 3), ("x", 4)]:
+            out, err = cbuilder.cmdexec(args, expect_crash=True)
+            assert out.strip() == 'done.'
+
+            lines = err.strip().splitlines()
+            idx = lines.index('Fatal RPython error: ValueError')
+            lines = lines[:idx + 1]
+
+            locations = [
+                line for line in lines if line.endswith(', in fail')]
+            assert len(locations) == 1
+
+            location = locations[0]
+            assert (
+                location == traceback_location(fail, line_offset) or
+                re.match(r'  File "[^"]+\.c", line [1-9]\d*, in fail$',
+                         location))
 
     def test_fatal_error_finally_2(self):
         # a try:finally: in which we raise and catch another exception
@@ -762,9 +956,9 @@ class TestStandalone(StandaloneTestsVerified):
         l0, lx, l1, l2, l3 = lines[-6:-1]
         assert l0 == 'RPython traceback:'
         # lx is a bit strange with reference counting, ignoring it
-        assert re.match(r'  File "\w+.c", line \d+, in entry_point', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in h', l2)
-        assert re.match(r'  File "\w+.c", line \d+, in g', l3)
+        assert l1 == traceback_location(entry_point, 2)
+        assert l2 == traceback_location(h, 2)
+        assert l3 == traceback_location(g, 2)
 
     def test_fatal_error_finally_3(self):
         py.test.skip("not implemented: "
@@ -799,9 +993,9 @@ class TestStandalone(StandaloneTestsVerified):
         l0, lx, l1, l2, l3 = lines[-6:-1]
         assert l0 == 'RPython traceback:'
         # lx is a bit strange with reference counting, ignoring it
-        assert re.match(r'  File "\w+.c", line \d+, in entry_point', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in h', l2)
-        assert re.match(r'  File "\w+.c", line \d+, in raiseme', l3)
+        assert l1 == traceback_location(entry_point, 2)
+        assert l2 == traceback_location(h, 4)
+        assert l3 == traceback_location(raiseme, 2)
 
     def test_assertion_error_debug(self):
         def entry_point(argv):
@@ -833,8 +1027,8 @@ class TestStandalone(StandaloneTestsVerified):
         assert len(lines) >= 4
         l0, l1, l2 = lines[-4:-1]
         assert l0 == 'RPython traceback:'
-        assert re.match(r'  File "\w+.c", line \d+, in f', l1)
-        assert re.match(r'  File "\w+.c", line \d+, in g', l2)
+        assert l1 == traceback_location(f, 2)
+        assert l2 == traceback_location(g, 1)
         # The traceback stops at f() because it's the first function that
         # captures the AssertionError, which makes the program abort.
 

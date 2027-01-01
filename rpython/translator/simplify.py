@@ -66,6 +66,8 @@ def eliminate_empty_blocks(graph):
             subst = dict(zip(block1.inputargs, link.args))
             link.args = [v.replace(subst) for v in exit.args]
             link.target = exit.target
+            if exit.source_location is not None:
+                link.source_location = exit.source_location
             # the while loop above will simplify recursively the new link
 
 def transform_ovfcheck(graph):
@@ -183,6 +185,7 @@ def transform_xxxitem(graph):
                     Op = getattr(op, '_'.join(['getitem'] + postfx))
                     newop = Op(*last_op.args)
                     newop.result = last_op.result
+                    newop.offset = last_op.offset
                     block.operations[-1] = newop
 
 
