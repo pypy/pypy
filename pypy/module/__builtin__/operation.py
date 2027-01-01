@@ -133,12 +133,10 @@ class W_CallableIterator(W_Root):
             if e.match(space, space.w_StopIteration):
                 self.exhausted = True
             raise
+        # callable may re-enter this iterator and exhaust it during the call
         if self.exhausted:
             raise OperationError(space.w_StopIteration, space.w_None)
-        if self.w_sentinel is w_result:
-            self.exhausted = True
-            raise OperationError(space.w_StopIteration, space.w_None)
-        if space.is_true(space.eq(self.w_sentinel, w_result)):
+        if space.eq_w(self.w_sentinel, w_result):
             self.exhausted = True
             raise OperationError(space.w_StopIteration, space.w_None)
         return w_result
