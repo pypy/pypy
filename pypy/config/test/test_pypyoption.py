@@ -46,14 +46,14 @@ def test_set_pypy_opt_level():
     assert not conf.objspace.std.intshortcut
 
 def test_check_documentation():
-    def check_file_exists(fn):
-        assert configdocdir.join(fn).check()
-
     from pypy.doc.config.generate import all_optiondescrs
     configdocdir = thisdir.dirpath().dirpath().join("doc", "config")
+    missing = []
     for descr in all_optiondescrs:
         prefix = descr._name
         c = Config(descr)
         for path in c.getpaths(include_groups=True):
             fn = prefix + "." + path + ".txt"
-            yield fn, check_file_exists, fn
+            if not configdocdir.join(fn).check():
+                missing.append(fn)
+    assert missing == []

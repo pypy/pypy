@@ -25,6 +25,7 @@ from rpython.rtyper.llinterp import LLException
 from rpython.jit.codewriter import longlong
 from rpython.rlib import longlong2float
 from rpython.rlib.rarithmetic import intmask, is_valid_int
+from rpython.rlib.rfloat import INFINITY, NAN
 from rpython.jit.backend.detect_cpu import autodetect
 from rpython.jit.backend.llsupport import jitframe
 from rpython.jit.backend.llsupport.llmodel import AbstractLLCPU
@@ -55,6 +56,11 @@ def boxlonglong(ll):
 STUFF = lltype.GcStruct('STUFF')
 random_gcref = lltype.cast_opaque_ptr(llmemory.GCREF,
                                       lltype.malloc(STUFF, immortal=True))
+
+FLOATS = [0.0, 1.0, -0.25, INFINITY, -INFINITY, NAN]
+ALL_CASES_UNARY = [(a,) for a in FLOATS]
+ALL_CASES_BINARY = [(a, b) for a in FLOATS for b in FLOATS]
+NO_ZERO_DIVISION = [(a, b) for a, b in ALL_CASES_BINARY if b != 0.0]
 
 
 class Runner(object):
@@ -1760,99 +1766,84 @@ class BaseBackendTest(Runner):
         fail = self.cpu.get_latest_descr(deadframe)
         assert fail.identifier == 1
 
-    def test_nan_and_infinity(self):
+    @py.test.mark.parametrize('opnum,realoperation,testcases', [
+        (rop.FLOAT_ADD,     operator.add,     ALL_CASES_BINARY),
+        (rop.FLOAT_SUB,     operator.sub,     ALL_CASES_BINARY),
+        (rop.FLOAT_MUL,     operator.mul,     ALL_CASES_BINARY),
+        (rop.FLOAT_TRUEDIV, operator.truediv, NO_ZERO_DIVISION),
+        (rop.FLOAT_NEG,     operator.neg,     ALL_CASES_UNARY),
+        (rop.FLOAT_ABS,     abs,              ALL_CASES_UNARY),
+        (rop.FLOAT_LT,      operator.lt,      ALL_CASES_BINARY),
+        (rop.FLOAT_LE,      operator.le,      ALL_CASES_BINARY),
+        (rop.FLOAT_EQ,      operator.eq,      ALL_CASES_BINARY),
+        (rop.FLOAT_NE,      operator.ne,      ALL_CASES_BINARY),
+        (rop.FLOAT_GT,      operator.gt,      ALL_CASES_BINARY),
+        (rop.FLOAT_GE,      operator.ge,      ALL_CASES_BINARY),
+    ])
+    def test_nan_and_infinity(self, opnum, realoperation, testcases):
         if not self.cpu.supports_floats:
             py.test.skip("requires floats")
 
-        from rpython.rlib.rfloat import INFINITY, NAN
         from rpython.jit.metainterp.resoperation import opname
 
-        fzer = 0.0
-        fone = 1.0
-        fmqr = -0.25
-        finf = INFINITY
-        fmnf = -INFINITY
-        fnan = NAN
-
-        all_cases_unary =  [(a,)   for a in [fzer,fone,fmqr,finf,fmnf,fnan]]
-        all_cases_binary = [(a, b) for a in [fzer,fone,fmqr,finf,fmnf,fnan]
-                                   for b in [fzer,fone,fmqr,finf,fmnf,fnan]]
-        no_zero_divison  = [(a, b) for a in [fzer,fone,fmqr,finf,fmnf,fnan]
-                                   for b in [     fone,fmqr,finf,fmnf,fnan]]
-
-        def nan_and_infinity(opnum, realoperation, testcases):
-            for testcase in testcases:
-                expected = realoperation(*testcase)
-                inputargs = [boxfloat(x) for x in testcase]
-                if isinstance(expected, float):
-                    expectedtype = 'float'
-                else:
-                    expectedtype = 'int'
-                got = self.execute_operation(opnum, inputargs,
-                                             expectedtype)
-                if not isinstance(expected, bool):
-                    got = longlong.getrealfloat(got)
-                if math.isnan(expected):
-                    ok = math.isnan(got)
-                elif math.isinf(expected):
-                    ok = math.isinf(got)
-                else:
-                    ok = got == expected
-                if not ok:
-                    raise AssertionError("%s(%s): got %r, expected %r" % (
-                        opname[opnum], ', '.join(map(repr, testcase)),
-                        got, expected))
-                # if we expect a boolean, also check the combination with
-                # a GUARD_TRUE or GUARD_FALSE
-                if isinstance(expected, bool):
-                  for extra_op in (False, True):
-                    for guard_opnum, expected_id in [(rop.GUARD_TRUE, 1),
-                                                     (rop.GUARD_FALSE, 0)]:
-                        op0 = ResOperation(opnum, inputargs)
-                        op1 = ResOperation(guard_opnum, [op0],
-                                           descr=BasicFailDescr(4))
-                        op2 = ResOperation(rop.FINISH, [],
-                                           descr=BasicFinalDescr(5))
-                        operations = [op0, op1, op2]
-                        if extra_op:
-                            operations.insert(1, ResOperation(rop.SAME_AS_I,
-                                                              [ConstInt(42)]))
-                        operations[-2].setfailargs([])
-                        looptoken = JitCellToken()
-                        # Use "set" to unique-ify inputargs
-                        unique_testcase_list = list(set(inputargs))
-                        self._prepare_reuse(unique_testcase_list, operations)
-                        self.cpu.compile_loop(unique_testcase_list, operations,
-                                              looptoken)
-                        args = [box.getfloatstorage() for box in
-                                unique_testcase_list]
-                        deadframe = self.cpu.execute_token(looptoken, *args)
-                        fail = self.cpu.get_latest_descr(deadframe)
-                        if fail.identifier != 5 - (expected_id^expected):
-                            if fail.identifier == 4:
-                                msg = "was taken"
-                            else:
-                                msg = "was not taken"
-                            raise AssertionError(
-                                "%s(%s)/%s took the wrong path: "
-                                "the failure path of the guard %s" % (
-                                    opname[opnum],
-                                    ', '.join(map(repr, testcase)),
-                                    opname[guard_opnum], msg))
-
-        yield nan_and_infinity, rop.FLOAT_ADD, operator.add, all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_SUB, operator.sub, all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_MUL, operator.mul, all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_TRUEDIV, \
-                                           operator.truediv, no_zero_divison
-        yield nan_and_infinity, rop.FLOAT_NEG, operator.neg, all_cases_unary
-        yield nan_and_infinity, rop.FLOAT_ABS, abs,          all_cases_unary
-        yield nan_and_infinity, rop.FLOAT_LT,  operator.lt,  all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_LE,  operator.le,  all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_EQ,  operator.eq,  all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_NE,  operator.ne,  all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_GT,  operator.gt,  all_cases_binary
-        yield nan_and_infinity, rop.FLOAT_GE,  operator.ge,  all_cases_binary
+        for testcase in testcases:
+            expected = realoperation(*testcase)
+            inputargs = [boxfloat(x) for x in testcase]
+            if isinstance(expected, float):
+                expectedtype = 'float'
+            else:
+                expectedtype = 'int'
+            got = self.execute_operation(opnum, inputargs,
+                                         expectedtype)
+            if not isinstance(expected, bool):
+                got = longlong.getrealfloat(got)
+            if math.isnan(expected):
+                ok = math.isnan(got)
+            elif math.isinf(expected):
+                ok = math.isinf(got)
+            else:
+                ok = got == expected
+            if not ok:
+                raise AssertionError("%s(%s): got %r, expected %r" % (
+                    opname[opnum], ', '.join(map(repr, testcase)),
+                    got, expected))
+            # if we expect a boolean, also check the combination with
+            # a GUARD_TRUE or GUARD_FALSE
+            if isinstance(expected, bool):
+              for extra_op in (False, True):
+                for guard_opnum, expected_id in [(rop.GUARD_TRUE, 1),
+                                                 (rop.GUARD_FALSE, 0)]:
+                    op0 = ResOperation(opnum, inputargs)
+                    op1 = ResOperation(guard_opnum, [op0],
+                                       descr=BasicFailDescr(4))
+                    op2 = ResOperation(rop.FINISH, [],
+                                       descr=BasicFinalDescr(5))
+                    operations = [op0, op1, op2]
+                    if extra_op:
+                        operations.insert(1, ResOperation(rop.SAME_AS_I,
+                                                          [ConstInt(42)]))
+                    operations[-2].setfailargs([])
+                    looptoken = JitCellToken()
+                    # Use "set" to unique-ify inputargs
+                    unique_testcase_list = list(set(inputargs))
+                    self._prepare_reuse(unique_testcase_list, operations)
+                    self.cpu.compile_loop(unique_testcase_list, operations,
+                                          looptoken)
+                    args = [box.getfloatstorage() for box in
+                            unique_testcase_list]
+                    deadframe = self.cpu.execute_token(looptoken, *args)
+                    fail = self.cpu.get_latest_descr(deadframe)
+                    if fail.identifier != 5 - (expected_id^expected):
+                        if fail.identifier == 4:
+                            msg = "was taken"
+                        else:
+                            msg = "was not taken"
+                        raise AssertionError(
+                            "%s(%s)/%s took the wrong path: "
+                            "the failure path of the guard %s" % (
+                                opname[opnum],
+                                ', '.join(map(repr, testcase)),
+                                opname[guard_opnum], msg))
 
     def test_noops(self):
         c_box = wrap_constant(self.alloc_string("hi there").getref_base())

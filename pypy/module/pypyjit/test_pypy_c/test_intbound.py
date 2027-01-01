@@ -1,78 +1,78 @@
 import py
 from pypy.module.pypyjit.test_pypy_c.test_00_model import BaseTestPyPyC
 
+COMPARISONS = ('<', '>', '<=', '>=', '==', '!=')
+ADDSUB_TESTS = ('i > 4', 'i > 2', 'i + 1 > 2', '1 + i > 4',
+                'i - 1 > 1', '1 - i > 1', '1 - i < -3',
+                'i == 1', 'i == 5', 'i != 1', '-2 * i < -4')
+
 class TestIntbound(BaseTestPyPyC):
 
-    def test_intbound_simple(self):
+    @py.test.mark.parametrize('n2', [3, 7])
+    @py.test.mark.parametrize('n1', [3, 7])
+    @py.test.mark.parametrize('o2', COMPARISONS)
+    @py.test.mark.parametrize('o1', COMPARISONS)
+    def test_intbound_simple(self, o1, o2, n1, n2):
         """
         This test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        ops = ('<', '>', '<=', '>=', '==', '!=')
-        nbr = (3, 7)
-        for o1 in ops:
-            for o2 in ops:
-                for n1 in nbr:
-                    for n2 in nbr:
-                        src = '''
-                        def f(i):
-                            a, b = 3, 3
-                            if i %s %d:
-                                a = 0
-                            else:
-                                a = 1
-                            if i %s %d:
-                                b = 0
-                            else:
-                                b = 1
-                            return a + b * 2
+        src = '''
+        def f(i):
+            a, b = 3, 3
+            if i %s %d:
+                a = 0
+            else:
+                a = 1
+            if i %s %d:
+                b = 0
+            else:
+                b = 1
+            return a + b * 2
 
-                        def main():
-                            res = [0] * 4
-                            idx = []
-                            for i in range(15):
-                                idx.extend([i] * 15)
-                            for i in idx:
-                                res[f(i)] += 1
-                            return res
+        def main():
+            res = [0] * 4
+            idx = []
+            for i in range(15):
+                idx.extend([i] * 15)
+            for i in idx:
+                res[f(i)] += 1
+            return res
 
-                        ''' % (o1, n1, o2, n2)
-                        yield self.run_and_check, src
+        ''' % (o1, n1, o2, n2)
+        self.run_and_check(src)
 
-    def test_intbound_addsub_mix(self):
+    @py.test.mark.parametrize('t2', ADDSUB_TESTS)
+    @py.test.mark.parametrize('t1', ADDSUB_TESTS)
+    def test_intbound_addsub_mix(self, t1, t2):
         """
         This test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        tests = ('i > 4', 'i > 2', 'i + 1 > 2', '1 + i > 4',
-                 'i - 1 > 1', '1 - i > 1', '1 - i < -3',
-                 'i == 1', 'i == 5', 'i != 1', '-2 * i < -4')
-        for t1 in tests:
-            for t2 in tests:
-                src = '''
-                def f(i):
-                    a, b = 3, 3
-                    if %s:
-                        a = 0
-                    else:
-                        a = 1
-                    if %s:
-                        b = 0
-                    else:
-                        b = 1
-                    return a + b * 2
+        src = '''
+        def f(i):
+            a, b = 3, 3
+            if %s:
+                a = 0
+            else:
+                a = 1
+            if %s:
+                b = 0
+            else:
+                b = 1
+            return a + b * 2
 
-                def main():
-                    res = [0] * 4
-                    idx = []
-                    for i in range(15):
-                        idx.extend([i] * 15)
-                    for i in idx:
-                        res[f(i)] += 1
-                    return res
+        def main():
+            res = [0] * 4
+            idx = []
+            for i in range(15):
+                idx.extend([i] * 15)
+            for i in idx:
+                res[f(i)] += 1
+            return res
 
-                ''' % (t1, t2)
-                yield self.run_and_check, src
+        ''' % (t1, t2)
+        self.run_and_check(src)
 
     def test_intbound_gt(self):
         def main(n):

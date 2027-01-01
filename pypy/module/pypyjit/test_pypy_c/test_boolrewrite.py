@@ -1,6 +1,9 @@
 import py
 from pypy.module.pypyjit.test_pypy_c.test_00_model import BaseTestPyPyC
 
+COMPARISONS = ('<', '>', '<=', '>=', '==', '!=')
+PTR_COMPARISONS = ('a == b', 'b == a', 'a != b', 'b != a', 'a == c', 'c != b')
+
 class TestBoolRewrite(BaseTestPyPyC):
 
     def test_boolrewrite_inverse(self):
@@ -102,7 +105,10 @@ class TestBoolRewrite(BaseTestPyPyC):
                     assert gt_ops.count('int_gt') == 1
 
 
-    def test_boolrewrite_allcases_inverse(self):
+    @py.test.mark.parametrize('a, b', [(500, 500), (300, 600)])
+    @py.test.mark.parametrize('op2', COMPARISONS)
+    @py.test.mark.parametrize('op1', COMPARISONS)
+    def test_boolrewrite_allcases_inverse(self, op1, op2, a, b):
         """
         Test for this case::
             guard(i < x)
@@ -113,46 +119,49 @@ class TestBoolRewrite(BaseTestPyPyC):
         test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        ops = ('<', '>', '<=', '>=', '==', '!=')
-        for op1 in ops:
-            for op2 in ops:
-                for a,b in ((500, 500), (300, 600)):
-                    src = """
-                        def main():
-                            sa = 0
-                            for i in range(300):
-                                if i %s %d:
-                                    sa += 1
-                                else:
-                                    sa += 2
-                                if i %s %d:
-                                    sa += 10000
-                                else:
-                                    sa += 20000
-                            return sa
-                    """ % (op1, a, op2, b)
-                    yield self.run_and_check, src
+        src = """
+            def main():
+                sa = 0
+                for i in range(300):
+                    if i %s %d:
+                        sa += 1
+                    else:
+                        sa += 2
+                    if i %s %d:
+                        sa += 10000
+                    else:
+                        sa += 20000
+                return sa
+        """ % (op1, a, op2, b)
+        self.run_and_check(src)
 
-                    src = """
-                        def main():
-                            sa = 0
-                            i = 0.0
-                            while i < 250.0:
-                                if i %s %f:
-                                    sa += 1
-                                else:
-                                    sa += 2
-                                if i %s %f:
-                                    sa += 10000
-                                else:
-                                    sa += 20000
-                                i += 0.25
-                            return sa
-                    """ % (op1, float(a)/4.0, op2, float(b)/4.0)
-                    yield self.run_and_check, src
+    @py.test.mark.parametrize('a, b', [(500, 500), (300, 600)])
+    @py.test.mark.parametrize('op2', COMPARISONS)
+    @py.test.mark.parametrize('op1', COMPARISONS)
+    def test_boolrewrite_allcases_inverse_float(self, op1, op2, a, b):
+        src = """
+            def main():
+                sa = 0
+                i = 0.0
+                while i < 250.0:
+                    if i %s %f:
+                        sa += 1
+                    else:
+                        sa += 2
+                    if i %s %f:
+                        sa += 10000
+                    else:
+                        sa += 20000
+                    i += 0.25
+                return sa
+        """ % (op1, float(a)/4.0, op2, float(b)/4.0)
+        self.run_and_check(src)
 
 
-    def test_boolrewrite_allcases_reflex(self):
+    @py.test.mark.parametrize('a, b', [(500, 500), (300, 600)])
+    @py.test.mark.parametrize('op2', COMPARISONS)
+    @py.test.mark.parametrize('op1', COMPARISONS)
+    def test_boolrewrite_allcases_reflex(self, op1, op2, a, b):
         """
         Test for this case::
             guard(i < x)
@@ -163,71 +172,70 @@ class TestBoolRewrite(BaseTestPyPyC):
         test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        ops = ('<', '>', '<=', '>=', '==', '!=')
-        for op1 in ops:
-            for op2 in ops:
-                for a,b in ((500, 500), (300, 600)):
-                    src = """
-                        def main():
-                            sa = 0
-                            for i in range(300):
-                                if i %s %d:
-                                    sa += 1
-                                else:
-                                    sa += 2
-                                if %d %s i:
-                                    sa += 10000
-                                else:
-                                    sa += 20000
-                            return sa
-                    """ % (op1, a, b, op2)
-                    yield self.run_and_check, src
+        src = """
+            def main():
+                sa = 0
+                for i in range(300):
+                    if i %s %d:
+                        sa += 1
+                    else:
+                        sa += 2
+                    if %d %s i:
+                        sa += 10000
+                    else:
+                        sa += 20000
+                return sa
+        """ % (op1, a, b, op2)
+        self.run_and_check(src)
 
-                    src = """
-                        def main():
-                            sa = 0
-                            i = 0.0
-                            while i < 250.0:
-                                if i %s %f:
-                                    sa += 1
-                                else:
-                                    sa += 2
-                                if %f %s i:
-                                    sa += 10000
-                                else:
-                                    sa += 20000
-                                i += 0.25
-                            return sa
-                    """ % (op1, float(a)/4.0, float(b)/4.0, op2)
-                    yield self.run_and_check, src
+    @py.test.mark.parametrize('a, b', [(500, 500), (300, 600)])
+    @py.test.mark.parametrize('op2', COMPARISONS)
+    @py.test.mark.parametrize('op1', COMPARISONS)
+    def test_boolrewrite_allcases_reflex_float(self, op1, op2, a, b):
+        src = """
+            def main():
+                sa = 0
+                i = 0.0
+                while i < 250.0:
+                    if i %s %f:
+                        sa += 1
+                    else:
+                        sa += 2
+                    if %f %s i:
+                        sa += 10000
+                    else:
+                        sa += 20000
+                    i += 0.25
+                return sa
+        """ % (op1, float(a)/4.0, float(b)/4.0, op2)
+        self.run_and_check(src)
 
-    def test_boolrewrite_ptr(self):
+    @py.test.mark.parametrize('e2', PTR_COMPARISONS)
+    @py.test.mark.parametrize('e1', PTR_COMPARISONS)
+    def test_boolrewrite_ptr(self, e1, e2):
         """
         This test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        compares = ('a == b', 'b == a', 'a != b', 'b != a', 'a == c', 'c != b')
-        for e1 in compares:
-            for e2 in compares:
-                src = """
-                    class tst(object):
-                        pass
-                    def main():
-                        a = tst()
-                        b = tst()
-                        c = tst()
-                        sa = 0
-                        for i in range(300):
-                            if %s:
-                                sa += 1
-                            else:
-                                sa += 2
-                            if %s:
-                                sa += 10000
-                            else:
-                                sa += 20000
-                            if i > 750:
-                                a = b
-                        return sa
-                """ % (e1, e2)
-                yield self.run_and_check, src
+        src = """
+            class tst(object):
+                pass
+            def main():
+                a = tst()
+                b = tst()
+                c = tst()
+                sa = 0
+                for i in range(300):
+                    if %s:
+                        sa += 1
+                    else:
+                        sa += 2
+                    if %s:
+                        sa += 10000
+                    else:
+                        sa += 20000
+                    if i > 750:
+                        a = b
+                return sa
+        """ % (e1, e2)
+        self.run_and_check(src)

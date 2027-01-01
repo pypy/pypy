@@ -165,12 +165,15 @@ i2 = int_lshift(i0, i1)
         self.run_and_check(src, [ 10, -20])
         self.run_and_check(src, [-10, -20])
 
-    def test_shift_allcases(self):
+    @py.test.mark.parametrize('b', [0, 1, 2, 31, 32, 33, 61, 62, 63])
+    @py.test.mark.parametrize('a', [
+        -4, -3, -2, -1, 0, 1, 2, 3, 4,
+        -sys.maxint-1, -sys.maxint, sys.maxint-1, sys.maxint])
+    def test_shift_allcases(self, a, b):
         """
         This test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        from sys import maxint
         def main(a, b):
             i = sa = 0
             while i < 300:
@@ -185,18 +188,17 @@ i2 = int_lshift(i0, i1)
                 i += 1
             return sa
         #
-        maxvals = (-maxint-1, -maxint, maxint-1, maxint)
-        for a in (-4, -3, -2, -1, 0, 1, 2, 3, 4) + maxvals:
-            for b in (0, 1, 2, 31, 32, 33, 61, 62, 63):
-                yield self.run_and_check, main, [a, b]
+        self.run_and_check(main, [a, b])
 
-    def test_revert_shift_allcases(self):
+    @py.test.mark.parametrize('c', [-10, 10, -sys.maxint/3, sys.maxint/3])
+    @py.test.mark.parametrize('b', [-10, 10, -201, 201,
+                                    -sys.maxint/3, sys.maxint/3])
+    @py.test.mark.parametrize('a', [1, 4, 8, 100])
+    def test_revert_shift_allcases(self, a, b, c):
         """
         This test only checks that we get the expected result, not that any
         optimization has been applied.
         """
-        from sys import maxint
-
         def main(a, b, c):
             from sys import maxint
             i = sa = 0
@@ -213,7 +215,4 @@ i2 = int_lshift(i0, i1)
                 i += 1
             return long(sa)
 
-        for a in (1, 4, 8, 100):
-            for b in (-10, 10, -201, 201, -maxint/3, maxint/3):
-                for c in (-10, 10, -maxint/3, maxint/3):
-                    yield self.run_and_check, main, [a, b, c]
+        self.run_and_check(main, [a, b, c])
