@@ -1,5 +1,5 @@
 
-import sys, py
+import sys, py, struct
 from hypothesis import given, settings, strategies as st, assume
 from rpython.jit.backend.aarch64 import registers as r
 from rpython.jit.backend.aarch64 import codebuilder
@@ -18,6 +18,31 @@ class CodeBuilder(codebuilder.InstrBuilder):
 
     def hexdump(self):
         return ''.join(self.buffer)
+
+
+def test_branch_range():
+    cb = CodeBuilder()
+    py.test.raises(AssertionError, cb.B_ofs_cond, 1 << 20, 0)
+    py.test.raises(AssertionError, cb.CBZ, 1, 1 << 20)
+    py.test.raises(AssertionError, cb.B_ofs, 1 << 27)
+    py.test.raises(AssertionError, cb.B_ofs, -(1 << 27) - 4)
+    cb.B_ofs_cond((1 << 20) - 4, 0)
+    cb.CBZ(1, -(1 << 20))
+    cb.B_ofs((1 << 27) - 4)
+    cb.B_ofs(-(1 << 27))
+
+
+def test_ADRP():
+    # 'as' leaves ADRP to an absolute address as a relocation (imm 0), so
+    # these encodings were checked with a disassembler instead
+    for rd, pages, word in [(0, 1, 0xb0000000), (0, -1, 0xf0ffffe0),
+                            (16, 3, 0xf0000010),
+                            (30, (1 << 20) - 1, 0xf07ffffe),
+                            (5, -(1 << 20), 0x90800005),
+                            (17, 0x12345, 0xb0091a31)]:
+        cb = CodeBuilder()
+        cb.ADRP_r_imm(rd, pages)
+        assert cb.hexdump() == struct.pack('<I', word)
 
 
 class TestInstrBuilder(object):
