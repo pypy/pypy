@@ -5,8 +5,10 @@ Interp-level implementation of the basic space operations.
 import math
 
 from pypy.interpreter import gateway
+from pypy.interpreter.baseobjspace import W_Root
 from pypy.interpreter.error import OperationError, oefmt
-from pypy.interpreter.gateway import unwrap_spec, WrappedDefault
+from pypy.interpreter.gateway import interp2app, unwrap_spec, WrappedDefault
+from pypy.interpreter.typedef import TypeDef
 from rpython.rlib.rfloat import isfinite, round_double, round_away
 from rpython.rlib import rfloat, rutf8
 import __builtin__
@@ -111,50 +113,59 @@ otherwise the same type as the number. ndigits may be negative."""
 
 # ____________________________________________________________
 
-iter_sentinel = gateway.applevel('''
-    # App-level implementation of the iter(callable,sentinel) operation.
-    # Uses a class instead of a generator to avoid "generator already executing"
-    # when the callable re-enters the iterator (e.g. exhausts it during the call).
+class W_CallableIterator(W_Root):
+    """iter(callable, sentinel) iterator, matching CPython's callable_iterator."""
 
-    class _CallableIterator:
-        def __init__(self, callable_, sentinel):
-            self._callable = callable_
-            self._sentinel = sentinel
-            self._exhausted = False
+    def __init__(self, w_callable, w_sentinel):
+        self.w_callable = w_callable
+        self.w_sentinel = w_sentinel
+        self.exhausted = False
 
-        def __iter__(self):
-            return self
+    def descr_iter(self, space):
+        return self
 
-        def __next__(self):
-            if self._exhausted:
-                raise StopIteration
-            try:
-                result = self._callable()
-            except StopIteration:
-                self._exhausted = True
-                raise
-            if self._exhausted:
-                # callable re-entered and exhausted us; discard result
-                raise StopIteration
-            if self._sentinel is result or self._sentinel == result:
-                self._exhausted = True
-                raise StopIteration
-            return result
+    def descr_next(self, space):
+        if self.exhausted:
+            raise OperationError(space.w_StopIteration, space.w_None)
+        try:
+            w_result = space.call_function(self.w_callable)
+        except OperationError as e:
+            if e.match(space, space.w_StopIteration):
+                self.exhausted = True
+            raise
+        # callable may re-enter this iterator and exhaust it during the call
+        if self.exhausted:
+            raise OperationError(space.w_StopIteration, space.w_None)
+        if space.eq_w(self.w_sentinel, w_result):
+            self.exhausted = True
+            raise OperationError(space.w_StopIteration, space.w_None)
+        return w_result
 
-        def __reduce__(self):
-            if self._exhausted:
-                return (iter, ((),))
-            return (iter, (self._callable, self._sentinel))
+    def descr___reduce__(self, space):
+        w_builtins = space.getbuiltinmodule('builtins')
+        w_iter = space.getattr(w_builtins, space.newtext('iter'))
+        if self.exhausted:
+            return space.newtuple2(
+                w_iter,
+                space.newtuple([space.newtuple([])]))
+        return space.newtuple2(
+            w_iter,
+            space.newtuple([self.w_callable, self.w_sentinel]))
 
-    def iter_sentinel(callable_, sentinel):
-        if not callable(callable_):
-            raise TypeError('iter(v, w): v must be callable')
-        return _CallableIterator(callable_, sentinel)
 
-''', filename=__file__,
-    # ApplevelClass.__init__ defaults modname to '__builtin__' (py2-ism);
-    # remove this once that default becomes 'builtins'.
-    modname='builtins').interphook("iter_sentinel")
+W_CallableIterator.typedef = TypeDef(
+    "callable_iterator",
+    __iter__ = interp2app(W_CallableIterator.descr_iter),
+    __next__ = interp2app(W_CallableIterator.descr_next),
+    __reduce__ = interp2app(W_CallableIterator.descr___reduce__),
+)
+W_CallableIterator.typedef.acceptable_as_base_class = False
+
+
+def iter_sentinel(space, w_callable, w_sentinel):
+    if not space.is_true(space.callable(w_callable)):
+        raise oefmt(space.w_TypeError, 'iter(v, w): v must be callable')
+    return W_CallableIterator(w_callable, w_sentinel)
 
 def iter(space, w_collection_or_callable, w_sentinel=None):
     """iter(collection) -> iterator over the elements of the collection.

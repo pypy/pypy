@@ -38,6 +38,7 @@ from pypy.objspace.std.sliceobject import W_SliceObject
 from pypy.objspace.std.unicodeobject import encode_object
 from pypy.module.__builtin__.descriptor import W_Property
 from pypy.module.__builtin__.functional import W_ReversedIterator, W_Range
+from pypy.module.__builtin__.operation import W_CallableIterator
 #from pypy.module.micronumpy.base import W_NDimArray
 from pypy.module.__pypy__.interp_buffer import W_Bufferable
 from pypy.objspace.std.capsuleobject import W_Capsule
@@ -866,7 +867,7 @@ def build_exported_objects():
         "PyDictKeys_Type": "space.gettypeobject(W_DictViewKeysObject.typedef)",
         "PyDictItems_Type": "space.gettypeobject(W_DictViewItemsObject.typedef)",
         "PySeqIter_Type": "space.gettypeobject(W_AbstractSeqIterObject.typedef)",
-        "PyCallIter_Type": 'space.appexec([], """(): return type(iter(int, 1))""")',
+        "PyCallIter_Type": "space.gettypeobject(W_CallableIterator.typedef)",
         "PyTuple_Type": "space.w_tuple",
         "PyList_Type": "space.w_list",
         "PySet_Type": "space.w_set",
