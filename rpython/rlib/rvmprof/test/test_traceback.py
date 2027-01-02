@@ -4,6 +4,7 @@ import re, pytest
 from rpython.rlib import rvmprof, jit
 from rpython.rlib.rvmprof import traceback
 from rpython.tool.udir import udir
+from rpython.tool.version import rpythonroot
 from rpython.translator.interactive import Translation
 from rpython.rtyper.lltypesystem import lltype
 
@@ -143,8 +144,11 @@ def test_all():
     with open(str(testfile), "wt") as outfid:
         outfid.write("#copied from '%s'\n\n" % thisfile)
         outfid.write(text)
+    env = os.environ.copy()
+    env['PYTHONPATH'] = os.pathsep.join(
+        filter(None, [rpythonroot, env.get('PYTHONPATH')]))
     p = subprocess.Popen([sys.executable, pytest.__file__, str(testfile)],
-                        universal_newlines=True)
+                        universal_newlines=True, env=env)
     result = p.wait()
     assert result == 0, "tests failed, run using '%s'" % testfile
 
